@@ -1,0 +1,84 @@
+# Control Tower working process
+
+**Status:** In use. Collected on 3 December 2026 from the sessions that built versions 0.1.0 to 0.1.6, so a new session can continue from this repository alone.
+
+This file covers how work is agreed with Gabo, what needs his OK, and how changes are designed, built, tested and checked. The reasons behind product and design choices are in [decisions.md](decisions.md). The design review steps are in [review-process.md](ux/review-process.md).
+
+## Working with Gabo
+
+- Build something he can try with made-up data. A static page without data does not help him judge a design.
+- While he is giving feedback, collect it; do not start fixing. Fix after he says the list is complete.
+- Show a few options before building, and check that every action you propose is actually possible before you propose it.
+- For new areas, research first (GitHub's documentation, the Copilot app's own behavior and code), show what you found, then agree how it maps to the board. Larger new work gets a GitHub issue and research before anything is built.
+- Approving a plan is not permission to build. Ask whether he wants to start, and begin only when he says so. "Queue until I say go" means start nothing.
+- Keep a running list of everything he asked for in a session and check it before saying anything is done. Nothing on it is dropped unless he says so: "you don't get to leave anything out, I tell you what to leave out".
+- When answers get buried in a long session, give one summary of every request and where each stands.
+- Ask him only when a decision is really his. Choices his requests leave open are made, written down with the reason, and reported.
+- Write the documentation as the work happens: the plan, the style guide topic and this repository's documents change in the same change as the code.
+- Watch long runs (builds, benchmarks, helper sessions) for stalls. When one stops making progress, say so at once, with the last finished step and what happens next. This rule came from overnight work during 0.1.6 where Gabo had to ask several times whether the work was still moving.
+
+## Plans and mockups
+
+- Each version has a plan in `docs/releases/`: a readable HTML page (for example [0.1.6.html](releases/0.1.6.html)) and a Markdown handoff for whoever builds it (for example [0.1.6.md](releases/0.1.6.md)). The HTML plan has screenshots, a table of contents whose entries match the headings exactly, and its steps in the order they will run.
+- Every plan item has one type (new feature, improvement, bug, regression, design decision, test work or release engineering), a status, a reason, its design, the code it touches and how it will be checked. A bug says what people see and whether its cause is confirmed, inferred or not known.
+- "File a bug" for this app means putting the fix into the next version's plan, and recording it as a GitHub issue.
+- Every change to the screen in a plan has a mockup, in all three themes (Light, Dark and Cool Breeze), showing errors and warnings as well as the normal state. Motion is shown as a GIF at normal speed. Mockups use made-up names only (the location Sample.Workshop and the person Kit), carry a "not built" label, and long pages get a generated Contents list.
+- Mockups follow the app's real layout rules: the header changes at 760 and 560 pixels wide, the window is at least 450 by 420 pixels, and keyboard focus returns to where it was after a dialog closes.
+- Design reviews are HTML pages: for each issue, a picture, the proposed fix and our recommendation, with the calls Gabo must make highlighted.
+
+## Building in a child session
+
+- Building is done in a separate child session that works from one settled written brief, not from the chat history. Requests that arrive after the build starts are sent to that child as messages and added to the plan.
+- The main session checks what the child reports (reads its diff, runs its tests, looks at the screen) before telling Gabo it is done.
+- Wording changes to documents can also go to a child session on its own branch; the main session reads its diff before anything is committed.
+
+## Design review
+
+Run the Impeccable design skill's critique on every change to the screen, without being asked. The full steps are in [review-process.md](ux/review-process.md). In short:
+
+- Proposed screens are reviewed by two independent reviewers before Gabo approves a build. Reviewer A writes a design assessment scored out of 40. Reviewer B runs the detector: `node "<impeccable skill folder>/scripts/detect.mjs" --json board` (exit code 0 means no findings, 2 means findings).
+- Skip the critique's browser overlay step: the board draws only inside Electron with its local server, so a static file shows an empty page.
+- Delete any `.impeccable` folder a run creates in the repository.
+- Never use the step that picks a design direction at random, and tell helpers to keep the approved look. A random pick once produced an airport flight-board look nobody asked for, and it was reversed.
+
+## Testing
+
+- `npm test` runs the Node test suites. Test the part you changed first, for example `node --test "launch/**/*.test.mjs"`.
+- Before a change is pushed, every touched file needs at least 80% line coverage and the overall number must not drop. Read the number for each file, not only the total.
+- Prove the tests are real: break the code on purpose, one behavior at a time, and check that the right test fails. Make each break inside a try and finally block that puts the file back, and confirm by file hash that every file was restored. Record each break with the test that caught it.
+- Tests write to the folder named by the `CONTROL_TOWER_TEST_SCRATCH` environment variable, or to `watch-sessions/.test-work` when it is not set. The app refuses a settings folder inside Copilot's own data folder, so a scratch folder there makes tests fail.
+- Window, data and timing checks use the [synthetic pilot](../test/pilot/README.md) with made-up sessions, never a real profile.
+- Pilot waits that proved reliable: after Escape, wait for the dialog's close event; under Full motion, wait for the cards to settle before dragging a pinned card; allow up to 1 second for Filters to close.
+- The About check saves the performance recording setting off and on first, and fails if About ever shows null, undefined or NaN.
+- Checks that copy text put the clipboard back afterwards.
+- Do not call the Azure DevOps command line from tests or helpers: it can open a sign-in window even for a read.
+
+## Timing and performance measurements
+
+- Compare before and after with one rule: three runs before and three after, on the 224-session pilot, with the raw samples kept. Runs that were disturbed are kept apart and not counted.
+- Release pilots start Electron with `--disable-features=CalculateNativeWinOcclusion`, so covering the window does not pause an interaction halfway.
+- `loop.main` measures the delay from the previous timer firing. `render.ack` comes from a message sent inside the drawing frame.
+- Run nothing else on the machine during a measurement, not even `npm test`. Stop a run when the share of time the window had focus drops below 95%, wait until there has been no keyboard or mouse input for 2 minutes, and start again.
+- On Remote Desktop, stay connected and do not minimize the window: a disconnected session has no foreground window, so focused states cannot be measured.
+- A failed write of the progress file never fails a measurement, and progress checks must not hold that file open.
+
+## Replacing the running app
+
+1. Measure the test baseline before changing anything.
+2. Run the tests, the deliberate breaks and the coverage check above.
+3. Run the pilot on the source and on the built package, and check the version shown in About.
+4. Back up the settings folder.
+5. Stop the old app by its process ID, after checking its full path. Never stop processes by name.
+6. Start the new app detached with `Start-Process`, so closing the console later does not show an EPIPE error dialog.
+7. Delete old builds only after the new one is confirmed working.
+
+Raise the version with `npm version patch --no-git-tag-version --ignore-scripts`. The full build and rebuild steps are in the [README](../README.md#rebuilding-an-app-in-use).
+
+## Git and publishing
+
+- Commits, pushes, publishing and anything that needs a sign-in each need Gabo's go-ahead. Only Gabo publishes a release.
+- Branches are named `gabog/<topic>`, and he confirms the name first.
+- When a push is refused, merge the remote branch in. Never rebase or force-push a branch that has been pushed.
+- Commits carry the trailer `Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>`.
+- Keep the repository free of personal data: no real session IDs, no paths into a user's profile, no real names other than the maintainer's, and no screenshots of real sessions.
+- Remaining work, bugs and open questions are [GitHub issues](https://github.com/gabog/control-tower/issues).

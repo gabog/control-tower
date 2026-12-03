@@ -1,0 +1,1630 @@
+{
+ "schema": 1,
+ "build": "0.1.6 (package version 0.1.5, unreleased tree)",
+ "context": {
+  "os": "Windows 11 build 26300",
+  "logicalProcessors": 16,
+  "processor": "AMD EPYC 7763 64-Core Processor",
+  "memoryGiB": 64.0,
+  "memoryLoadPercent": 67,
+  "remoteDesktop": true,
+  "onAcPower": true,
+  "batterySaver": false,
+  "screen": [
+   1664,
+   1109
+  ],
+  "fixtureSessions": 224
+ },
+ "limits": {
+  "cpuPercentagePoints": 1.0,
+  "privateMiB": 5.0,
+  "pauseMs": 50
+ },
+ "trials": {
+  "1": {
+   "rows": [
+    {
+     "state": "visible-focused",
+     "cpuOff": 0.27083324034725553,
+     "cpuOn": 0.3020831713160563,
+     "cpuDelta": 0.031249930968800743,
+     "memOff": 290.4122694672131,
+     "memOn": 286.2434682377049,
+     "memDelta": -4.168801229508176,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0001029999985,
+     "secondsOn": 300.0001609000028,
+     "sleepSuspected": false
+    },
+    {
+     "state": "visible-unfocused",
+     "cpuOff": 0.29687456913604443,
+     "cpuOn": 0.6666557630672407,
+     "cpuDelta": 0.3697811939311963,
+     "memOff": 290.76671362704917,
+     "memOn": 287.1942879098361,
+     "memDelta": -3.5724257172130933,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0004353999975,
+     "secondsOn": 300.0049066999927,
+     "sleepSuspected": false
+    },
+    {
+     "state": "minimized",
+     "cpuOff": 0.15104158983683108,
+     "cpuOn": 0.1562497073963815,
+     "cpuDelta": 0.005208117559550418,
+     "memOff": 259.6809682377049,
+     "memOn": 260.3006531762295,
+     "memDelta": 0.6196849385245855,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0001526000269,
+     "secondsOn": 300.00056179999956,
+     "sleepSuspected": false
+    },
+    {
+     "state": "closed-to-tray",
+     "cpuOff": 0.18749983700013745,
+     "cpuOn": 0.30208310364948965,
+     "cpuDelta": 0.1145832666493522,
+     "memOff": 260.01376793032784,
+     "memOn": 255.32524334016392,
+     "memDelta": -4.688524590163922,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0002608000068,
+     "secondsOn": 300.00022809999064,
+     "sleepSuspected": false
+    }
+   ],
+   "cpuAverageDelta": 0.1302056272772249,
+   "cpuPass": true,
+   "memoryPass": true,
+   "pausePass": true,
+   "coverageOk": true,
+   "cases": [
+    {
+     "case": "scroll",
+     "pausesOff": 0,
+     "pausesOn": 0,
+     "longestOff": 0,
+     "longestOn": 0,
+     "scrollOver50Off": 0,
+     "scrollOver50On": 0,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "titleSearch",
+     "pausesOff": 6,
+     "pausesOn": 6,
+     "longestOff": 81,
+     "longestOn": 87,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "messageSearch",
+     "pausesOff": 5,
+     "pausesOn": 5,
+     "longestOff": 67,
+     "longestOn": 76,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "updateBurst",
+     "pausesOff": 0,
+     "pausesOn": 0,
+     "longestOff": 0,
+     "longestOn": 0,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "repeatedWork",
+     "pausesOff": 52,
+     "pausesOn": 49,
+     "longestOff": 124,
+     "longestOn": 90,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": -3,
+     "extraScrollFrames": 0
+    }
+   ],
+   "pass": true
+  },
+  "2": {
+   "rows": [
+    {
+     "state": "visible-focused",
+     "cpuOff": 0.40624973837518635,
+     "cpuOn": 0.3072914625227008,
+     "cpuDelta": -0.09895827585248557,
+     "memOff": 287.4725281762295,
+     "memOn": 289.0343237704918,
+     "memDelta": 1.5617955942623212,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0001931999868,
+     "secondsOn": 300.00019930000417,
+     "sleepSuspected": false
+    },
+    {
+     "state": "visible-unfocused",
+     "cpuOff": 0.3958325181822482,
+     "cpuOn": 0.34895823760247263,
+     "cpuDelta": -0.04687428057977555,
+     "memOff": 288.2321337090164,
+     "memOn": 288.7366162909836,
+     "memDelta": 0.5044825819671814,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0006177999894,
+     "secondsOn": 300.0000822999864,
+     "sleepSuspected": false
+    },
+    {
+     "state": "minimized",
+     "cpuOff": 0.16145815190820256,
+     "cpuOn": 0.10937483101589386,
+     "cpuDelta": -0.0520833208923087,
+     "memOff": 260.4309682377049,
+     "memOn": 259.32415471311475,
+     "memDelta": -1.1068135245901658,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0003370999766,
+     "secondsOn": 300.00046349997865,
+     "sleepSuspected": false
+    },
+    {
+     "state": "closed-to-tray",
+     "cpuOff": 0.1718748673126092,
+     "cpuOn": 0.26562486196361884,
+     "cpuDelta": 0.09374999465100964,
+     "memOff": 256.9490906762295,
+     "memOn": 259.0373975409836,
+     "memDelta": 2.088306864754088,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0002315999882,
+     "secondsOn": 300.00015589999384,
+     "sleepSuspected": false
+    }
+   ],
+   "cpuAverageDelta": -0.026041470668390045,
+   "cpuPass": true,
+   "memoryPass": true,
+   "pausePass": true,
+   "coverageOk": true,
+   "cases": [
+    {
+     "case": "scroll",
+     "pausesOff": 0,
+     "pausesOn": 0,
+     "longestOff": 0,
+     "longestOn": 0,
+     "scrollOver50Off": 0,
+     "scrollOver50On": 0,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "titleSearch",
+     "pausesOff": 7,
+     "pausesOn": 6,
+     "longestOff": 114,
+     "longestOn": 84,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": -1,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "messageSearch",
+     "pausesOff": 5,
+     "pausesOn": 5,
+     "longestOff": 138,
+     "longestOn": 75,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "updateBurst",
+     "pausesOff": 0,
+     "pausesOn": 0,
+     "longestOff": 0,
+     "longestOn": 0,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "repeatedWork",
+     "pausesOff": 64,
+     "pausesOn": 54,
+     "longestOff": 129,
+     "longestOn": 121,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": -10,
+     "extraScrollFrames": 0
+    }
+   ],
+   "pass": true
+  },
+  "3": {
+   "rows": [
+    {
+     "state": "visible-focused",
+     "cpuOff": 0.30208301997256426,
+     "cpuOn": 0.32812444962590237,
+     "cpuDelta": 0.02604142965333811,
+     "memOff": 291.97143954918033,
+     "memOn": 291.72297643442624,
+     "memDelta": -0.2484631147540881,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0003111999831,
+     "secondsOn": 300.000503200019,
+     "sleepSuspected": false
+    },
+    {
+     "state": "visible-unfocused",
+     "cpuOff": 0.21874963177145054,
+     "cpuOn": 0.3124997203127428,
+     "cpuDelta": 0.09375008854129227,
+     "memOff": 290.8452868852459,
+     "memOn": 291.7716444672131,
+     "memDelta": 0.9263575819671814,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0005050000036,
+     "secondsOn": 300.0002685000072,
+     "sleepSuspected": false
+    },
+    {
+     "state": "minimized",
+     "cpuOff": 0.10937479915140907,
+     "cpuOn": 0.10416653722238776,
+     "cpuDelta": -0.00520826192902131,
+     "memOff": 264.38121157786884,
+     "memOn": 261.9345543032787,
+     "memDelta": -2.446657274590166,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0005509000039,
+     "secondsOn": 300.0003727999865,
+     "sleepSuspected": false
+    },
+    {
+     "state": "closed-to-tray",
+     "cpuOff": 0.12499985954182212,
+     "cpuOn": 0.23958299663935498,
+     "cpuDelta": 0.11458313709753286,
+     "memOff": 260.71868596311475,
+     "memOn": 260.89433913934425,
+     "memDelta": 0.1756531762295026,
+     "coverageOff": 1.0,
+     "coverageOn": 1.0,
+     "secondsOff": 300.0003371000057,
+     "secondsOn": 300.00042160000885,
+     "sleepSuspected": false
+    }
+   ],
+   "cpuAverageDelta": 0.05729159834078548,
+   "cpuPass": true,
+   "memoryPass": true,
+   "pausePass": true,
+   "coverageOk": true,
+   "cases": [
+    {
+     "case": "scroll",
+     "pausesOff": 0,
+     "pausesOn": 0,
+     "longestOff": 0,
+     "longestOn": 0,
+     "scrollOver50Off": 0,
+     "scrollOver50On": 0,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "titleSearch",
+     "pausesOff": 6,
+     "pausesOn": 6,
+     "longestOff": 83,
+     "longestOn": 86,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "messageSearch",
+     "pausesOff": 5,
+     "pausesOn": 5,
+     "longestOff": 72,
+     "longestOn": 82,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "updateBurst",
+     "pausesOff": 0,
+     "pausesOn": 0,
+     "longestOff": 0,
+     "longestOn": 0,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 0,
+     "extraScrollFrames": 0
+    },
+    {
+     "case": "repeatedWork",
+     "pausesOff": 51,
+     "pausesOn": 52,
+     "longestOff": 98,
+     "longestOn": 118,
+     "scrollOver50Off": null,
+     "scrollOver50On": null,
+     "extraPauses": 1,
+     "extraScrollFrames": 0
+    }
+   ],
+   "pass": true
+  }
+ },
+ "failedArms": {},
+ "blank": {
+  "visible-focused": {
+   "state": "visible-focused",
+   "warmupSeconds": 60,
+   "seconds": 300.00040919997264,
+   "samples": 61,
+   "stateCorrectFraction": 1.0,
+   "maxGapSeconds": 5.001106600015191,
+   "possibleSleep": false,
+   "cpuOneProcessorPercent": 0.07291656720847564,
+   "mainProcessPercent": 0.010416652458353664,
+   "privateMiB": 98.04681096311475,
+   "workingSetMiB": 284.76735399590166,
+   "memorySamples": 61,
+   "processes": 4
+  },
+  "visible-unfocused": {
+   "state": "visible-unfocused",
+   "warmupSeconds": 60,
+   "seconds": 300.00057319999905,
+   "samples": 61,
+   "stateCorrectFraction": 1.0,
+   "maxGapSeconds": 5.021366000000853,
+   "possibleSleep": false,
+   "cpuOneProcessorPercent": 0.026041616909817374,
+   "mainProcessPercent": 0.026041616909817374,
+   "privateMiB": 97.94268698770492,
+   "workingSetMiB": 285.5087730532787,
+   "memorySamples": 61,
+   "processes": 4
+  },
+  "minimized": {
+   "state": "minimized",
+   "warmupSeconds": 60,
+   "seconds": 300.0002311000135,
+   "samples": 61,
+   "stateCorrectFraction": 1.0,
+   "maxGapSeconds": 5.000638600002276,
+   "possibleSleep": false,
+   "cpuOneProcessorPercent": 0.010416658642366825,
+   "mainProcessPercent": 0.010416658642366825,
+   "privateMiB": 98.40170338114754,
+   "workingSetMiB": 286.9420466188525,
+   "memorySamples": 61,
+   "processes": 4
+  }
+ },
+ "startup": {
+  "blank": {
+   "windowSeconds": 0.6725802421569824
+  },
+  "t1-off": {
+   "windowSeconds": 0.5319459438323975,
+   "boardReadySeconds": 1.1039729118347168,
+   "boardReadyIsUpperBound": false,
+   "driverConnectSeconds": 0.5326433181762695
+  },
+  "t1-on": {
+   "windowSeconds": 0.5312879085540771,
+   "boardReadySeconds": 1.068366289138794,
+   "boardReadyIsUpperBound": false,
+   "driverConnectSeconds": 0.531874418258667
+  },
+  "t2-off": {
+   "windowSeconds": 0.9399764537811279,
+   "boardReadySeconds": 2.0451745986938477,
+   "boardReadyIsUpperBound": false,
+   "driverConnectSeconds": 0.9412355422973633
+  },
+  "t2-on": {
+   "windowSeconds": 0.5987763404846191,
+   "boardReadySeconds": 1.170029640197754,
+   "boardReadyIsUpperBound": false,
+   "driverConnectSeconds": 0.5995464324951172
+  },
+  "t3-off": {
+   "windowSeconds": 0.5372319221496582,
+   "boardReadySeconds": 1.1390869617462158,
+   "boardReadyIsUpperBound": false,
+   "driverConnectSeconds": 0.5380685329437256
+  },
+  "t3-on": {
+   "windowSeconds": 0.5391089916229248,
+   "boardReadySeconds": 1.1383554935455322,
+   "boardReadyIsUpperBound": false,
+   "driverConnectSeconds": 0.5399668216705322
+  }
+ },
+ "active": {
+  "blank": null,
+  "t1-off": {
+   "mode": "active",
+   "ok": true,
+   "recordPerformance": false,
+   "window": {
+    "width": 1203,
+    "height": 801,
+    "scale": 1.5,
+    "visible": "visible"
+   },
+   "cases": {
+    "scroll": {
+     "passes": 3,
+     "frames": {
+      "n": 540,
+      "mean": 31.200007407407288,
+      "p50": 31.200000000000728,
+      "p95": 31.30000000000109,
+      "max": 31.400000000000546
+     },
+     "over50ms": 0,
+     "longTasks": []
+    },
+    "titleSearch": {
+     "ms": {
+      "n": 11,
+      "mean": 76.81818182089113,
+      "p50": 60.5,
+      "p95": 144.90000000596046,
+      "max": 144.90000000596046
+     },
+     "longTasks": [
+      61,
+      52,
+      62,
+      57,
+      81,
+      64
+     ]
+    },
+    "messageSearch": {
+     "ms": {
+      "n": 5,
+      "mean": 488.3799999952316,
+      "p50": 484.10000002384186,
+      "p95": 540.2999999821186,
+      "max": 540.2999999821186
+     },
+     "longTasks": [
+      59,
+      63,
+      61,
+      67,
+      61
+     ]
+    },
+    "updateBurst": {
+     "sessions": 10,
+     "drawnMs": 326.0063000000009,
+     "longTasks": []
+    },
+    "repeatedWork": {
+     "rounds": 20,
+     "filters": 9,
+     "ms": {
+      "n": 20,
+      "mean": 1453.7691200000002,
+      "p50": 1340.5364000000009,
+      "p95": 1887.3738999999987,
+      "max": 2191.286899999999
+     },
+     "firstMs": 1326.541699999998,
+     "lastMs": 1320.8339999999953,
+     "rendererHeapMiB": {
+      "first": 7.778118133544922,
+      "last": 14.243602752685547,
+      "all": [
+       7.778118133544922,
+       10.574031829833984,
+       13.806411743164062,
+       9.697509765625,
+       5.810791015625,
+       16.104228973388672,
+       9.24044418334961,
+       5.844291687011719,
+       15.583328247070312,
+       9.954532623291016,
+       6.167636871337891,
+       15.980377197265625,
+       9.074234008789062,
+       5.614658355712891,
+       15.595306396484375,
+       14.881526947021484,
+       7.069053649902344,
+       5.679115295410156,
+       5.677539825439453,
+       4.3879241943359375,
+       14.243602752685547
+      ]
+     },
+     "longTasks": [
+      57,
+      75,
+      85,
+      50,
+      65,
+      71,
+      50,
+      71,
+      83,
+      50,
+      72,
+      66,
+      50,
+      74,
+      82,
+      55,
+      74,
+      84,
+      89,
+      96,
+      50,
+      110,
+      106,
+      53,
+      104,
+      83,
+      64,
+      113,
+      124,
+      101,
+      123,
+      121,
+      87,
+      62,
+      86,
+      118,
+      58,
+      61,
+      90,
+      50,
+      73,
+      81,
+      50,
+      64,
+      72,
+      66,
+      77,
+      81,
+      51,
+      71,
+      76,
+      50,
+      80,
+      73,
+      50,
+      62,
+      67,
+      75,
+      94,
+      69,
+      68
+     ]
+    }
+   },
+   "quitOnClose": false
+  },
+  "t1-on": {
+   "mode": "active",
+   "ok": true,
+   "recordPerformance": true,
+   "window": {
+    "width": 1202,
+    "height": 804,
+    "scale": 1.5,
+    "visible": "visible"
+   },
+   "cases": {
+    "scroll": {
+     "passes": 3,
+     "frames": {
+      "n": 540,
+      "mean": 31.249999999999904,
+      "p50": 31.200000000000728,
+      "p95": 31.30000000000109,
+      "max": 31.400000000001455
+     },
+     "over50ms": 0,
+     "longTasks": []
+    },
+    "titleSearch": {
+     "ms": {
+      "n": 11,
+      "mean": 76.70909091288394,
+      "p50": 60.400000005960464,
+      "p95": 149.19999998807907,
+      "max": 149.19999998807907
+     },
+     "longTasks": [
+      58,
+      54,
+      62,
+      56,
+      87,
+      61
+     ]
+    },
+    "messageSearch": {
+     "ms": {
+      "n": 5,
+      "mean": 462.19999999403956,
+      "p50": 463.90000000596046,
+      "p95": 483.39999997615814,
+      "max": 483.39999997615814
+     },
+     "longTasks": [
+      76,
+      59,
+      76,
+      63,
+      63
+     ]
+    },
+    "updateBurst": {
+     "sessions": 10,
+     "drawnMs": 307.59059999999954,
+     "longTasks": []
+    },
+    "repeatedWork": {
+     "rounds": 20,
+     "filters": 9,
+     "ms": {
+      "n": 20,
+      "mean": 1305.8888200000006,
+      "p50": 1305.3873000000021,
+      "p95": 1354.6058000000012,
+      "max": 1366.432200000003
+     },
+     "firstMs": 1354.6058000000012,
+     "lastMs": 1317.4194000000061,
+     "rendererHeapMiB": {
+      "first": 7.788555145263672,
+      "last": 7.114295959472656,
+      "all": [
+       7.788555145263672,
+       14.407012939453125,
+       13.867725372314453,
+       9.731369018554688,
+       5.541027069091797,
+       4.268157958984375,
+       14.331901550292969,
+       9.548839569091797,
+       5.581127166748047,
+       5.601318359375,
+       15.703903198242188,
+       13.975662231445312,
+       8.676780700683594,
+       7.045360565185547,
+       5.695396423339844,
+       5.7116241455078125,
+       4.782070159912109,
+       5.7167510986328125,
+       16.18994903564453,
+       14.403610229492188,
+       7.114295959472656
+      ]
+     },
+     "longTasks": [
+      81,
+      81,
+      57,
+      63,
+      67,
+      60,
+      61,
+      79,
+      68,
+      53,
+      62,
+      62,
+      51,
+      68,
+      67,
+      79,
+      85,
+      69,
+      74,
+      56,
+      65,
+      62,
+      51,
+      70,
+      77,
+      73,
+      86,
+      52,
+      61,
+      68,
+      64,
+      76,
+      66,
+      66,
+      64,
+      60,
+      61,
+      69,
+      51,
+      63,
+      78,
+      55,
+      74,
+      90,
+      52,
+      65,
+      60,
+      83,
+      89
+     ]
+    }
+   },
+   "quitOnClose": false
+  },
+  "t2-off": {
+   "mode": "active",
+   "ok": true,
+   "recordPerformance": false,
+   "window": {
+    "width": 1203,
+    "height": 801,
+    "scale": 1.5,
+    "visible": "visible"
+   },
+   "cases": {
+    "scroll": {
+     "passes": 3,
+     "frames": {
+      "n": 540,
+      "mean": 31.222992592592508,
+      "p50": 31.200000000000728,
+      "p95": 31.30000000000109,
+      "max": 31.400000000001455
+     },
+     "over50ms": 0,
+     "longTasks": []
+    },
+    "titleSearch": {
+     "ms": {
+      "n": 11,
+      "mean": 94.72727272456342,
+      "p50": 59.19999998807907,
+      "p95": 193.60000002384186,
+      "max": 193.60000002384186
+     },
+     "longTasks": [
+      70,
+      109,
+      106,
+      62,
+      114,
+      59,
+      72
+     ]
+    },
+    "messageSearch": {
+     "ms": {
+      "n": 5,
+      "mean": 519.3000000059604,
+      "p50": 539.5,
+      "p95": 545.7000000178814,
+      "max": 545.7000000178814
+     },
+     "longTasks": [
+      72,
+      138,
+      71,
+      92,
+      102
+     ]
+    },
+    "updateBurst": {
+     "sessions": 10,
+     "drawnMs": 332.6152000000002,
+     "longTasks": []
+    },
+    "repeatedWork": {
+     "rounds": 20,
+     "filters": 9,
+     "ms": {
+      "n": 20,
+      "mean": 1442.538895,
+      "p50": 1396.3758000000016,
+      "p95": 1689.1538999999975,
+      "max": 1701.3073000000004
+     },
+     "firstMs": 1597.1611999999986,
+     "lastMs": 1260.4141000000018,
+     "rendererHeapMiB": {
+      "first": 10.044120788574219,
+      "last": 5.6878662109375,
+      "all": [
+       10.044120788574219,
+       7.287998199462891,
+       6.446846008300781,
+       15.932231903076172,
+       10.160099029541016,
+       5.530601501464844,
+       16.497116088867188,
+       14.612045288085938,
+       9.553329467773438,
+       6.5507965087890625,
+       16.317020416259766,
+       9.240669250488281,
+       6.255680084228516,
+       15.83272933959961,
+       9.960643768310547,
+       6.348167419433594,
+       15.87799072265625,
+       14.164562225341797,
+       7.582916259765625,
+       7.739788055419922,
+       5.6878662109375
+      ]
+     },
+     "longTasks": [
+      55,
+      89,
+      94,
+      60,
+      57,
+      69,
+      95,
+      56,
+      68,
+      91,
+      57,
+      70,
+      78,
+      57,
+      79,
+      71,
+      51,
+      69,
+      87,
+      52,
+      68,
+      105,
+      52,
+      69,
+      70,
+      85,
+      53,
+      58,
+      100,
+      103,
+      78,
+      50,
+      129,
+      91,
+      68,
+      64,
+      70,
+      50,
+      89,
+      87,
+      83,
+      57,
+      67,
+      68,
+      61,
+      68,
+      86,
+      52,
+      72,
+      103,
+      51,
+      72,
+      88,
+      58,
+      72,
+      79,
+      53,
+      64,
+      108,
+      96,
+      56,
+      75,
+      94,
+      68,
+      63,
+      63
+     ]
+    }
+   },
+   "quitOnClose": false
+  },
+  "t2-on": {
+   "mode": "active",
+   "ok": true,
+   "recordPerformance": true,
+   "window": {
+    "width": 1202,
+    "height": 804,
+    "scale": 1.5,
+    "visible": "visible"
+   },
+   "cases": {
+    "scroll": {
+     "passes": 3,
+     "frames": {
+      "n": 540,
+      "mean": 31.200192592592526,
+      "p50": 31.299999999999272,
+      "p95": 31.30000000000109,
+      "max": 31.400000000001455
+     },
+     "over50ms": 0,
+     "longTasks": []
+    },
+    "titleSearch": {
+     "ms": {
+      "n": 11,
+      "mean": 76.58181817965074,
+      "p50": 59.79999998211861,
+      "p95": 144.19999998807907,
+      "max": 144.19999998807907
+     },
+     "longTasks": [
+      61,
+      51,
+      61,
+      53,
+      84,
+      59
+     ]
+    },
+    "messageSearch": {
+     "ms": {
+      "n": 5,
+      "mean": 476.97999999523165,
+      "p50": 479.19999998807907,
+      "p95": 493.5,
+      "max": 493.5
+     },
+     "longTasks": [
+      68,
+      75,
+      71,
+      63,
+      71
+     ]
+    },
+    "updateBurst": {
+     "sessions": 10,
+     "drawnMs": 307.4621999999981,
+     "longTasks": []
+    },
+    "repeatedWork": {
+     "rounds": 20,
+     "filters": 9,
+     "ms": {
+      "n": 20,
+      "mean": 1364.6517350000004,
+      "p50": 1324.4439000000057,
+      "p95": 1553.3256999999976,
+      "max": 1715.3896999999997
+     },
+     "firstMs": 1280.0255999999972,
+     "lastMs": 1324.4439000000057,
+     "rendererHeapMiB": {
+      "first": 8.174880981445312,
+      "last": 9.606281280517578,
+      "all": [
+       8.174880981445312,
+       10.797813415527344,
+       6.829700469970703,
+       6.112396240234375,
+       16.049556732177734,
+       14.305305480957031,
+       9.919715881347656,
+       6.733924865722656,
+       6.470287322998047,
+       16.253875732421875,
+       9.723228454589844,
+       6.474052429199219,
+       15.696159362792969,
+       9.296184539794922,
+       5.603969573974609,
+       16.06360626220703,
+       14.811820983886719,
+       9.065940856933594,
+       5.934658050537109,
+       16.584125518798828,
+       9.606281280517578
+      ]
+     },
+     "longTasks": [
+      63,
+      74,
+      50,
+      72,
+      82,
+      52,
+      73,
+      76,
+      53,
+      59,
+      72,
+      121,
+      121,
+      64,
+      92,
+      117,
+      53,
+      61,
+      64,
+      88,
+      88,
+      52,
+      64,
+      62,
+      52,
+      61,
+      66,
+      53,
+      71,
+      89,
+      65,
+      51,
+      62,
+      63,
+      51,
+      74,
+      74,
+      63,
+      64,
+      71,
+      83,
+      61,
+      72,
+      74,
+      52,
+      88,
+      88,
+      52,
+      87,
+      81,
+      63,
+      92,
+      53,
+      65,
+      78
+     ]
+    }
+   },
+   "quitOnClose": false
+  },
+  "t3-off": {
+   "mode": "active",
+   "ok": true,
+   "recordPerformance": false,
+   "window": {
+    "width": 1202,
+    "height": 804,
+    "scale": 1.5,
+    "visible": "visible"
+   },
+   "cases": {
+    "scroll": {
+     "passes": 3,
+     "frames": {
+      "n": 540,
+      "mean": 31.249814814814762,
+      "p50": 31.299999999999272,
+      "p95": 31.30000000000291,
+      "max": 31.400000000001455
+     },
+     "over50ms": 0,
+     "longTasks": []
+    },
+    "titleSearch": {
+     "ms": {
+      "n": 11,
+      "mean": 78.70000000433488,
+      "p50": 58.400000005960464,
+      "p95": 147.09999999403954,
+      "max": 147.09999999403954
+     },
+     "longTasks": [
+      62,
+      56,
+      64,
+      58,
+      83,
+      61
+     ]
+    },
+    "messageSearch": {
+     "ms": {
+      "n": 5,
+      "mean": 472.4200000047684,
+      "p50": 476,
+      "p95": 485.10000002384186,
+      "max": 485.10000002384186
+     },
+     "longTasks": [
+      62,
+      67,
+      72,
+      62,
+      66
+     ]
+    },
+    "updateBurst": {
+     "sessions": 10,
+     "drawnMs": 330.134399999999,
+     "longTasks": []
+    },
+    "repeatedWork": {
+     "rounds": 20,
+     "filters": 9,
+     "ms": {
+      "n": 20,
+      "mean": 1352.5668050000002,
+      "p50": 1345.4588999999978,
+      "p95": 1416.0205000000024,
+      "max": 1471.6565000000046
+     },
+     "firstMs": 1398.7646999999997,
+     "lastMs": 1316.5889000000025,
+     "rendererHeapMiB": {
+      "first": 8.554882049560547,
+      "last": 16.639339447021484,
+      "all": [
+       8.554882049560547,
+       5.497348785400391,
+       15.702503204345703,
+       14.08883285522461,
+       9.699134826660156,
+       5.527660369873047,
+       5.5339508056640625,
+       4.258918762207031,
+       14.950958251953125,
+       10.198238372802734,
+       6.250469207763672,
+       15.775798797607422,
+       15.00760269165039,
+       7.219085693359375,
+       6.334178924560547,
+       15.67596435546875,
+       14.8978271484375,
+       7.861976623535156,
+       6.991062164306641,
+       6.667396545410156,
+       16.639339447021484
+      ]
+     },
+     "longTasks": [
+      70,
+      90,
+      59,
+      73,
+      79,
+      52,
+      68,
+      80,
+      69,
+      85,
+      51,
+      62,
+      69,
+      51,
+      77,
+      91,
+      79,
+      82,
+      52,
+      64,
+      89,
+      50,
+      70,
+      90,
+      61,
+      73,
+      92,
+      50,
+      66,
+      78,
+      86,
+      98,
+      50,
+      66,
+      69,
+      52,
+      72,
+      89,
+      72,
+      73,
+      79,
+      55,
+      63,
+      85,
+      52,
+      64,
+      65,
+      67,
+      62,
+      53,
+      68,
+      73,
+      50,
+      61,
+      65
+     ]
+    }
+   },
+   "quitOnClose": false
+  },
+  "t3-on": {
+   "mode": "active",
+   "ok": true,
+   "recordPerformance": true,
+   "window": {
+    "width": 1202,
+    "height": 804,
+    "scale": 1.5,
+    "visible": "visible"
+   },
+   "cases": {
+    "scroll": {
+     "passes": 3,
+     "frames": {
+      "n": 540,
+      "mean": 31.249814814814684,
+      "p50": 31.299999999999272,
+      "p95": 31.30000000000109,
+      "max": 31.400000000000546
+     },
+     "over50ms": 0,
+     "longTasks": []
+    },
+    "titleSearch": {
+     "ms": {
+      "n": 11,
+      "mean": 80.27272727001797,
+      "p50": 60.69999998807907,
+      "p95": 149.69999998807907,
+      "max": 149.69999998807907
+     },
+     "longTasks": [
+      71,
+      58,
+      61,
+      57,
+      86,
+      60
+     ]
+    },
+    "messageSearch": {
+     "ms": {
+      "n": 5,
+      "mean": 480.34000000953677,
+      "p50": 482.60000002384186,
+      "p95": 508.40000000596046,
+      "max": 508.40000000596046
+     },
+     "longTasks": [
+      75,
+      76,
+      75,
+      82,
+      78
+     ]
+    },
+    "updateBurst": {
+     "sessions": 10,
+     "drawnMs": 337.1226000000024,
+     "longTasks": []
+    },
+    "repeatedWork": {
+     "rounds": 20,
+     "filters": 9,
+     "ms": {
+      "n": 20,
+      "mean": 1364.21546,
+      "p50": 1382.4341999999997,
+      "p95": 1472.2026999999944,
+      "max": 1491.957199999997
+     },
+     "firstMs": 1291.9788000000008,
+     "lastMs": 1295.028600000005,
+     "rendererHeapMiB": {
+      "first": 7.744716644287109,
+      "last": 4.423465728759766,
+      "all": [
+       7.744716644287109,
+       10.292598724365234,
+       7.5736083984375,
+       5.853965759277344,
+       15.988170623779297,
+       12.578174591064453,
+       13.274089813232422,
+       9.640556335449219,
+       5.577442169189453,
+       16.349414825439453,
+       14.576370239257812,
+       8.937057495117188,
+       9.219863891601562,
+       6.010261535644531,
+       15.80758285522461,
+       10.332096099853516,
+       6.744758605957031,
+       15.992698669433594,
+       9.792266845703125,
+       6.385646820068359,
+       4.423465728759766
+      ]
+     },
+     "longTasks": [
+      76,
+      88,
+      55,
+      72,
+      97,
+      50,
+      79,
+      84,
+      51,
+      95,
+      85,
+      56,
+      51,
+      76,
+      79,
+      63,
+      69,
+      50,
+      67,
+      70,
+      67,
+      78,
+      59,
+      51,
+      71,
+      110,
+      63,
+      72,
+      52,
+      96,
+      86,
+      60,
+      59,
+      58,
+      90,
+      110,
+      51,
+      67,
+      69,
+      52,
+      74,
+      118,
+      63,
+      83,
+      92,
+      62,
+      70,
+      52,
+      74,
+      78,
+      67,
+      77,
+      66,
+      75
+     ]
+    }
+   },
+   "quitOnClose": false
+  }
+ },
+ "window": {
+  "width": 1203,
+  "height": 801,
+  "scale": 1.5,
+  "visible": "visible"
+ },
+ "collector": {
+  "blank": {
+   "records": 0,
+   "bytes": 0
+  },
+  "t1-off": {
+   "records": 2,
+   "bytes": 5223
+  },
+  "t1-on": {
+   "records": 29,
+   "bytes": 108729
+  },
+  "t2-off": {
+   "records": 2,
+   "bytes": 4547
+  },
+  "t2-on": {
+   "records": 29,
+   "bytes": 105583
+  },
+  "t3-off": {
+   "records": 2,
+   "bytes": 5225
+  },
+  "t3-on": {
+   "records": 29,
+   "bytes": 109120
+  }
+ },
+ "dominantCosts": [
+  {
+   "op": "render.ack",
+   "count": 639,
+   "totalMs": 19361.30000013113,
+   "max": 143,
+   "failures": 0
+  },
+  {
+   "op": "input.ack",
+   "count": 612,
+   "totalMs": 19097.29999947548,
+   "max": 125,
+   "failures": 0
+  },
+  {
+   "op": "render.longtask",
+   "count": 201,
+   "totalMs": 14131.0,
+   "max": 136,
+   "failures": 0
+  },
+  {
+   "op": "loop.main",
+   "count": 895,
+   "totalMs": 7633.0,
+   "max": 165,
+   "failures": 0
+  },
+  {
+   "op": "search.message",
+   "count": 30,
+   "totalMs": 7223.5372000297975,
+   "max": 274,
+   "failures": 0
+  },
+  {
+   "op": "cards.build",
+   "count": 914,
+   "totalMs": 5862.213500000129,
+   "max": 21.9063000000001,
+   "failures": 0
+  },
+  {
+   "op": "render.update",
+   "count": 1449,
+   "totalMs": 4535.999999344349,
+   "max": 122.19999998807907,
+   "failures": 0
+  },
+  {
+   "op": "read.workspace",
+   "count": 81,
+   "totalMs": 4454.721099999999,
+   "max": 1243.808,
+   "failures": 0
+  },
+  {
+   "op": "startup.board",
+   "count": 6,
+   "totalMs": 4371.0,
+   "max": 834,
+   "failures": 0
+  },
+  {
+   "op": "startup.usable",
+   "count": 6,
+   "totalMs": 4371.0,
+   "max": 834,
+   "failures": 0
+  },
+  {
+   "op": "save.settings",
+   "count": 807,
+   "totalMs": 3309.3265999999257,
+   "max": 11.457899999999995,
+   "failures": 0
+  },
+  {
+   "op": "startup.worker",
+   "count": 6,
+   "totalMs": 2798.0,
+   "max": 528,
+   "failures": 0
+  },
+  {
+   "op": "startup.window",
+   "count": 6,
+   "totalMs": 2389.0,
+   "max": 449,
+   "failures": 0
+  },
+  {
+   "op": "read.events",
+   "count": 81,
+   "totalMs": 1961.9629999998992,
+   "max": 302.1505,
+   "failures": 0
+  },
+  {
+   "op": "scan.reconcile",
+   "count": 66,
+   "totalMs": 1961.715900000083,
+   "max": 328.57339999999385,
+   "failures": 0
+  }
+ ],
+ "notes": {
+  "suggestions": [
+   "Title search causes 6 or 7 foreground pauses over 50 ms per run of 11 searches, with recording off and on alike (longest 81 to 114 ms). Each keystroke rebuilds and redraws the filtered board in one task; splitting the redraw or reusing unchanged cards would remove most of these pauses.",
+   "Message search takes about 480 ms per search (median 484 ms in trial 1 off) and causes about 5 pauses over 50 ms. The search reads session files on each request; a small index kept between searches would shorten it.",
+   "Repeated filter work (20 rounds over 9 filters) causes 49 to 64 pauses over 50 ms in every run, recording off and on, longest 90 to 129 ms. This is the largest foreground cost found and exists without the collector; it is the first thing to optimize.",
+   "Reading the workspace is the slowest single background step: up to 1.24 s for one read on the 224 session workload. Reading only files that changed since the last scan would cut this.",
+   "Control Tower holds about 255 to 290 MiB private memory at idle against about 97 MiB for a blank Electron window. In the collector's process figures about 105 to 136 MiB is the board page and about 106 to 113 MiB the main process with its session reader. The board page stays loaded when the window is closed to the tray; releasing it there could save about 100 MiB.",
+   "Startup takes 0.53 to 0.60 s to the window and 1.07 to 1.17 s to a usable board in five of six runs (t2-off took 0.94 s and 2.05 s), with recording off and on alike. The board counts as usable only after the reader's first scan (launch\\main.mjs line 89), and the reader's start took up to 528 ms of the longest 834 ms startup; drawing the last known cards before that scan would make the board usable sooner.",
+   "Settings are saved about 270 times per recording-on run, 3.3 s in total over the three recording-on runs (longest 11 ms). Combining saves that happen close together would remove repeated writes."
+  ],
+  "notes": [
+   "Machine: Windows 11 build 26300 over Remote Desktop (display refreshes at about 32 Hz, so frame times near 31 ms are the display, not the app), AMD EPYC 7763, 16 logical processors, 64 GiB memory, on mains power. macOS was not tested.",
+   "Workload: a synthetic fixture of 224 sessions in disposable profiles. No real session data was read and the owner's live work was not replayed or changed.",
+   "Processor figures use the one-logical-processor convention: 100 means one processor fully busy. Memory is private bytes summed over the app's processes, which is not the same as unique memory use.",
+   "The owner's own Control Tower 0.1.5 build (six processes, started 1 December) kept running during every run. It ran alike in the recording-off and recording-on runs, so it affects both sides of each pair equally, but it adds background load to the machine.",
+   "Two collector bugs were found by an earlier full baseline and fixed before this one: the queued-work lateness figure kept adding up over time, so old loop.main figures were too high; and the foreground acknowledgment forced an extra drawing frame. That earlier run is kept in the pre-fix folder. In it, trials 1 and 2 failed the pause limit in the repeated-work case (5 and 13 extra pauses over 50 ms); trial 3 passed.",
+   "The acknowledgment fix was chosen with short probes that ran only the repeated-work case, three off and on pairs each. Extra pauses, on minus off: original code +1, +8, +7; posting the acknowledgment as a message (variant A) -1, +1, -9; a second probe of the same code -6, -3, +7. Off runs alone vary by up to about 7 pauses, which is why one extra pause does not count as a new repeatable pause.",
+   "Runs that failed or were disturbed are kept in the disturbed folder and were measured again. t1-on (12:59Z) failed when a release check window took the foreground and, at 12:59:26Z, the Remote Desktop session disconnected (Windows log, event 24), so the runner could not minimize the board; the blank reference (12:58Z to 13:14Z) overlapped both. t1-on was run again and finished at 16:07Z. The first blank rerun failed at 16:14Z only because a progress reader held the status file open; the runner now retries that write and never fails a run over it. The second blank rerun (16:33Z) was disturbed by a Remote Desktop disconnect from 16:50:18Z. The third blank rerun ran from 17:29Z to 17:47Z on a connected desktop that had been unused for 2 minutes, and held every window state for all 61 samples.",
+   "t2-off (13:42Z) lost the foreground during its warmup, so none of its 61 visible-focused samples were really focused (t2-off-focus-lost.json). Its rerun at 16:35Z lost the foreground again at about 16:36Z while the computer was in use, then the Remote Desktop session disconnected from 16:50:18Z. A disconnected session has no foreground window and draws nothing, so the runner now records whether the session is connected in every sample, waits for a connected session that has had no keyboard or mouse input for 3 minutes before each run, and measures it again (keeping the disturbed copy) when any window state holds for under 95% of samples. The report refuses to call a trial a pass unless both runs held every window state for at least 95% of samples. The final t2-off rerun ran from 17:50Z to 18:15Z under the same rule and held every window state for all 61 samples. Its startup (0.94 s to the window, 2.05 s to a usable board) was slower than the other five runs; nothing in its log explains it.",
+   "In the first baseline run another task overlapped t1-off from 08:31Z to 08:37Z; that record is kept as t1-off-disturbed.json.",
+   "Every figure in this report is computed by report.py from the raw run files in the raw folder, which can be rerun. Totals were not re-derived by a second method."
+  ]
+ }
+}

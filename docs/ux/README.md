@@ -4,17 +4,17 @@ This guide records the user interface decisions for Control Tower, why each was 
 
 Each topic states the decision, the reason, the date, and whether it is **Built** (in the app today) or **Proposed** (approved for the next version, not built yet). Some topics say **Approved, not built**, which means the same as Proposed. When a proposed item is built, change its status here and move the rule into DESIGN.md in the same change.
 
-The current release plan is the [0.1.6 handoff](../releases/0.1.6.md) with its readable [HTML plan](../releases/0.1.6.html). Each active request links to its topic here and states its type (new feature, improvement, bug, regression, design decision or test work). Downloadable release packages, formerly item 7, are deferred to a later version and stay in the backlog without an active item number.
+The current release plan is the [0.1.6 handoff](../releases/0.1.6.md) with its readable [HTML plan](../releases/0.1.6.html). Each active request links to its topic here and states its type (new feature, improvement, bug, regression, design decision or test work). Item 11 builds the downloadable Windows release packages. Work after 0.1.6 is tracked as [GitHub issues](https://github.com/gabog/control-tower/issues).
 
 | Topic | What it covers | Status |
 |---|---|---|
 | [Themes](themes.md) | Light, Dark and Cool Breeze | Built |
 | [Cards](cards.md) | Card grid, status line, session icons and ready pull requests | Implemented |
 | [Pinned cards](pinned.md) | Pinned layout, tooltips and state-change highlight | Implemented |
-| [Moving sessions between groups](session-transitions.md) | Work statuses, [timing settings](session-transitions.md#session-timing-settings), pin and hide rules, PR reviews, diagrams and examples | All rules approved 2 December 2026; Proposed (not built yet) |
+| [Moving sessions between groups](session-transitions.md) | Work statuses, [timing settings](session-transitions.md#session-timing-settings), pin and hide rules, PR reviews, diagrams and examples | All rules approved 2 December 2026; Built for 0.1.6 |
 | [Motion](motion.md) | Card glide, lift and land, Visual effects | Implemented |
 | [Refresh timing](refresh-timing.md) | Update frequency and last check | Implemented |
-| [Board updates](board-updates.md) | Live hover summary and Board updates panel for 0.1.6 | Approved, not built |
+| [Board updates](board-updates.md) | Live hover summary and Board updates panel | Built for 0.1.6 |
 | [Local performance measurements](performance.md) | Local resource and timing history, About controls, privacy and baseline evidence | Built for 0.1.6, not released |
 | [Review process](review-process.md) | How a design change gets approved | In use |
 
@@ -22,7 +22,7 @@ All samples live in [assets](assets/). The HTML samples are self-contained mocku
 
 ## 0.1.6 screen mockups
 
-The readable plan embeds these examples and links to the standalone pages. They show planned behavior, not the shipped app. Item 3 uses the account-read warning and recovery states in the existing [Board updates mockup](assets/board-updates-0.1.6.html), so its wording has one source.
+The readable plan embeds these examples and links to the standalone pages. They were drawn before the build; where a mockup and the app differ, the app and the topic page are the reference. Item 3 uses the account-read warning and recovery states in the existing [Board updates mockup](assets/board-updates-0.1.6.html), so its wording has one source.
 
 - Item 2: [Project filter includes its own session](assets/item-2-project-filter.html).
 - Item 4: [Moving a card keeps your reading place](assets/item-4-scroll-stability.html).
