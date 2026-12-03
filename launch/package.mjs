@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { appId, buildInstaller } from "./installer.mjs";
 import { packagedFiles } from "./package-files.mjs";
 import { withRenameRetries } from "./rename-retry.mjs";
 
@@ -24,11 +25,13 @@ try {
     const [bundle] = await withRenameRetries(() => packager({ dir: source, out: output, tmpdir: stage, platform: target, arch,
         name: meta.productName, executableName: meta.productName, electronVersion: meta.devDependencies.electron, appVersion: meta.version,
         icon: join(root, "launch", "assets", `control-tower.${target === "win32" ? "ico" : "icns"}`),
-        appBundleId: "io.github.gabog.controltower", asar: true, prune: false, overwrite: true }));
+        appBundleId: appId, asar: true, prune: false, overwrite: true }));
     const zip = join(output, `Control-Tower-${meta.version}-${target === "win32" ? "Windows" : "macOS"}-${arch}.zip`);
     if (target === "darwin") await exec("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", join(bundle, "Control Tower.app"), zip]);
     else await exec("tar.exe", ["-a", "-cf", zip, "-C", dirname(bundle), basename(bundle)]);
     console.log(zip);
+    if (target === "win32")
+        console.log(await buildInstaller({ root, bundle, output, version: meta.version, arch, electronVersion: meta.devDependencies.electron }));
 } finally {
     await rm(stage, { recursive: true, force: true });
 }
