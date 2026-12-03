@@ -16,6 +16,7 @@ This file covers how work is agreed with Gabo, what needs his OK, and how change
 - Ask him only when a decision is really his. Choices his requests leave open are made, written down with the reason, and reported.
 - Write the documentation as the work happens: the plan, the style guide topic and this repository's documents change in the same change as the code.
 - Watch long runs (builds, benchmarks, helper sessions) for stalls. When one stops making progress, say so at once, with the last finished step and what happens next. This rule came from overnight work during 0.1.6 where Gabo had to ask several times whether the work was still moving.
+- Start each version, or any larger piece of work, in a new session that works from these documents and the GitHub issues, not from an old conversation. A long session is summarized again and again, and each summary loses details. Before a session ends, write anything the next session needs into these documents or an issue.
 
 ## Plans and mockups
 
@@ -23,13 +24,17 @@ This file covers how work is agreed with Gabo, what needs his OK, and how change
 - Every plan item has one type (new feature, improvement, bug, regression, design decision, test work or release engineering), a status, a reason, its design, the code it touches and how it will be checked. A bug says what people see and whether its cause is confirmed, inferred or not known.
 - "File a bug" for this app means putting the fix into the next version's plan, and recording it as a GitHub issue.
 - Every change to the screen in a plan has a mockup, in all three themes (Light, Dark and Cool Breeze), showing errors and warnings as well as the normal state. Motion is shown as a GIF at normal speed. Mockups use made-up names only (the location Sample.Workshop and the person Kit), carry a "not built" label, and long pages get a generated Contents list.
+- An approved mockup is part of the requirement, not an illustration. Every visible detail in it (icons, marks, states, wording and placement) must be built unless Gabo removes it. When a plan's text and an approved mockup disagree, stop and ask Gabo; neither one wins on its own. Keep approved mockups in the repository, for example in `docs/ux/assets/`, so they outlive the session that made them.
+- This rule comes from a miss found after 0.1.6. The mockup reviewed on 24 November 2026 showed approvals and checks as icons and an "In review" mark on session cards. The 0.1.3 build brief described those cards only in words and said mockups count last when sources disagree, so neither detail was built ([issue 7](https://github.com/gabog/control-tower/issues/7)).
 - Mockups follow the app's real layout rules: the header changes at 760 and 560 pixels wide, the window is at least 450 by 420 pixels, and keyboard focus returns to where it was after a dialog closes.
 - Design reviews are HTML pages: for each issue, a picture, the proposed fix and our recommendation, with the calls Gabo must make highlighted.
 
 ## Building in a child session
 
 - Building is done in a separate child session that works from one settled written brief, not from the chat history. Requests that arrive after the build starts are sent to that child as messages and added to the plan.
+- The brief names every approved mockup the build must match, by its path in the repository, and lists each visible detail in it. A description of a mockup in words is not enough, because words drop details. Never tell a builder that the brief's text outranks a mockup; when they disagree, the builder stops and asks.
 - The main session checks what the child reports (reads its diff, runs its tests, looks at the screen) before telling Gabo it is done.
+- Before a version is called finished, take a screenshot of the real app in the same state, theme and width as each approved mockup, and put each pair side by side on one page. List every difference. Each difference is fixed, or Gabo accepts it, before the version is called finished, and Gabo sees that page.
 - Wording changes to documents can also go to a child session on its own branch; the main session reads its diff before anything is committed.
 
 ## Design review
