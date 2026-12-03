@@ -1,0 +1,101 @@
+const failedRuns = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
+const login = value => typeof value === "string" ? value.toLowerCase() : "";
+const tags = body => [...String(body || "").matchAll(/(?:^|[^\w@])@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\/[\w.-]+)?)/gi)].map(m => m[1].toLowerCase());
+const list = value => Array.isArray(value?.nodes) ? value.nodes.filter(Boolean) : [];
+const fields = number => `number state isDraft title viewerDidAuthor headRefOid mergeable mergeStateStatus isInMergeQueue autoMergeRequest{enabledAt} reviewDecision
+reviewRequests(first:20){nodes{requestedReviewer{...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{state author{login}}}
+reviewThreads(first:50){nodes{isResolved isOutdated comments(last:1){nodes{url body author{login}}}}} authors:commits(last:50){nodes{commit{authors(first:3){nodes{user{login}}}}}}
+tip:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{...on CheckRun{status conclusion isRequired(pullRequestNumber:${number})} ...on StatusContext{state isRequired(pullRequestNumber:${number})}}}}}}}`;
+
+/**
+ * Turns one pull request read into the review facts the status rules use.
+ * @remarks Only current assignments, unresolved threads, required checks and merge state count; comment and approval totals never do.
+ * A thread counts when its newest comment is from someone else; a tag of the viewer makes it ours, a tag of only other people makes it theirs.
+ */
+export function reviewFacts(pr, viewer) {
+    const me = login(viewer), requests = list(pr.reviewRequests).map(r => r.requestedReviewer).filter(Boolean);
+    const users = requests.map(r => login(r.login)).filter(Boolean), teams = requests.filter(r => !r.login && r.name).map(r => r.name);
+    const reviews = list(pr.latestOpinionatedReviews).filter(r => r.author?.login);
+    const changesRequestedBy = reviews.filter(r => r.state === "CHANGES_REQUESTED" && !users.includes(login(r.author.login)) && login(r.author.login) !== me).map(r => r.author.login);
+    const threads = list(pr.reviewThreads).filter(t => !t.isResolved && !t.isOutdated).map(t => list(t.comments).at(-1)).filter(c => c?.url && login(c.author?.login) !== me)
+        .map(c => { const named = tags(c.body); return { url: c.url, mentionsViewer: Boolean(me) && named.includes(me), mentionsOthers: named.some(n => n !== me) }; });
+    const authors = new Set(list(pr.commits).flatMap(c => list(c.commit?.authors)).map(a => login(a.user?.login)).filter(Boolean));
+    const contexts = pr.checks === undefined ? [] : list(pr.checks).filter(c => c.isRequired === true);
+    return { viewerDidAuthor: pr.viewerDidAuthor === true ? true : pr.viewerDidAuthor === false ? false : null, head: typeof pr.headRefOid === "string" ? pr.headRefOid : "",
+        changesRequestedBy, threads, soleAuthor: authors.size === 1 && authors.has(me), conflict: pr.mergeable === "CONFLICTING", behind: pr.mergeStateStatus === "BEHIND",
+        queued: pr.isInMergeQueue === true, autoMerge: Boolean(pr.autoMergeRequest), reviewRequired: pr.reviewDecision === "REVIEW_REQUIRED",
+        reviewRequests: [...requests.map(r => r.login || r.name).filter(Boolean)], viewerRequested: Boolean(me) && users.includes(me), teamRequested: teams.length > 0,
+        viewerReviewed: reviews.some(r => login(r.author.login) === me),
+        requiredCheckFailed: contexts.some(c => failedRuns.has(c.conclusion) || ["FAILURE", "ERROR"].includes(c.state)),
+        checksPending: contexts.some(c => (c.status && c.status !== "COMPLETED") || ["PENDING", "EXPECTED"].includes(c.state)) };
+}
+
+/**
+ * Refreshes recorded pull requests only on the GitHub host the user explicitly selected. Added: 2026-11-22.
+ * @remarks read returns { value, status }: fresh, checking or failed. A result from an older request than the newest one for the same pull is discarded.
+ */
+export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onError, now = Date.now, lifetime = 300000, retry = 60000 }) {
+    if (!host) return null;
+    host = host.toLowerCase();
+    if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(host)) throw new Error("Set CONTROL_TOWER_PR_HOST to one GitHub hostname.");
+    if (!readPullQuery) { onError("Live pull request updates need the GitHub CLI. Using recorded states."); return null; }
+    const cache = new Map(), queued = new Map();
+    let active = false, closed = false, untilRetry = 0, sequence = 0;
+    async function flush() {
+        if (closed || active || !queued.size) return;
+        active = true;
+        let batch = [];
+        try {
+            while (!closed && queued.size) {
+                batch = [...queued].slice(0, 40);
+                for (const [key] of batch) queued.delete(key);
+                const nodes = batch.map(([, p], i) => `r${i}:repository(owner:"${p.owner}",name:"${p.repo}"){pullRequest(number:${p.number}){${fields(p.number)}}}`);
+                const { stdout } = await readPullQuery(host, `query{viewer{login} ${nodes.join(" ")}}`);
+                if (closed) break;
+                const { data } = JSON.parse(stdout);
+                if (!data?.viewer?.login) throw new Error("No GitHub response.");
+                batch.forEach(([key, p], i) => {
+                    const entry = cache.get(key), pr = data[`r${i}`]?.pullRequest;
+                    if (entry?.request !== p.request) return;
+                    if (pr?.number !== p.number || !["OPEN","MERGED","CLOSED"].includes(pr.state)) { cache.set(key, { ...entry, request: 0, failed: true, retryAt: now() + retry }); return; }
+                    const checks = pr.tip?.nodes?.[0]?.commit?.statusCheckRollup?.contexts;
+                    const value = { state: pr.state === "OPEN" && pr.isDraft ? "draft" : pr.state.toLowerCase(), title: typeof pr.title === "string" ? pr.title.slice(0, 300) : "",
+                        ...reviewFacts({ ...pr, commits: pr.authors, checks: checks ?? { nodes: [] } }, data.viewer.login) };
+                    cache.set(key, { value, at: now(), request: 0, failed: false });
+                });
+                batch = [];
+                onChange();
+            }
+        } catch {
+            untilRetry = now() + retry;
+            for (const [key, p] of [...batch, ...queued]) { const entry = cache.get(key); if (entry?.request === p.request) cache.set(key, { ...entry, request: 0, failed: true }); }
+            queued.clear();
+            if (!closed) { onError("Live pull request updates are unavailable. Showing the last known state."); onChange(); }
+        } finally { active = false; }
+    }
+    function read(card) {
+        if (closed || !card.pr || ["merged","closed"].includes(card.pr.state)) return null;
+        const key = pullUrl(card);
+        if (!key) return null;
+        let url;
+        try { url = new URL(key); } catch { return null; }
+        if (url.origin !== `https://${host}` || url.username || url.password || url.search || url.hash) return null;
+        const match = /^\/([a-z0-9_.-]+)\/([a-z0-9_.-]+)\/pull\/([1-9]\d*)$/i.exec(url.pathname);
+        if (!match || `${match[1]}/${match[2]}`.toLowerCase() !== card.pr.repo?.toLowerCase() || Number(match[3]) !== card.pr.number) return null;
+        const old = cache.get(key), stamp = now();
+        const expired = !old?.value || stamp - old.at >= lifetime;
+        if (!old?.request && stamp >= untilRetry && stamp >= (old?.retryAt ?? 0) && expired && old?.value?.state !== "merged") {
+            const request = ++sequence;
+            cache.set(key, { ...old, request });
+            queued.set(key, { owner: match[1], repo: match[2], number: card.pr.number, request });
+            queueMicrotask(flush);
+        }
+        const entry = cache.get(key);
+        // A merged result never changes again, so it stays confirmed after its lifetime.
+        const status = entry?.request ? "checking" : entry?.value && (!expired || entry.value.state === "merged") ? "fresh" : entry?.failed ? "failed" : "checking";
+        return { value: entry?.value ?? null, status };
+    }
+    /** Applies new saved durations; a result already older than a shorter lifetime is checked again on its next read. */
+    function setTiming({ pullLifetime, pullRetry }) { lifetime = pullLifetime; retry = pullRetry; }
+    return { read, setTiming, close() { closed = true; queued.clear(); cache.clear(); } };
+}

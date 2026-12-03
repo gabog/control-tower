@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Control Tower</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to session board</a>
+  <header class="topbar">
+    <span id="tower-mark" class="tower-mark" tabindex="0" role="img" aria-label="Control Tower" data-tip="Control Tower"><svg class="tower" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m3 9 13-5 13 5-4 9H7zM3 9l13 4 13-4M16 13v5m-6-7 2 7m10-7-2 7M12 18l-2 10h12l-2-10M    8 28h16"/></svg></span>
+    <h1 class="visually-hidden">Control Tower</h1>
+    <div class="updates-control">
+      <button type="button" id="connection" class="connection" aria-expanded="false" aria-controls="updates-panel" aria-label="Reading. Open board update details."><span class="updates-dot" id="updates-dot" aria-hidden="true"></span><span id="updates-label">Reading</span><span data-icon="chevron" class="updates-arrow"></span></button>
+      <div id="updates-tip" class="updates-tip" role="tooltip" popover="manual"><strong id="updates-tiphead"></strong><p id="updates-tipsession"></p><p id="updates-tippull"></p><p class="note" id="updates-tipaction">Click for details and actions.</p></div>
+      <section id="updates-panel" class="updates-panel" popover="manual" aria-labelledby="updates-title">
+        <header><h2 id="updates-title">Board updates</h2><button type="button" class="updates-close" id="updates-close" aria-label="Close board updates">&times;</button></header>
+        <div class="updates-body" id="updates-body">
+          <p id="updates-intro"></p>
+          <aside class="updates-condition" id="updates-condition" hidden><strong id="updates-condition-title"></strong><p id="updates-condition-impact"></p></aside>
+          <div class="updates-row"><div class="updates-rowtop"><strong>Sessions</strong><span class="updates-badge" id="updates-sessionbadge"></span></div><p id="updates-sessiontext"></p><p class="updates-time" id="updates-sessiontime" tabindex="0"></p></div>
+          <div class="updates-row"><div class="updates-rowtop"><strong>Pull request checks</strong><span class="updates-badge" id="updates-pullbadge"></span></div><p id="updates-pulltext"></p><p class="updates-time" id="updates-pulltime" tabindex="0"></p></div>
+          <details id="updates-problem" hidden><summary id="updates-problem-summary">Problem details</summary><p id="updates-reason"></p><p id="updates-recovery"></p></details>
+          <details id="updates-db" hidden><summary>Copilot app record details</summary><p id="updates-db-reason"></p></details>
+          <details id="updates-timing"><summary>How updates work</summary><p></p><p></p><p></p><p></p></details>
+        </div>
+        <footer>
+          <div class="updates-actions"><button type="button" id="updates-retry" class="tool updates-primary">Check again</button><button type="button" id="updates-copy" class="tool" hidden>Copy problem details</button></div>
+          <div id="updates-manual" hidden><p id="updates-manual-text"></p><pre class="updates-copytext" id="updates-copytext" tabindex="0" aria-label="Problem details for manual copying"></pre></div>
+          <p class="updates-feedback" id="updates-feedback" role="status" aria-live="polite"></p>
+          <p class="updates-foot" id="updates-safety"></p>
+        </footer>
+      </section>
+    </div>
+    <div class="search-box">
+      <span data-icon="find"></span>
+      <input id="search" name="find" type="search" aria-label="Find session titles" placeholder="Find session titles…" maxlength="512" autocomplete="off" spellcheck="false">
+      <kbd id="search-key" aria-hidden="true">Ctrl F</kbd>
+      <button id="scope" type="button" popovertarget="scope-options" aria-label="Search scope: Titles" title="Choose what to search"><span id="scope-label">Titles</span><span data-icon="chevron"></span></button>
+    </div>
+    <div id="scope-options" popover aria-label="Search scope">
+      <button type="button" data-cmd="find-titles" aria-pressed="true">Titles <kbd data-key="F">Ctrl F</kbd></button>
+      <button type="button" data-cmd="find-all" aria-pressed="false">All available text <kbd data-key="Shift F">Ctrl Shift F</kbd></button>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="tool header-action" data-cmd="palette" title="Go to a session" aria-label="Go to a session" aria-haspopup="dialog"><span data-icon="goto"></span><span class="label">Go to</span></button>
+      <button type="button" class="tool header-action" data-cmd="refresh" title="Refresh board" aria-label="Refresh board"><span data-icon="refresh"></span><span class="label">Refresh</span></button>
+      <button type="button" class="icon-button" id="more-actions" popovertarget="board-actions" title="More board actions" aria-label="More board actions"><span data-icon="more"></span></button>
+      <div id="board-actions" popover><button type="button" data-cmd="palette">Go to a session <kbd id="palette-key">Ctrl K</kbd></button><button type="button" data-cmd="refresh">Refresh board</button></div>
+      <button type="button" class="tool" id="activity-button" aria-haspopup="dialog" aria-controls="activity" aria-label="Notifications" title="Notifications"><span data-icon="bell"></span><b id="unread" class="count" hidden></b><b id="attention-mark" aria-label="Unanswered request" hidden>!</b></button>
+      <button type="button" class="icon-button" id="settings-button" aria-label="Board menu" title="Board menu&#10;Appearance, alerts, sessions and window settings" aria-haspopup="dialog" aria-controls="settings"><span data-icon="gear"></span></button>
+    </div>
+  </header>
+  <main id="workspace" tabindex="-1">
+    <div class="page">
+      <div class="summary">
+        <div id="filters" class="filters" role="group" aria-label="Filter by current status"></div>
+        <div class="board-tools">
+          <button type="button" id="choose-filters" class="icon-button" popovertarget="filter-options" aria-label="Filters" aria-expanded="false" aria-controls="filter-options" title="Filters&#10;Choose Projects, chats, locations and pull requests"><span data-icon="filters"></span></button>
+          <div id="filter-options" popover aria-label="Board filters">
+            <header><h2>Filters</h2><button class="small-link" data-cmd="clear-filters">Clear all</button></header>
+            <p id="filter-count" aria-live="polite"></p>
+            <input id="filter-search" type="search" placeholder="Find a project or location" aria-label="Find a project or location">
+            <fieldset><legend>Projects</legend><p class="note">Show descendants of any selected Project.</p><div id="projects"></div><p id="membership-note" class="note"></p></fieldset>
+            <fieldset><legend>Sessions</legend><p class="note">Show chats or sessions in any selected location.</p><label><input id="chats" type="checkbox"> Chats</label>
+              <details id="location-list"><summary>Locations</summary><div id="locations"></div></details>
+            </fieldset>
+            <fieldset><legend>Pull requests</legend><label title="Include any linked pull request, even if merged or closed"><input type="checkbox" id="with-pr"> With PR</label></fieldset>
+          </div>
+        </div>
+      </div>
+      <div id="filter-chips" aria-label="Selected filters" hidden></div>
+      <div id="search-info" hidden>
+        <p id="search-status" role="status"></p>
+        <p id="scope-note" class="note" hidden>Searches card details and locally recorded messages. Files, attachments and tool output are not searched.</p>
+        <div id="restrictions" hidden><span id="restriction-text"></span> <button type="button" class="small-link" data-cmd="clear-filters">Clear filters</button></div>
+      </div>
+      <p class="empty" id="placeholder" role="status">Reading sessions…</p>
+      <div id="groups" class="groups"></div>
+    </div>
+  </main>
+  <dialog id="activity" class="drawer" popover="auto" aria-labelledby="activity-title">
+    <header class="panel-top">
+      <h2 id="activity-title">Notifications</h2>
+      <button type="button" class="icon-button" data-cmd="close" aria-label="Close Notifications" title="Close Notifications" autofocus><span data-icon="close"></span></button>
+    </header>
+    <div class="panel-body">
+      <div class="activity-tools">
+        <span id="activity-count"></span>
+        <button type="button" class="quiet-button" data-cmd="read-all" title="Mark all read&#10;Leaves requests waiting for an answer">Mark all read</button>
+      </div>
+      <div id="events"></div>
+      <p class="empty" id="no-events">No notifications yet.</p>
+      <p class="note" id="history-note">Keeps up to 1,000 notifications. Reading a request does not answer it.</p>
+    </div>
+  </dialog>
+  <dialog id="detail" class="drawer" popover="auto" aria-labelledby="detail-title">
+    <header class="panel-top">
+      <span class="panel-label">Session details</span>
+      <button type="button" id="find-session" class="quiet-button" aria-expanded="false" aria-controls="session-search"><span data-icon="find"></span><span id="find-session-label">Find in this session</span><kbd id="find-session-key" data-key="F">Ctrl F</kbd></button>
+      <button type="button" class="icon-button" data-cmd="close" aria-label="Close session details" title="Close session details" autofocus><span data-icon="close"></span></button>
+    </header>
+    <div class="panel-body" id="detail-scroll">
+      <section id="session-search" hidden aria-labelledby="find-session-title">
+        <h2 id="find-session-title"></h2>
+        <label for="message-query">Find in this session</label>
+        <input id="message-query" type="search" maxlength="512" placeholder="Find in messages…" autocomplete="off" spellcheck="false">
+        <p class="note" id="message-status" role="status"></p>
+        <ol id="message-results"></ol>
+      </section>
+      <div id="detail-content"></div>
+    </div>
+  </dialog>
+  <dialog id="palette" class="palette" aria-label="Go to a session">
+    <div class="palette-box">
+      <span data-icon="find"></span>
+      <input id="palette-input" type="text" role="combobox" aria-controls="palette-list" aria-expanded="true" aria-autocomplete="list" aria-label="Go to a session" placeholder="Go to a session…" autocomplete="off" spellcheck="false">
+    </div>
+    <ul id="palette-list" role="listbox" aria-label="Sessions"></ul>
+    <p class="palette-hint" id="palette-hint">Enter opens details. Ctrl+Enter opens the session.</p>
+  </dialog>
+  <dialog id="settings" class="settings" aria-labelledby="menu-title">
+    <header class="panel-top">
+      <h2 id="menu-title">Board menu</h2>
+      <button type="button" class="icon-button" data-cmd="close" aria-label="Close board menu" title="Close board menu" autofocus><span data-icon="close"></span></button>
+    </header>
+    <div class="settings-layout">
+      <nav id="categories" aria-label="Settings categories">
+        <button data-category="appearance" aria-current="page"><span data-icon="theme"></span>Appearance</button><button data-category="alerts-page"><span data-icon="bell"></span>Alerts and sounds</button><button data-category="timing"><span data-icon="snooze"></span>Session timing</button><button data-category="sessions"><span data-icon="list"></span>Sessions</button><button data-category="motion"><span data-icon="window"></span>Window and motion</button><button data-category="about"><span data-icon="info"></span>About</button>
+      </nav>
+      <div class="menu-body">
+      <section class="settings-section" id="appearance"><h3>Appearance</h3>
+        <div id="theme" role="group" aria-label="Board theme">
+          <button data-theme-choice="light" data-theme="light"><span class="swatch" aria-hidden="true"><i></i><i></i></span>Light</button>
+          <button data-theme-choice="dark" data-theme="dark"><span class="swatch" aria-hidden="true"><i></i><i></i></span>Dark</button>
+          <button data-theme-choice="breeze" data-theme="breeze"><span class="swatch" aria-hidden="true"><i></i><i></i></span>Cool Breeze</button>
+        </div>
+      </section>
+      <section class="settings-section" id="alerts-page" inert><h3>Alerts and sounds</h3>
+        <label class="menu-row" for="alerts">Needs you alerts <input type="checkbox" id="alerts"></label>
+        <div class="menu-row"><label for="needsSound">Needs you sound</label><select id="needsSound"></select><button class="icon-button" data-preview="needsSound" aria-label="Play Needs you sound" title="Play Needs you sound"><span data-icon="play"></span></button></div>
+        <label class="menu-row">Finished turn alerts <input type="checkbox" id="finishedAlerts"></label>
+        <div class="menu-row"><label for="finishedSound">Finished sound</label><select id="finishedSound"></select><button class="icon-button" data-preview="finishedSound" aria-label="Play Finished sound" title="Play Finished sound"><span data-icon="play"></span></button></div>
+        <p id="alerts-note" class="note">Alerts play only when this window is not active. Notifications keeps the history even when alerts are off.</p>
+        <p id="sound-note" class="note" role="status"></p>
+        <div class="setting-group" data-rows="alerts"></div>
+        <p class="note">Unread notifications never expire for being too old. Up to 1,000 notifications are kept; the oldest read items go first, then the oldest unread if needed.</p>
+      </section>
+      <section class="settings-section" id="timing" inert><h3>Session timing</h3>
+        <div class="setting-group" data-rows="main"></div>
+        <h3 class="advanced-heading">Advanced</h3>
+        <section class="setting-group" data-rows="checks" aria-labelledby="group-checks"><h4 id="group-checks">Session timing, checks</h4></section>
+        <section class="setting-group" data-rows="pulls" aria-labelledby="group-pulls"><h4 id="group-pulls">Session timing, pull requests</h4></section>
+        <section class="setting-group" data-rows="background" aria-labelledby="group-background"><h4 id="group-background">Session timing, background commands</h4></section>
+        <section class="setting-group" data-rows="updates" aria-labelledby="group-updates"><h4 id="group-updates">Board updates</h4></section>
+        <p class="note">Changes apply without restarting. Existing Snooze deadlines stay unchanged.</p>
+        <button type="button" class="quiet-button timing-defaults" id="timing-defaults">Restore timing defaults</button>
+      </section>
+      <section class="settings-section" id="sessions" inert><h3>Sessions</h3>
+        <label class="menu-row">Copilot app sessions <input type="checkbox" id="appSessions"></label>
+        <label class="menu-row">Copilot CLI sessions (preview: not fully tested) <input type="checkbox" id="cliSessions"></label>
+        <div class="setting-group" data-rows="sessions"></div>
+        <p class="note" id="cli-note">A Copilot CLI session shows when a person wrote in it and it is running or was active in the last 3 days.</p>
+      </section>
+      <section class="settings-section" id="motion" inert><h3>Window and motion</h3>
+        <label class="menu-row">Animate card moves <input type="checkbox" id="animateMoves"></label>
+        <label class="menu-row">Visual effects
+          <select id="visualEffects">
+            <option value="windows">Match Windows</option>
+            <option value="full">Full</option>
+            <option value="reduced">Reduced</option>
+          </select>
+        </label>
+        <p id="effects-note" class="note" hidden>Windows is set to reduce motion, so Match Windows uses Reduced. Choose Full to turn motion on in Control Tower only.</p>
+        <label class="menu-row windows-only">Start when I sign in <input type="checkbox" id="startAtLogin"></label>
+        <label class="menu-row windows-only">Quit when the window closes <input type="checkbox" id="quitOnClose"></label>
+      </section>
+      <section class="settings-section about" id="about" inert><h3>About Control Tower</h3>
+        <p id="app-version" hidden></p>
+        <p>Control Tower reads session records on this computer. Pins, snoozing and dismissals change this board, not the sessions.</p>
+        <p id="source-note"></p>
+        <h3>Board updates</h3><p>Session changes appear when Copilot saves them. <span id="about-timing">Control Tower checks for missed session changes every minute and rereads all session records every 10 minutes.</span></p><p id="about-last" class="note"></p>
+        <!-- Item 10: filled from api/performance only while this section is shown; see docs/ux/performance.md. -->
+        <section class="perf" id="perf" aria-labelledby="perf-heading" hidden><h3 id="perf-heading">Performance on this computer</h3>
+          <div class="perf-toolbar"><strong id="perf-state"></strong><span class="perf-pill" id="perf-window-state"></span><span class="perf-pill" id="perf-window"></span></div>
+          <p class="note" id="perf-note"></p>
+          <div class="perf-metrics" id="perf-metrics"></div>
+          <label class="perf-switch"><input type="checkbox" id="recordPerformance"><span><strong>Record performance on this computer</strong><span class="note">Keeps timing and resource measurements on this computer. No session text is recorded. Nothing is uploaded.</span></span></label>
+          <details id="perf-processes"><summary>Process details</summary><p class="note">Main process, board renderer, graphics and helper processes. Unsupported values say Not available.</p><div class="perf-table" id="perf-process-rows"></div></details>
+          <details id="perf-work"><summary>Reading and drawing details</summary><p class="note">Counts, durations, failed work, missing samples and the exact observation window.</p><div class="perf-table" id="perf-work-rows"></div></details>
+          <div class="perf-toolbar perf-actions"><button type="button" class="quiet-button" id="perf-export">Export performance report</button><button type="button" class="quiet-button" id="perf-clear">Clear saved measurements</button></div>
+          <p class="status-message" id="perf-message" role="status"></p>
+        </section>
+      </section>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="perf-export-dialog" class="confirm" aria-labelledby="perf-export-title">
+    <h2 id="perf-export-title">Review performance report</h2>
+    <p class="note">Current build, retained intervals, separate runs and window states, measurement definitions and coverage. No session text, search terms, paths or private identifiers.</p>
+    <div class="code" id="perf-preview">Report: versioned JSON<br>Window: all retained intervals for this build<br>Save location: chosen in the native Save dialog</div>
+    <details class="perf-fields"><summary>Fields to be saved</summary><pre class="code" id="perf-preview-text"></pre></details>
+    <p class="note">A report you save is yours: it is not removed by automatic retention or by Clear saved measurements.</p>
+    <p class="status-message" id="perf-export-message" role="status"></p>
+    <div class="dialog-actions"><button type="button" class="quiet-button" data-cmd="close">Cancel</button><button type="button" class="quiet-button primary" id="perf-save">Choose save location</button></div>
+  </dialog>
+  <dialog id="perf-clear-dialog" class="confirm" aria-labelledby="perf-clear-title">
+    <h2 id="perf-clear-title">Clear saved measurements?</h2>
+    <p class="note">This removes performance measurements only. It does not remove preferences or Copilot records.</p>
+    <div class="dialog-actions"><button type="button" class="quiet-button" data-cmd="close">Cancel</button><button type="button" class="quiet-button primary" id="perf-clear-confirm">Clear measurements</button></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-atomic="true" hidden></div>
+  <div id="board-tooltip" role="tooltip" popover="manual" hidden></div>
+</body>
+</html>

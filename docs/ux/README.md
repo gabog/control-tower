@@ -1,0 +1,40 @@
+# Control Tower UX style guide
+
+This guide records the user interface decisions for Control Tower, why each was made, and the samples that were approved. It exists so the reasoning is kept in the repository and does not depend on any one chat session. [DESIGN.md](../../DESIGN.md) is the short rule set for the board; this guide holds the history and samples behind those rules.
+
+Each topic states the decision, the reason, the date, and whether it is **Built** (in the app today) or **Proposed** (approved for the next version, not built yet). Some topics say **Approved, not built**, which means the same as Proposed. When a proposed item is built, change its status here and move the rule into DESIGN.md in the same change.
+
+The current release plan is the [0.1.6 handoff](../releases/0.1.6.md) with its readable [HTML plan](../releases/0.1.6.html). Each active request links to its topic here and states its type (new feature, improvement, bug, regression, design decision or test work). Downloadable release packages, formerly item 7, are deferred to a later version and stay in the backlog without an active item number.
+
+| Topic | What it covers | Status |
+|---|---|---|
+| [Themes](themes.md) | Light, Dark and Cool Breeze | Built |
+| [Cards](cards.md) | Card grid, status line, session icons and ready pull requests | Implemented |
+| [Pinned cards](pinned.md) | Pinned layout, tooltips and state-change highlight | Implemented |
+| [Moving sessions between groups](session-transitions.md) | Work statuses, [timing settings](session-transitions.md#session-timing-settings), pin and hide rules, PR reviews, diagrams and examples | All rules approved 2 December 2026; Proposed (not built yet) |
+| [Motion](motion.md) | Card glide, lift and land, Visual effects | Implemented |
+| [Refresh timing](refresh-timing.md) | Update frequency and last check | Implemented |
+| [Board updates](board-updates.md) | Live hover summary and Board updates panel for 0.1.6 | Approved, not built |
+| [Local performance measurements](performance.md) | Local resource and timing history, About controls, privacy and baseline evidence | Built for 0.1.6, not released |
+| [Review process](review-process.md) | How a design change gets approved | In use |
+
+All samples live in [assets](assets/). The HTML samples are self-contained mockups that open in any browser; the PNG and GIF files are screenshots and recordings of them.
+
+## 0.1.6 screen mockups
+
+The readable plan embeds these examples and links to the standalone pages. They show planned behavior, not the shipped app. Item 3 uses the account-read warning and recovery states in the existing [Board updates mockup](assets/board-updates-0.1.6.html), so its wording has one source.
+
+- Item 2: [Project filter includes its own session](assets/item-2-project-filter.html).
+- Item 4: [Moving a card keeps your reading place](assets/item-4-scroll-stability.html).
+- Item 5: [Confirmed and unknown pull-request readiness](assets/item-5-ready-to-merge.html).
+- Item 7: [App name and version in the title bar](assets/item-7-titlebar-version.html).
+- Item 8: [Recognizing an existing extended local folder path](assets/item-8-extended-folder-path.html).
+- Item 9: [Status order and timing settings](assets/item-9-status-and-timings.html).
+- Item 10: [Performance measurements in About](assets/item-10-performance-about.html).
+
+## Rules for every change
+
+- Plain words in the interface. Pair every state with a word, never color alone.
+- No long dashes (the em dash and en dash characters) anywhere in the interface or these documents.
+- Keep the look Gabo approved. A new look needs his explicit approval.
+- Mockups come before code, and every proposed screen goes through the [review process](review-process.md).

@@ -1,0 +1,273 @@
+"""Run opt-in, offline Windows Electron pilot checks. See README.md for commands."""
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import uuid
+import zipfile
+
+sys.dont_write_bytecode = True
+from fixture import COUNT, generate
+from window_job import WindowJob, minimized
+
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+
+
+def _save(path, value):
+    tmp = path.with_suffix(".writing")
+    tmp.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _env(root):
+    # Do not inherit credentials, alternate data locations, custom modules, proxies, or Electron switches.
+    keep = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATH", "PATHEXT", "SYSTEMDRIVE",
+            "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "PROCESSOR_ARCHITECTURE",
+            "NUMBER_OF_PROCESSORS", "OS")
+    env = {k: os.environ[k] for k in keep if k in os.environ}
+    for name, child in (("COPILOT_HOME", "home"), ("CONTROL_TOWER_USER_DATA", "profile"),
+                        ("CONTROL_TOWER_DESKTOP_DB", "desktop/pilot.sqlite"), ("USERPROFILE", "user"),
+                        ("HOME", "user"), ("APPDATA", "roaming"), ("LOCALAPPDATA", "local"),
+                        ("TMP", "temp"), ("TEMP", "temp"), ("GH_CONFIG_DIR", "user"),
+                        ("XDG_CONFIG_HOME", "user"), ("PLAYWRIGHT_BROWSERS_PATH", "user")):
+        env[name] = str(root / child)
+    env.update(GH_PROMPT_DISABLED="1", GIT_TERMINAL_PROMPT="0", NO_PROXY="127.0.0.1,localhost",
+               ALL_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9")
+    return env
+
+
+def _sample(job, state, seconds, status):
+    points = []
+    start = time.monotonic()
+    while True:
+        counters = job.counters()
+        hwnd = job.window() if state != "closed" else None
+        correct = counters["active"] == 0 if state == "closed" else (
+            hwnd and bool(minimized(hwnd)) == (state == "minimized") and counters["active"] >= 2)
+        if not correct:
+            raise RuntimeError(f"Native window/process state changed during {state} sample")
+        elapsed = time.monotonic() - start
+        points.append({"seconds": elapsed, **counters})
+        _save(status, {"phase": state, "seconds": round(elapsed, 2), "targetSeconds": seconds,
+                       "timeUtc": datetime.now(timezone.utc).isoformat()})
+        if elapsed >= seconds:
+            break
+        time.sleep(min(5, seconds - elapsed))
+    duration = points[-1]["seconds"] - points[0]["seconds"]
+    def percent(key):
+        return (points[-1][key] - points[0][key]) / 100_000 / duration
+    job_pct, main_pct = percent("jobTicks"), percent("mainTicks")
+    return {"seconds": duration, "combinedOneCorePercent": job_pct, "mainOneCorePercent": main_pct,
+            "childrenOneCorePercent": job_pct-main_pct, "raw": points}
+
+
+def _board_script(root, out, env, mode):
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("Node executable is missing")
+    # The board updates checks visit every catalogue state in three themes and three window sizes, which takes several minutes.
+    proc = subprocess.run([node, str(HERE / "board.mjs"), mode, str(root), str(out)],
+                          cwd=REPO, env=env, timeout=1800, capture_output=True)
+    if proc.returncode and mode not in ("hidden", "restored"):
+        raise RuntimeError(f"Renderer {mode} failed (exit {proc.returncode}); see renderer results if present")
+    return proc.returncode == 0
+
+
+def _unpack(archive, root, report):
+    dest = root / "integrated-package"
+    with archive.open("rb") as source:
+        report["zipSha256"] = hashlib.file_digest(source, "sha256").hexdigest()
+        source.seek(0)
+        with zipfile.ZipFile(source) as bundle:
+            names = bundle.namelist()
+            apps = [name for name in names if PurePosixPath(name).name == "Control Tower.exe"]
+            if len(apps) != 1 or len(PurePosixPath(apps[0]).parts) != 2:
+                raise ValueError("Expected one packaged Control Tower executable in its bundle folder")
+            directory = PurePosixPath(apps[0]).parts[0]
+            for name in names:
+                p = PurePosixPath(name)
+                if (not p.parts or p.parts[0] != directory or ".." in p.parts or "\\" in name
+                        or ":" in name or p.is_absolute() or PureWindowsPath(name).drive
+                        or any(part.rstrip(" .") != part for part in p.parts)):
+                    raise ValueError("Unexpected path in packaged archive")
+            bundle.extractall(dest)
+    report["zipName"] = archive.name
+    return dest / apps[0]
+
+
+def _run(args, out, root, report):
+    manifest = generate(root)
+    _save(out / "fixture-summary.json", {"count": COUNT, "first": manifest["records"][0],
+                                         "last": manifest["records"][-1], "source": "generated, not copied"})
+    packaged = args.exe or (_unpack(args.zip, root, report) if getattr(args, "zip", None) else None)
+    exe = (packaged or REPO / "node_modules/electron/dist/electron.exe").resolve(strict=True)
+    env = _env(root)
+    flags = [f"--user-data-dir={root / 'profile'}", "--disable-background-networking",
+             "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1;localhost",
+             "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"]
+    if args.mode == "release":
+        # Covering a synthetic window must not suspend an interaction midway. Native minimize benchmarks retain their defaults.
+        flags.append("--disable-features=CalculateNativeWinOcclusion")
+    if args.mode != "blank":
+        with socket.socket() as choose:
+            choose.bind(("127.0.0.1", 0))
+            port = choose.getsockname()[1]
+        flags.extend(["--remote-debugging-address=127.0.0.1", f"--remote-debugging-port={port}"])
+    app = [HERE / "blank.cjs"] if args.mode == "blank" else ([] if packaged else [REPO])
+    report.update(executable=exe.name, executableBytes=exe.stat().st_size,
+                  windowsBuild=sys.getwindowsversion().build, logicalCores=os.cpu_count(),
+                  sessions=COUNT, requestedSeconds=args.seconds, warmupSeconds=args.warmup,
+                  fullLength=args.mode in ("blank", "app") and args.seconds == 300 and args.warmup >= 15, measurements={})
+    version = exe.parent / "version"
+    if version.is_file():
+        report["electronVersion"] = version.read_text(encoding="utf-8").strip()
+    if packaged and args.mode != "blank":
+        bundle = exe.parent / "resources" / "app.asar"
+        if bundle.is_file():
+            with bundle.open("rb") as f:
+                report["appBundleSha256"] = hashlib.file_digest(f, "sha256").hexdigest()
+    with WindowJob([exe, *flags, *app], env, REPO) as job:
+        job.wait_window()
+        checks_ok = True
+        if args.mode != "blank":
+            job.wait_loopback(port)
+            env["PILOT_VERIFIED_DEBUG_PORT"] = str(port)
+            # The worker exits (dropping its CDP connection) before collecting idle CPU.
+            _board_script(root, out, env, {"app": "verify", "search": "search", "ui": "interact", "release": "release"}[args.mode])
+            checks_ok = json.loads((out / "renderer.json").read_text(encoding="utf-8"))["ok"]
+            if args.mode == "ui":
+                job.minimize()
+                try:
+                    checks_ok = _board_script(root, out, env, "hidden") and checks_ok
+                finally:
+                    job.restore()
+                checks_ok = _board_script(root, out, env, "restored") and checks_ok
+            if args.mode in ("release", "ui"):
+                original = job.window()
+                if args.mode == "release":
+                    job.request_close()
+                    until = time.monotonic() + 5
+                    while job.window() and time.monotonic() < until:
+                        time.sleep(.05)
+                    if job.window() or not job.counters()["active"]:
+                        raise RuntimeError("Default Close did not hide the live pilot window")
+                    report["closedToTray"] = True
+                second_args = [exe, *(flag for flag in flags if not flag.startswith("--remote-debugging-")), *app]
+                with WindowJob(second_args, env, REPO) as second:
+                    start = time.monotonic()
+                    while second.counters()["active"] and time.monotonic() - start < 8:
+                        time.sleep(.1)
+                    job.wait_window()
+                    same = second.counters()["active"] == 0 and job.window() == original and bool(original)
+                    report["secondLaunch"] = {"sameWindow": same, "seconds": time.monotonic()-start,
+                                              "secondTreeRemaining": second.counters()["active"]}
+                    checks_ok = same and checks_ok
+                if args.mode == "release":
+                    checks_ok = _board_script(root, out, env, "exit") and checks_ok
+        if args.mode in ("blank", "app"):
+            for state in ("visible", "minimized"):
+                if state == "minimized":
+                    job.minimize()
+                time.sleep(args.warmup)
+                report["measurements"][state] = _sample(job, state, args.seconds, out / "status.json")
+                _save(out / "measurement.json", report)
+        report["closeMilliseconds"] = job.close_window()
+        report["measurements"]["closed"] = _sample(job, "closed", 5, out / "status.json")
+        report["closedNormally"] = True
+        if not checks_ok:
+            raise RuntimeError("One or more renderer checks failed; see renderer.json")
+
+
+def _compare(args):
+    blank, app = [json.loads(p.read_text(encoding="utf-8")) for p in (args.blank, args.app)]
+    if [r.get("mode") for r in (blank, app)] != ["blank", "app"] or not all(
+            r.get("ok") and r.get("fullLength") and r.get("closedNormally") for r in (blank, app)):
+        raise ValueError("Comparison needs two successful, full-length blank and app measurements")
+    for key in ("windowsBuild", "logicalCores", "sessions", "requestedSeconds", "warmupSeconds"):
+        if blank[key] != app[key]:
+            raise ValueError(f"Non-matching {key}")
+    result = {"blankRun": args.blank.parent.name, "appRun": args.app.parent.name, "states": {}}
+    for state in ("visible", "minimized", "closed"):
+        def summarize(run):
+            points = run["measurements"][state]["raw"]
+            duration = points[-1]["seconds"] - points[0]["seconds"]
+            combined = (points[-1]["jobTicks"] - points[0]["jobTicks"]) / 100_000 / duration
+            average = run["measurements"][state]["combinedOneCorePercent"]
+            if abs(average-combined) > .00001:
+                raise ValueError(f"{state} mean does not match raw CPU")
+            peak = max((b["jobTicks"]-a["jobTicks"]) / 100_000 / (b["seconds"]-a["seconds"])
+                       for a, b in zip(points, points[1:]))
+            return combined, peak
+        (b, bp), (a, ap) = map(summarize, (blank, app))
+        result["states"][state] = {"blank": b, "app": a, "appMinusBlank": a-b,
+                                   "peakSampleBlank": bp, "peakSampleApp": ap,
+                                   "combinedAtMost5Percent": a <= 5, "differenceAtMost5Percent": a-b <= 5}
+    target = args.app.parent / "comparison.json"
+    _save(target, result)
+    print(target)
+    return 0 if all(x["combinedAtMost5Percent"] for x in result["states"].values()) else 1
+
+
+def main():
+    """Create one fresh bounded run, or compare two completed runs."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="mode", required=True)
+    for name in ("fixture", "blank", "ui", "search", "release", "app"):
+        p = sub.add_parser(name)
+        p.add_argument("--out", type=Path, required=True, help="Evidence directory outside the repository")
+        p.add_argument("--scratch", type=Path, help="Parent for disposable profiles; default: evidence directory")
+        p.add_argument("--seconds", choices=range(1, 301), type=int, default=300, metavar="1..300")
+        p.add_argument("--warmup", choices=range(0, 61), type=int, default=15, metavar="0..60")
+        target = p.add_mutually_exclusive_group()
+        target.add_argument("--exe", type=Path, help="Packaged app for ui/app; Electron runtime for blank")
+        if name in ("app", "ui", "release"):
+            target.add_argument("--zip", type=Path, help="Extract a local Windows ZIP into this run's scratch folder")
+    compare = sub.add_parser("compare")
+    compare.add_argument("--blank", type=Path, required=True)
+    compare.add_argument("--app", type=Path, required=True)
+    args = parser.parse_args()
+    if args.mode == "compare":
+        return _compare(args)
+    parent, scratch = args.out.resolve(), (args.scratch or args.out).resolve()
+    if any(p == REPO or REPO in p.parents for p in (parent, scratch)):
+        parser.error("Evidence and scratch belong outside the checkout")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+    out = parent / (args.mode + "-" + stamp)
+    out.mkdir(parents=True, exist_ok=False)
+    scratch.mkdir(parents=True, exist_ok=True)
+    root = out / "synthetic" if args.mode == "fixture" else scratch / ("profile-" + stamp)
+    report = {"mode": args.mode, "ok": False, "timeUtc": datetime.now(timezone.utc).isoformat()}
+    print(out, flush=True)
+    try:
+        if args.mode == "fixture":
+            manifest = generate(root)
+            report.update(sessions=manifest["count"], eventFiles=len(list((root / "home/session-state").glob("*/events.jsonl"))))
+        else:
+            _run(args, out, root, report)
+        report["ok"] = True
+    except Exception as exc:
+        report["error"] = str(exc)
+    finally:
+        if args.mode != "fixture" and root.exists():
+            try:
+                shutil.rmtree(root)
+            except OSError as exc:
+                report.update(ok=False, cleanupError=str(exc))
+        _save(out / "measurement.json", report)
+        _save(out / "status.json", {"phase": "finished" if report["ok"] else "failed"})
+    print("ok" if report["ok"] else report, flush=True)
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

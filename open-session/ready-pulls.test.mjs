@@ -1,0 +1,332 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createReadyPulls, linkReadyPulls } from "./ready-pulls.mjs";
+import { createActions } from "./actions.mjs";
+
+const host = "sample.ghe.com", account = { id: "U_nondefault", login: "different-person" };
+const base = (number = 4) => ({ id: `PR_${number}`, number, title: `Change ${number}`, repository: { nameWithOwner: "Team/Project", viewerPermission: "WRITE", isArchived: false },
+    url: `https://${host}/Team/Project/pull/${number}`, state: "OPEN", isDraft: false, viewerDidAuthor: true });
+const review = (login, state = "APPROVED") => ({ author: { login }, state });
+const facts = (number = 4) => ({ ...base(number), updatedAt:"2026-04-04T15:40:00Z", headRefOid:"1122334455667788990011223344556677889900", autoMergeRequest: null, isInMergeQueue: false, mergeable: "MERGEABLE",
+    mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", statusCheckRollup: { state: "SUCCESS" },
+    latestOpinionatedReviews: { nodes: [review("one"), review("two"), review("ONE")], pageInfo: { hasNextPage: false } } });
+const page = (nodes, next = null) => ({ data: { viewer: { ...account, pullRequests: { nodes, pageInfo: { hasNextPage: !!next, endCursor: next } } } } });
+const detail = nodes => ({ data: { viewer: account, nodes } });
+function setup(replies, options = {}) {
+    const calls = [], changes = [];
+    const service = createReadyPulls({ host, readPullQuery: async (target, query) => {
+        calls.push([target, query]); const value = replies.shift();
+        if (value instanceof Error) throw value;
+        return { stdout: JSON.stringify(value) };
+    }, onChange: () => changes.push(true), ...options });
+    return { service, calls, changes };
+}
+test("signed-in viewer discovers standalone and linked pulls across pages, counts current reviewers once, and links only matching host, repository and number", async () => {
+    const uncertain = { ...facts(12), statusCheckRollup: undefined };
+    const { service, calls } = setup([page([base(12), base(9)], "next page"), detail([uncertain, facts(9)]), page([base(6), base(9)]), detail([facts(6), facts(9)])]);
+    await service.refresh();
+    const result = service.get(), [a, b, c] = result.items;
+    assert.deepEqual(result.notices, []);
+    assert.equal(result.items.length, 3, "both pages should contribute unique pull requests");
+    assert.deepEqual([a.status, b.status, c.status], ["ready", "ready", "unconfirmed"]);
+    assert.equal(new Set(result.items.map(p => p.id)).size, 3);
+    assert.deepEqual([a.checks, a.review, a.approvalCount, a.autoMerge], ["passed", "approved", 2, "off"]);
+    assert.match(c.warning, /checks/i);
+    assert.ok(calls.every(([h, query]) => h === host && query.startsWith("query") && !/mutation|different-person/.test(query)));
+    assert.match(calls[0][1], /viewer\s*\{[^}]*pullRequests/); assert.match(calls[2][1], /next page/);
+    const cards = [{ id: "first", address: a.url }, { id: "second", address: a.url.toLowerCase() }, { id: "wrong", address: a.url.replace(host, "github.com") }];
+    const linked = linkReadyPulls(result, cards, card => card.address);
+    assert.deepEqual(linked.items.map(p => p.sessionIds), [["first","second"], [], []]);
+    assert.deepEqual(a.sessionIds, []);
+});
+
+for (const [label, change] of [
+    ["draft", { isDraft: true }], ["closed", { state: "MERGED" }], ["other author", { viewerDidAuthor: false }],
+    ["different URL", { url: base().url.replace(host, "other.ghe.com") }], ["auto-merge", { autoMergeRequest: { enabledAt: "today" } }],
+    ["queued", { isInMergeQueue: true }], ["conflicts", { mergeable: "CONFLICTING" }], ["behind", { mergeStateStatus: "BEHIND" }],
+    ["blocked", { mergeStateStatus: "BLOCKED" }], ["changes requested", { reviewDecision: "CHANGES_REQUESTED" }],
+    ["waiting for review", { reviewDecision: "REVIEW_REQUIRED" }], ["checks pending", { statusCheckRollup: { state: "PENDING" } }],
+    ["checks failed", { statusCheckRollup: { state: "FAILURE" } }], ["cannot merge", { repository: { ...base().repository, viewerPermission: "READ" } }],
+    ["archived repository", { repository: { ...base().repository, isArchived:true } }],
+]) test(`confirmed exclusion: ${label}`, async () => {
+    const { service } = setup([page([base()]), detail([{ ...facts(), ...change }])]);
+    await service.refresh(); assert.deepEqual(service.get().items, []);
+});
+
+for (const [label, change, key, expected, warning] of [
+    ["checks missing", { statusCheckRollup: undefined }, "checks", "unknown", /checks/i],
+    ["review permission missing", { reviewDecision: undefined }, "review", "unknown", /review/i],
+    ["approval list cut short", { latestOpinionatedReviews: { nodes: [review("one")], pageInfo: { hasNextPage: true } } }, "approvalCount", null, /approval/i],
+    ["unknown reviewer", { latestOpinionatedReviews: { nodes: [review(null)], pageInfo: { hasNextPage: false } } }, "approvalCount", null, /approval/i],
+    ["contradictory reviews", { latestOpinionatedReviews: { nodes: [review("one"),review("one","DISMISSED")], pageInfo: { hasNextPage: false } } }, "approvalCount", null, /approval/i],
+    ["auto-merge unreadable", { autoMergeRequest: undefined }, "autoMerge", "unknown", /auto-merge/i],
+    ["mergeability unknown", { mergeable: "UNKNOWN" }, "status", "unconfirmed", /merge/i],
+    ["queue state unreadable", { isInMergeQueue: undefined }, "status", "unconfirmed", /queue/i],
+    ["repository permission unknown", { repository: { nameWithOwner: "Team/Project" } }, "status", "unconfirmed", /permission/i],
+]) test(`own open pull remains visible but not counted as ready: ${label}`, async () => {
+    const { service } = setup([page([base()]), detail([{ ...facts(), ...change }])]);
+    await service.refresh(); const [item] = service.get().items;
+    assert.equal(item.status, "unconfirmed"); assert.equal(item[key], expected); assert.match(item.warning, warning);
+});
+
+test("no required review or reported checks differs from passing checks and approval", async () => {
+    const { service } = setup([page([base()]), detail([{ ...facts(), reviewDecision: null, statusCheckRollup: null,
+        latestOpinionatedReviews: { nodes: [], pageInfo: { hasNextPage: false } } }])]);
+    await service.refresh(); const [item] = service.get().items;
+    assert.deepEqual([item.status, item.checks, item.review, item.approvalCount], ["ready","none","not-required",0]);
+});
+
+test("count reviewers across pages, but never mix accounts, revisions, incomplete pages or unavailable responses", async () => {
+    const first = { ...facts(), latestOpinionatedReviews:{nodes:Array.from({length:100},(_,i)=>review(`reviewer-${i}`)),pageInfo:{hasNextPage:true,endCursor:"more"}} };
+    const last = {...facts(), latestOpinionatedReviews:{nodes:[review("reviewer-99"),review("last")], pageInfo:{hasNextPage:false}}};
+    for (const [response, expected] of [
+        [{data:{viewer:account,node:last}},101],
+        [{data:{viewer:account,node:{...last,headRefOid:"different"}}},null],
+        [{data:{viewer:account,node:{...last,latestOpinionatedReviews:null}}},null],
+        [{data:{viewer:account,node:first}},null],
+        [Error("unavailable"),null],
+        [{data:{viewer:{id:"other"},node:last}},"no-account"],
+    ]) {
+        const { service, calls } = setup([page([base()]),detail([first]),response]);
+        await service.refresh(); assert.equal(calls.length,3); assert.match(calls[2][1],/after:"more"/);
+        const result = service.get();
+        if (expected === "no-account") { assert.equal(result.items.length,0); assert.match(result.notices[0].message,/account/); }
+        else { assert.equal(result.items[0].approvalCount,expected); assert.equal(result.items[0].status,expected===null?"unconfirmed":"ready"); }
+    }
+});
+
+test("partially denied fields never turn null into auto-merge off or no checks; other pulls keep their facts", async () => {
+    const response = detail([facts(), facts(5)]);
+    response.errors = [{ path: ["nodes",0,"autoMergeRequest"], message: "private error" }];
+    const { service } = setup([page([base(), base(5)]), response]);
+    await service.refresh(); const [ready, uncertain] = service.get().items;
+    assert.equal(ready.number, 5); assert.equal(uncertain.number, 4); assert.equal(uncertain.autoMerge, "unknown");
+    assert.doesNotMatch(JSON.stringify(service.get()), /private error/);
+});
+
+test("unreadable detail query does not discard an identified viewer's pull", async () => {
+    const { service } = setup([page([base()]), Error("Unavailable")]);
+    await service.refresh(); assert.deepEqual(service.get().items.map(p => p.status), ["unconfirmed"]);
+});
+
+test("the command's partial JSON on failure is still read, with only the denied fields unknown", async () => {
+    const response = detail([facts()]);
+    response.errors = [{path:["nodes",0,"statusCheckRollup","state"]}];
+    const { service } = setup([page([base()]), Object.assign(Error("partial"), {stdout:JSON.stringify(response)})]);
+    await service.refresh(); const [item] = service.get().items;
+    assert.equal(item.status,"unconfirmed"); assert.equal(item.checks,"unknown"); assert.equal(item.approvalCount,2);
+});
+
+test("do not pair readiness with another pull after its ID or destination changes", async () => {
+    const { service } = setup([page([base(),base(5)]), detail([{...facts(),id:"other"}, {...facts(5),url:base(6).url}])]);
+    await service.refresh(); assert.deepEqual(service.get().items, []);
+});
+
+test("a host without confirmed account access, changed account, or an incomplete list never reports an empty success", async () => {
+    for (const replies of [[Error("secret detail")], [{ data: { viewer: {} } }], [page([base()]), { data: { viewer: { id: "another" }, nodes: [facts()] } }],
+        [{ data: { viewer: account } }], [page([], "repeated"), page([], "repeated")], [page([null])],
+        [page([{...base(),isDraft:null}])], [page([{...base(),url:base().url+"?next=offsite"}])]]) {
+        const { service } = setup(replies);
+        await service.refresh(); assert.deepEqual(service.get().items, []);
+        const [notice] = service.get().notices; assert.equal(notice.host, host); assert.ok(notice.message); assert.doesNotMatch(notice.message, /secret detail/);
+    }
+});
+
+test("only trusted GitHub hosts are queried; unsupported access has a next step and starts no sign-in", async () => {
+    for (const name of ["", "dev.azure.com", "unapproved.test", "https://github.com", "github.com/path", "127.0.0.1"]) {
+        const { service, calls } = setup([], { host: name }); await service.refresh(); assert.equal(calls.length, 0);
+        assert.ok(service.get().notices[0].message);
+    }
+    for (const name of ["github.com", "example.ghe.com", "git.example.test"]) {
+        const { service, calls } = setup([page([])], { host: name, extraHost: "git.example.test" });
+        await service.refresh(); assert.deepEqual(calls.map(c => c[0]), [name]); assert.deepEqual(service.get(), { items: [], notices: [] });
+    }
+    const { service } = setup([], { readPullQuery: null }); await service.refresh(); assert.match(service.get().notices[0].message, /GitHub CLI/);
+});
+
+test("default discovery combines active saved cloud hosts, deduplicates them and keeps a failed host separate", async () => {
+    const calls = [];
+    const { service } = setup([], { host:"", readPullHosts:async()=>["GITHUB.COM",host,host,"dev.azure.com","unapproved.test"],
+        readPullQuery:async (name,query)=>{
+            calls.push([name,query]);
+            if(name==="github.com") throw Error("private account failure");
+            return {stdout:JSON.stringify(query.includes("pullRequests(")?page([base()]):detail([facts()]))};
+        } });
+    await service.refresh();
+    assert.deepEqual(calls.map(c=>c[0]),["github.com",host,host]);
+    assert.equal(service.get().items[0].host,host);
+    assert.equal(service.get().notices[0].host,"github.com");
+    assert.doesNotMatch(JSON.stringify(service.get()),/private account failure/);
+});
+
+for(const [label,readPullHosts,pattern] of [
+    ["no supported account",async()=>["dev.azure.com","private.example.test"],/No active signed-in/],
+    ["no account",async()=>[],/No active signed-in/],
+    ["failed saved-host read",async()=>{throw Error("private failure");},/Could not read/],
+    ["malformed saved-host read",async()=>({hosts:[]}),/Could not read/],
+    ["invalid host value",async()=>[null],/Could not read/],
+]) test(`default discovery reports ${label} without querying any host`,async()=>{
+    const {service,calls}=setup([],{host:"",readPullHosts});
+    await service.refresh();assert.deepEqual(calls,[]);assert.match(service.get().notices[0].message,pattern);
+    assert.doesNotMatch(service.get().notices[0].message,/private failure|checks are off/);
+});
+
+test("measuring times the existing discovery and batch with closed outcomes and counts, adds no GitHub call, and stops when cleared",async()=>{
+    const seen=[],measure=(kind,ms,counts)=>seen.push([kind,ms>=0,counts]);
+    const plain=setup([page([base(6)]),detail([facts(6)])],{host:"",readPullHosts:async()=>[host]});
+    await plain.service.refresh();
+    const {service,calls}=setup([page([base(6)]),detail([facts(6)]),new Error("private failure")],{host:"",readPullHosts:async()=>[host],measure});
+    await service.refresh();
+    assert.equal(calls.length,plain.calls.length);
+    assert.deepEqual(seen,[["github.discovery",true,{outcome:"ok"}],["github.batch",true,{outcome:"ok",streams:1,results:1}]]);
+    assert.doesNotMatch(JSON.stringify(seen),/ghe|github\.com|Team|private/);
+    service.close(); seen.length=0;
+    const failing=setup([],{host:"",readPullHosts:async()=>{throw Error("private failure");},measure});
+    await failing.service.refresh(); assert.deepEqual(seen,[["github.discovery",true,{outcome:"failed"}]]);
+    const none=setup([],{host:"",readPullHosts:async()=>[],measure}); seen.length=0;
+    await none.service.refresh(); assert.deepEqual(seen,[["github.discovery",true,{outcome:"empty"}]]);
+    const broken=setup([new Error("private failure")],{host:"",readPullHosts:async()=>[host],measure}); seen.length=0;
+    broken.service.setMeasure(null); await broken.service.refresh(); assert.deepEqual(seen,[]);
+    broken.service.setMeasure(measure); await broken.service.refresh();
+    assert.deepEqual(seen.map(s=>[s[0],s[2].outcome]),[["github.discovery","ok"],["github.batch","failed"]]);
+});
+
+test("an explicit override never discovers or reads a different saved host",async()=>{
+    const {service,calls}=setup([page([])],{readPullHosts:()=>assert.fail("override must not discover")});
+    await service.refresh();assert.deepEqual(calls.map(c=>c[0]),[host]);
+});
+
+test("closing during discovery prevents host queries and updates; the pending discovery is shared",async()=>{
+    let release,reads=0;
+    const {service,calls,changes}=setup([],{host:"",readPullHosts:()=>{reads++;return new Promise(resolve=>{release=resolve;});}});
+    const pending=service.refresh();assert.equal(service.refresh(),pending);service.close();
+    release([host]);await pending;
+    assert.equal(reads,1);assert.deepEqual(calls,[]);assert.deepEqual(changes,[]);
+});
+
+test("an invalid target, wrong number, wrong repository and a pull from another host cannot be opened", async () => {
+    const { service } = setup([page([base()]), detail([facts()])]); await service.refresh();
+    const opened = [], native = createActions({ platform: "linux", git: null, gh: null, terminal: null, openExternal: value => opened.push(value) });
+    const [item] = service.get().items;
+    for (const value of [undefined, {...item, number: 5}, {...item, repo: "../Project"}, {...item,id:"bad"}, {...item,url:item.url+"?go=other"},
+        {...item,url:"https://another.test/somewhere"}]) await assert.rejects(() => native.openReadyPull(value, host));
+    await assert.rejects(() => native.openReadyPull(item, "another.ghe.com"));
+    await native.openReadyPull(item, host); assert.deepEqual(opened, [item.url]);
+});
+
+test("reads coalesce, cache for five minutes, keep failed reads explicitly unknown and stop publishing when closed", async () => {
+    let stamp = 0, release;
+    const replies = [page([base()]), detail([facts()]), Error("no access")];
+    const { service, calls, changes } = setup(replies, { now: () => stamp });
+    assert.match(service.get().notices[0].message, /checking/i);
+    await Promise.all([service.refresh(), service.refresh()]); assert.equal(calls.length, 2); assert.equal(service.get().items.length, 1);
+    stamp = 299999; service.get(); assert.equal(calls.length, 2);
+    stamp++; const checking=service.get();
+    assert.equal(checking.notices[0].kind,"checking");
+    assert.deepEqual(checking.items.map(p=>[p.status,p.pending,p.previousStatus,p.checks,p.review,p.approvalCount,p.autoMerge]),
+        [["unconfirmed",true,"ready","unknown","unknown",null,"unknown"]]);
+    await service.refresh(); const failed=service.get();
+    assert.equal(failed.notices[0].kind,"error");
+    assert.deepEqual(failed.items.map(p=>[p.status,p.pending,p.stale]),[["unconfirmed",false,true]]);
+    assert.equal(calls.length, 3); assert.equal(changes.length, 4);
+    replies.push(page([base()]),detail([facts()]));
+    const retry=service.refresh();assert.equal(service.get().items[0].pending,true);await retry;
+    assert.deepEqual([service.get().items[0].status,service.get().items[0].previousStatus],["ready",undefined]);
+    replies.push(page([]));await service.refresh();assert.deepEqual(service.get(),{items:[],notices:[]});
+    const running = setup([], { readPullQuery: () => new Promise(resolve => { release = resolve; }) });
+    const waiting = running.service.refresh(); await Promise.resolve(); assert.equal(running.changes.length,1);
+    running.service.close(); release({stdout:JSON.stringify(page([]))}); await waiting;
+    assert.equal(running.changes.length, 1); running.service.get(); assert.equal(running.changes.length, 1);
+});
+
+test("readiness never carries over: before the first read, after account failures, after a not-ready result, or after a reconnect",async()=>{
+    let hosts=[host];
+    const options={host:"",readPullHosts:async()=>{if(hosts instanceof Error)throw hosts;return hosts;}};
+    const {service}=setup([page([base()]),detail([facts()]),page([base()]),detail([{...facts(),mergeable:"UNKNOWN"}])],options);
+    const ready=()=>service.get().items.filter(p=>p.status==="ready").length;
+    assert.equal(ready(),0,"nothing is ready before the first read finishes");
+    await service.refresh(); assert.equal(ready(),1);
+    hosts=Error("no account file");
+    for (const round of [1,2]) {
+        await service.refresh();
+        assert.deepEqual(service.get().items.map(p=>[p.status,p.previousStatus,p.stale,p.checks]),[["unconfirmed","ready",true,"unknown"]],`account failure ${round}`);
+    }
+    hosts=[host]; await service.refresh();
+    assert.deepEqual(service.get().items.map(p=>[p.status,p.previousStatus]),[["unconfirmed",undefined]],"a finished not-ready check drops the earlier ready result");
+    service.close(); assert.deepEqual(service.get().items,[]);
+    const again=setup([page([])],options).service, first=again.refresh();
+    assert.deepEqual(again.get().items,[],"a new connection starts with no earlier readiness"); await first;
+});
+
+test("a failed host keeps only its own unknown records while successful hosts replace theirs",async()=>{
+    let failed=false;
+    const {service}=setup([],{host:"",readPullHosts:async()=>[host,"github.com"],readPullQuery:async(name,query)=>{
+        if(failed && name===host)throw Error("unavailable");
+        const row=n=>({...n,url:n.url.replace(host,name)});
+        return {stdout:JSON.stringify(query.includes("pullRequests(")?page(failed?[]:[row(base())]):detail([row(facts())]))};
+    }});
+    await service.refresh();assert.equal(service.get().items.length,2);
+    failed=true;await service.refresh();
+    assert.deepEqual(service.get().items.map(p=>[p.host,p.status,p.stale]),[[host,"unconfirmed",true]]);
+    assert.deepEqual(service.get().notices.map(n=>[n.host,n.kind]),[[host,"error"]]);
+});
+
+test("status keeps the last attempt, last success and current failure for discovery and for each host, with recorded causes only",async()=>{
+    let clock=1000, hostsReply=[host,"github.com"], failing=null;
+    const {service}=setup([],{host:"",now:()=>clock,readPullHosts:async()=>{if(hostsReply instanceof Error)throw hostsReply;return hostsReply;},readPullQuery:async(name,query)=>{
+        if(failing && name===host)throw failing;
+        const row=n=>({...n,url:n.url.replace(host,name)});
+        return {stdout:JSON.stringify(query.includes("pullRequests(")?page([row(base())]):detail([row(facts())]))};
+    }});
+    assert.deepEqual(service.status(),{outcome:null,pending:false,discovery:{attemptAt:0,successAt:0,failure:false,cause:""},hosts:[],checkedAt:0,expiresAt:0,lifetime:300000});
+    const first=service.refresh(); assert.equal(service.status().pending,true); await first;
+    const healthy={attemptAt:1000,successAt:1000,failure:"",cause:""};
+    assert.deepEqual(service.status(),{outcome:"ok",pending:false,discovery:{attemptAt:1000,successAt:1000,failure:false,cause:""},
+        hosts:[{name:"github.com",...healthy},{name:host,...healthy}],checkedAt:1000,expiresAt:301000,lifetime:300000});
+    clock=2000; failing=Object.assign(Error("Command failed"),{killed:true,signal:"SIGTERM",stderr:"secret output"});
+    const second=service.refresh(); assert.equal(service.status().outcome,"ok","a check in progress never clears or replaces the last outcome"); await second;
+    let status=service.status();
+    assert.equal(status.outcome,"partial"); assert.equal(status.checkedAt,1000);
+    assert.deepEqual(status.hosts,[{name:"github.com",attemptAt:2000,successAt:2000,failure:"",cause:""},{name:host,attemptAt:2000,successAt:1000,failure:"account",cause:"timeout"}]);
+    assert.ok(!JSON.stringify(status).includes("secret"),"raw command output never reaches the status");
+    for(const [error,cause] of [[Object.assign(Error("Command failed"),{stderr:"HTTP 401: Bad credentials"}),"auth"],[Error("gh: authentication required"),"auth"],
+        [Object.assign(Error("Command failed"),{stderr:"HTTP 403: Resource not accessible"}),"denied"],[Error("Forbidden"),"denied"],[Error("unavailable"),""],[Object.assign(Error("x"),{code:1}),""]]){
+        failing=error; await service.refresh(); assert.equal(service.status().hosts[1].cause,cause,error.stderr||error.message);
+    }
+    clock=3000; failing=null; hostsReply=Object.assign(Error("Command failed"),{stderr:"HTTP 401"});
+    await service.refresh(); status=service.status();
+    assert.deepEqual([status.outcome,status.discovery],["discovery",{attemptAt:3000,successAt:2000,failure:true,cause:"auth"}]);
+    assert.equal(status.hosts.length,2,"a failed discovery keeps the hosts it last knew without inventing new ones");
+    hostsReply=Error("unknown"); await service.refresh(); assert.equal(service.status().discovery.cause,"","a generic account-read failure records no cause");
+    hostsReply=[]; await service.refresh(); status=service.status();
+    assert.deepEqual([status.outcome,status.discovery.failure,status.hosts],["account",false,[]]);
+});
+
+test("status reports configuration limits without reading, and the saved lifetime decides when a result expires",async()=>{
+    for(const [options,outcome] of [[{host:"dev.azure.com"},"unsupported"],[{host:"example.com"},"untrusted"],[{readPullQuery:null},"cli"],[{host:"",readPullHosts:null},"cli"]]){
+        const {service,calls}=setup([],options); await service.refresh(); service.get();
+        assert.equal(service.status().outcome,outcome,outcome); assert.equal(calls.length,0);
+    }
+    let clock=0; const {service,calls}=setup([page([]),page([])],{now:()=>clock,pullLifetime:1000});
+    await service.refresh(); let status=service.status();
+    assert.deepEqual([status.outcome,status.lifetime,status.expiresAt,status.hosts.map(h=>h.name)],["ok",1000,1000,[host]]);
+    clock=999; service.get(); assert.equal(calls.length,1);
+    clock=1000; service.get(); assert.equal(calls.length,2,"an expired result asks for a new check when read"); assert.equal(service.status().pending,true);
+    const failing=setup([Error("unavailable")]); await failing.service.refresh();
+    assert.deepEqual([failing.service.status().outcome,failing.service.status().discovery.attemptAt],["failed",0],"one host that fails is not partly checked, and a single host is never discovered");
+});
+
+test("a changed result lifetime shortens the current expiry at once, and a longer one never keeps an old ready result past its original expiry",async()=>{
+    let clock=0; const {service,calls}=setup([page([]),page([]),page([])],{now:()=>clock,pullLifetime:1000});
+    service.setLifetime(500); assert.equal(service.status().expiresAt,0,"before the first read there is nothing to move");
+    await service.refresh(); assert.equal(service.status().expiresAt,500);
+    service.setLifetime(5000); assert.deepEqual([service.status().expiresAt,service.status().lifetime],[500,5000]);
+    service.setLifetime(200); assert.equal(service.status().expiresAt,200);
+    clock=200; service.get(); assert.equal(calls.length,2,"the shorter lifetime asks for a new check");
+    await service.refresh(); assert.equal(service.status().expiresAt,400);
+});
+test("listeners hear that a check started and that it ended, so the board never keeps showing a finished check",async()=>{
+    const seen=[]; let service; ({service}=setup([page([])],{onChange:()=>seen.push(service.status().pending)}));
+    await service.refresh(); await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(seen,[true,false]);
+});

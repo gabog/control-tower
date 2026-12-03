@@ -1,0 +1,7 @@
+node_modules/
+out/
+coverage/
+*.zip
+*.db*
+*.jsonl
+.DS_Store
