@@ -22,7 +22,7 @@ All samples live in [assets](assets/). The HTML samples are self-contained mocku
 
 ## 0.1.6 screen mockups
 
-The readable plan embeds these examples and links to the standalone pages. They were drawn before the build; where a mockup and the app differ, the app and the topic page are the reference. Item 3 uses the account-read warning and recovery states in the existing [Board updates mockup](assets/board-updates-0.1.6.html), so its wording has one source.
+The readable plan embeds these examples and links to the standalone pages. They were drawn before the build. Where an approved mockup and the app differ, the difference is fixed or Gabo accepts it, as described in [process](../process.md#plans-and-mockups). Item 3 uses the account-read warning and recovery states in the existing [Board updates mockup](assets/board-updates-0.1.6.html), so its wording has one source.
 
 - Item 2: [Project filter includes its own session](assets/item-2-project-filter.html).
 - Item 4: [Moving a card keeps your reading place](assets/item-4-scroll-stability.html).
@@ -32,9 +32,17 @@ The readable plan embeds these examples and links to the standalone pages. They 
 - Item 9: [Status order and timing settings](assets/item-9-status-and-timings.html).
 - Item 10: [Performance measurements in About](assets/item-10-performance-about.html).
 
+## Earlier approved mockups
+
+These come from the 0.1.3 review on 24 November 2026. Later decisions changed parts of them: a ready pull request appears only in Ready to merge, and approvals show as "Approved (2)". The proposal and review pages they belong to are in [history](../history/README.md).
+
+- [Ready to merge and refresh timing](assets/ready-to-merge-and-refresh-2026-11-24.html), with approvals and checks as icons and pull request review states such as "In review" on session cards. Neither part is built yet ([issue 7](https://github.com/gabog/control-tower/issues/7)).
+- [Bell marks](assets/bell-marks.html): a neutral unread count, with only the request mark in the Needs you color.
+
 ## Rules for every change
 
 - Plain words in the interface. Pair every state with a word, never color alone.
 - No long dashes (the em dash and en dash characters) anywhere in the interface or these documents.
 - Keep the look Gabo approved. A new look needs his explicit approval.
+- An approved mockup is part of the requirement. Before a version is called finished, the real app is compared with each approved mockup side by side.
 - Mockups come before code, and every proposed screen goes through the [review process](review-process.md).
