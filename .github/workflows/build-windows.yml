@@ -1,0 +1,110 @@
+name: Build Windows
+
+# Runs only when started from the Actions tab. Each run tests Control Tower on Windows and builds Setup.exe and the
+# portable ZIP for the version in package.json. Tick "Publish" to also put both files in a draft GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish (creates a draft release from main)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A second run of the same branch waits for the first, so two runs cannot draft the same release.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # The Windows tests stand in for Electron's page with Node's built-ins, which need Uint8Array.fromBase64 (Node 25 or later).
+          node-version: 26
+          check-latest: true
+          cache: npm
+      - id: meta
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - name: Check that Setup.exe installs and uninstalls
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $setup = "out/Control-Tower-$env:VERSION-Windows-x64-Setup.exe"
+          foreach ($file in $setup, "out/Control-Tower-$env:VERSION-Windows-x64.zip") {
+            if (-not (Test-Path $file)) { throw "$file was not built." }
+          }
+          $run = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "Setup.exe exited with code $($run.ExitCode)." }
+          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+            Where-Object DisplayName -eq "Control Tower $env:VERSION"
+          if (-not $entry) { throw "Setup.exe did not add Control Tower $env:VERSION to Installed apps." }
+          $uninstaller = ($entry.UninstallString -split '"')[1]
+          $app = Join-Path (Split-Path $uninstaller) 'Control Tower.exe'
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Control Tower.lnk'
+          foreach ($file in $app, $shortcut) {
+            if (-not (Test-Path $file)) { throw "Setup.exe did not create $file." }
+          }
+          # The uninstaller copies itself to a temporary folder and can return before it finishes.
+          Start-Process -FilePath $uninstaller -ArgumentList '/currentuser', '/S' -Wait
+          $deadline = (Get-Date).AddMinutes(2)
+          while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+          if (Test-Path $app) { throw 'The uninstaller did not remove Control Tower.' }
+          "Setup.exe installed $app and the uninstaller removed it."
+      # Each file is kept as-is, so downloading it from the run's page gives Setup.exe or the ZIP directly.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/Control-Tower-${{ steps.meta.outputs.version }}-Windows-x64-Setup.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/Control-Tower-${{ steps.meta.outputs.version }}-Windows-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    needs: build
+    if: inputs.publish && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Control-Tower-${{ needs.build.outputs.version }}-Windows-x64-Setup.exe
+      - uses: actions/download-artifact@v8
+        with:
+          name: Control-Tower-${{ needs.build.outputs.version }}-Windows-x64.zip
+      - name: Create a draft release
+        run: |
+          tag="v$VERSION"
+          # Drafts have no tag yet, so look for them among all releases as well as among tags.
+          drafted=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$tag\") | .html_url")
+          if [[ -n "$drafted" ]] || gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Version $VERSION already has a release or tag. Raise the version in package.json before publishing again."
+            exit 1
+          fi
+          flags=(--draft)
+          # Versions before 1.0.0 are pilots.
+          [[ "$VERSION" == 0.* ]] && flags+=(--prerelease)
+          gh release create "$tag" "Control-Tower-$VERSION-Windows-x64-Setup.exe" "Control-Tower-$VERSION-Windows-x64.zip" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Control Tower $VERSION" --generate-notes "${flags[@]}"
