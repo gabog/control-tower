@@ -139,6 +139,8 @@ button:disabled { opacity: .6; cursor: default; }
 button:active:not(:disabled), summary:active { color: var(--accent); }
 summary { list-style: none; }
 summary::-webkit-details-marker { display: none; }
+/* The 0.1.6 panels keep the browser's expand triangle, as in their approved mockups. */
+:is(.updates-panel, .perf, .perf-fields) summary::-webkit-details-marker { display: revert; }
 input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 select { height: var(--control); padding: 0 12px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--card); transition: background-color .16s var(--ease), border-color .16s var(--ease); }
 select:hover { background: var(--card-hover); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
@@ -201,17 +203,17 @@ option { background: var(--popover); color: var(--text); }
 .updates-time { font-size: 12px; color: var(--muted); }
 .updates-time:is(:focus, :hover)::after { content: attr(data-full); display: block; color: var(--text); }
 .updates-panel details { margin: 12px 0; font-size: 13px; }
-.updates-panel summary { padding: 4px 0; color: var(--accent); }
+.updates-panel summary { padding: 4px 0; color: var(--accent); list-style: revert; }
 .updates-panel [tabindex]:focus-visible, .updates-panel summary:focus-visible, .updates-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .updates-panel footer { flex-shrink: 0; max-height: calc(var(--updates-room, 70vh) * .44); overflow: auto; padding-top: 8px; }
 .updates-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
 .updates-actions .tool { min-height: 34px; padding: 0 12px; }
 .updates-actions .updates-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-.updates-actions .updates-primary:disabled { cursor: wait; opacity: .7; }
+.updates-actions .updates-primary:disabled { cursor: wait; }
 .updates-feedback { margin: 10px 0 0; color: var(--accent); font-size: 13px; }
 .updates-feedback:not(:empty) { padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
 .updates-feedback:empty { display: none; }
-.updates-copytext { max-height: 160px; overflow: auto; margin: 6px 0 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; font-size: 12px; }
+.updates-copytext { margin: 6px 0 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; font-size: 12px; }
 .updates-foot { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 
 .search-box { flex: 1 1 auto; min-width: 110px; max-width: 420px; margin-inline: auto; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--muted); transition: background-color .16s var(--ease), border-color .16s var(--ease); }
@@ -308,10 +310,10 @@ kbd { flex: none; padding: 0 5px; border: 1px solid var(--border); border-bottom
   background: var(--page); box-shadow: var(--panel-shadow);
 }
 /* Thin scrollbars without arrow buttons; the track stops short of the rounded corners so nothing is clipped. */
-:is(#workspace, .panel-body, .settings-section, #palette-list)::-webkit-scrollbar { width: 12px; height: 12px; }
-:is(#workspace, .panel-body, .settings-section, #palette-list)::-webkit-scrollbar-track { background: transparent; margin-block: var(--panel-radius); }
-:is(#workspace, .panel-body, .settings-section, #palette-list)::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--text) 26%, transparent) padding-box; }
-:is(#workspace, .panel-body, .settings-section, #palette-list)::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text) 42%, transparent); }
+:is(#workspace, .panel-body, .settings-section, #palette-list, .updates-body, .updates-panel footer, #filter-options, .perf-fields pre, .confirm)::-webkit-scrollbar { width: 12px; height: 12px; }
+:is(#workspace, .panel-body, .settings-section, #palette-list, .updates-body, .updates-panel footer, #filter-options, .perf-fields pre, .confirm)::-webkit-scrollbar-track { background: transparent; margin-block: var(--panel-radius); }
+:is(#workspace, .panel-body, .settings-section, #palette-list, .updates-body, .updates-panel footer, #filter-options, .perf-fields pre, .confirm)::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--text) 26%, transparent) padding-box; }
+:is(#workspace, .panel-body, .settings-section, #palette-list, .updates-body, .updates-panel footer, #filter-options, .perf-fields pre, .confirm)::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text) 42%, transparent); }
 .page { max-width: 1620px; margin: 0 auto; padding: 18px var(--gutter) 42px; animation: fade .26s var(--ease); }
 
 .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 18px; }
@@ -661,7 +663,7 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 .perf-switch input { margin-top:3px; flex:none; }
 .perf-switch .note { display:block; font-weight:400; }
 .perf details { margin-top:12px; }
-.perf summary { font-weight:650; }
+.perf summary { font-weight:650; list-style:revert; }
 .perf-table { display:grid; gap:6px; margin-top:6px; font-size:13px; }
 .perf-row { border:1px solid var(--border); border-radius:8px; padding:7px 9px; background:var(--card); }
 .perf-row b { display:block; font-weight:600; }
@@ -675,7 +677,7 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 .confirm h2 { margin:0 0 10px; font-size:18px; }
 .code { font:12px/1.5 Consolas,monospace; overflow-wrap:anywhere; padding:8px 10px; border:1px solid var(--border); border-radius:7px; background:var(--bg); }
 .perf-fields { margin-top:10px; }
-.perf-fields summary { color:var(--accent); font-weight:600; }
+.perf-fields summary { color:var(--accent); font-weight:600; list-style:revert; }
 .perf-fields pre { max-height:200px; overflow:auto; white-space:pre-wrap; margin:6px 0 0; }
 .dialog-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:14px; }
 .quiet-button.primary { background:var(--accent); color:var(--bg); border-color:transparent; }
@@ -700,7 +702,7 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 @media (forced-colors: active) {
   .dot, .updates-dot, .filter::before, .event[data-read="false"] .event-kind::before { forced-color-adjust: none; background: CanvasText; }
   .card, .group, dialog, .filter, .search-box, .pr-link, .pr-text, #workspace, .perf-metric, .perf-row, .perf-pill, .code { border-color: CanvasText; }
-  #workspace, .panel-body, .settings-section, #palette-list { scrollbar-color: CanvasText Canvas; }
+  #workspace, .panel-body, .settings-section, #palette-list, .updates-body, .updates-panel footer, #filter-options, .perf-fields pre, .confirm { scrollbar-color: CanvasText Canvas; }
   [aria-pressed="true"], .pr-filter:has(:checked) { outline: 1px solid Highlight; }
   .palette-item[aria-selected="true"] { outline: 2px solid Highlight; }
 }

@@ -672,12 +672,13 @@ async function interactions(page, root, out, records, report, save) {
     check(await loc(`[data-filter="${lane}"]`).getAttribute("aria-pressed") === "true" &&
       await loc("#with-pr").isChecked() && await page.getByRole("button",{name:`Remove Location: ${merged.project} filter`}).count() === 1, "Notifications changed board filters");
   });
-  await test("Urgent pin stays unique, nonurgent pin moves", async () => {
-    for (const [row, group] of [[first, "needs"], [sample, "pinned"]]) {
+  await test("Urgent pin stays unique with a Needs you mark, nonurgent pin moves", async () => {
+    for (const [row, mark] of [[first, "needs"], [sample, null]]) {
       await loc("#search").fill(row.title);
       await click(`${card(row.id)} [data-cmd=pin]`);
-      await wait(`#list-${group} ${card(row.id)} [data-cmd=pin][aria-pressed=true]`);
+      await wait(`#list-pinned ${card(row.id)} [data-cmd=pin][aria-pressed=true]`);
       check(await loc(card(row.id)).count() === 1, "Pin duplicated a card");
+      check(await loc(`#list-pinned ${card(row.id)}`).getAttribute("data-mark") === mark, "Pinned card has the wrong mark");
       await click(`${card(row.id)} [data-cmd=pin]`);
       await wait(`${card(row.id)} [data-cmd=pin][aria-pressed=false]`);
     }

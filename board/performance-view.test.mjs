@@ -34,6 +34,8 @@ test("recording shows processor, memory and slowest work with units, coverage an
     // 3/2 + 1.5/3: each process's average over its own counted samples, then summed for the app.
     assert.deepEqual(values(v), ["2.0%", "150.0 MiB", "120 ms"]);
     assert.deepEqual(v.tiles.map(t => t.sub), ["One logical processor", "Current window", "Scan after a change, 2 runs, 3 ms to 120 ms"]);
+    // One run has no range, so the tile's value is not repeated under it.
+    assert.equal(view(summary({ ops: { "scan.change": record(histogram(), 545) } })).tiles[2].sub, "Scan after a change, 1 run");
     assert.match(v.note, /29 of 30 samples over 2 min 30 s/); assert.match(v.note, /5 s excluded/); assert.match(v.note, /Last saved T-1000/);
     assert.equal(view(summary({ observedMs: 300000 })).windowPill, "Last 5 minutes");
     assert.equal(v.observed, "Observed from T-150000 to T0 in this window state.");
