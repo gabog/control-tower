@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createSounds } from "./sounds.mjs";
+import { nativeFixture } from "./native-fixture.test-support.mjs";
+
+test("installed and picked sounds stay private, play once, and disclose missing files", async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, { LOCALAPPDATA: root, SystemRoot: root });
+    const dir = join(root, "Programs", "GitHub Copilot", "sounds"), windows = join(root, "Media");
+    await mkdir(dir, { recursive: true }); await mkdir(windows);
+    const wav = Buffer.from("RIFF\0\0\0\0WAVEdata"), path = join(root, "Private ü.wav");
+    await writeFile(path, wav); await writeFile(join(dir, "notification.mp3"), "ID3fake");
+    await writeFile(join(windows, "Chime.wav"), wav); await writeFile(join(windows, "not audio.txt"), "");
+    const prefs = { needsSound: "copilot:notification.mp3", finishedSound: "windows:Chime.wav" };
+    const available = await sounds.list(prefs);
+    assert.deepEqual(available.choices.map(c => c.value), ["none", prefs.needsSound, prefs.finishedSound]);
+    assert.doesNotMatch(available.note, /the sound is unavailable/);
+    assert.equal(await sounds.pick("needsSound", () => null), false);
+    assert.equal(await sounds.pick("needsSound", () => path), true);
+    assert.equal(JSON.parse(await readFile(join(root, "needsSound.json"))), path);
+    prefs.needsSound = "custom";
+    assert.ok(!(JSON.stringify(await sounds.list(prefs))).includes(path));
+    const played = [], play = val => sounds.play("needsSound", val, bytes => played.push(bytes), () => played.push("Windows"));
+    for (const val of ["none", "custom", "copilot:notification.mp3", "windows:Chime.wav"]) await play(val);
+    assert.deepEqual(played, [wav, Buffer.from("ID3fake"), wav]);
+    await rm(path); await play("custom");
+    const missing = await sounds.list(prefs);
+    assert.equal(played.at(-1), "Windows"); assert.match(missing.note, /Needs you:.*Windows/);
+    assert.ok(missing.choices.some(c => c.value === "custom"));
+    await sounds.play("finishedSound", prefs.finishedSound, () => { throw Error("cannot decode"); }, () => played.push("decode fallback"));
+    assert.equal(played.at(-1), "decode fallback");
+});
+
+test("picker rejects remote, disguised and oversized files without replacing a previous choice", async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, {}), good = join(root, "valid.ogg"), bad = join(root, "bad.wav");
+    await writeFile(good, "OggS"); await writeFile(bad, "not a wave");
+    await sounds.pick("finishedSound", () => good);
+    await assert.rejects(createSounds(root, {}, () => false).pick("needsSound", () => good), /local WAV/);
+    for (const path of [bad, root, "https://example.invalid/file.wav", "\\\\invalid\\folder\\tone.wav", `${good}:stream.mp3`])
+        await assert.rejects(sounds.pick("finishedSound", () => path), /local WAV/);
+    await writeFile(bad, Buffer.alloc(16 * 1024 * 1024 + 1));
+    await assert.rejects(sounds.pick("finishedSound", () => bad), /16 MB/);
+    await assert.rejects(sounds.pick("../other", () => bad), /sound setting/);
+    assert.equal(JSON.parse(await readFile(join(root, "finishedSound.json"))), good);
+    for (const val of ["windows:../bad.wav", "copilot:file.mp3:extra", "url:bad.wav"])
+        await sounds.play("needsSound", val, () => assert.fail("Unexpected file"), () => {});
+});

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control Tower | Card moves</title>
+<style>
+:root,[data-theme=dark]{color-scheme:dark;--bg:#0c1925;--surface:#172b40;--card:#294657;--border:#607d8b;--fg:#f4faff;--muted:#c4dbe8;--working:#80cdef;--done:#8edbb2}
+[data-theme=light]{color-scheme:light;--bg:#dde8f2;--surface:#edf4fa;--card:#f7fbff;--border:#a5b8c8;--fg:#172e43;--muted:#3b536b;--working:#226e9e;--done:#227047}
+[data-theme=breeze]{color-scheme:light;--bg:#cde8e0;--surface:#e1f4ef;--card:#f4fcf9;--border:#99bbb6;--fg:#163b3b;--muted:#315958;--working:#1f6c94;--done:#186d4d}
+*{box-sizing:border-box}body{margin:0;padding:clamp(12px,4vw,48px);background:var(--bg);color:var(--fg);font:14px/1.45 "Segoe UI Variable","Segoe UI",sans-serif}main{max-width:880px;margin:auto;padding:clamp(14px,3vw,32px);border:1px solid var(--border);border-radius:14px;background:var(--surface)}h1{font-size:26px;margin:0}p{color:var(--muted)}nav,.choices{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0}button,select{font:inherit;color:var(--fg);border:1px solid var(--border);border-radius:10px;padding:8px 12px;background:var(--card);cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--working);outline-offset:2px}h2{font-size:16px;margin:22px 0 8px}section{min-height:84px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;align-content:start}article{padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}article small{display:block;color:var(--muted);margin-top:5px}#working{--color:var(--working)}#done{--color:var(--done)}small::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--color)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:10px;margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--fg)}.pair h3{grid-column:1/-1;margin:0;font-size:14px}.panel{padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}.cols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.col{display:grid;gap:6px;align-content:start;min-height:112px}.col small{color:var(--muted)}.col[data-group=working]{--color:var(--working)}.col[data-group=done]{--color:var(--done)}.mini{padding:8px 10px;border:1px solid var(--border);border-radius:12px;background:var(--card);font-size:13px}
+#pinned small::before{display:none}
+</style>
+<main><h1>Card moves</h1><p>Replay a session change and watch the cards settle. Only a card that changes group gets a brief highlight.</p>
+<div class="choices"><label>Appearance <select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="breeze">Cool Breeze</option></select></label><label><input type="checkbox" id="reduce"> Reduce motion</label></div>
+<nav aria-label="Replay a move"><button data-scene="within">Within a group</button><button data-scene="between">Between groups</button><button data-scene="several">Several at once</button></nav>
+<h2>Working</h2><section id="working" aria-label="Working"></section><h2>Finished</h2><section id="done" aria-label="Finished"></section><p id="result" aria-live="polite">Ready to play.</p>
+<h2>Visual effects: Full and Reduced</h2><p>Each pair plays the same move: a card goes from Working to Finished, or back on the next play. Full lifts, moves and lands the card in 350 ms, then its border glows once. Reduced shows the card in its new place and its border glows once. With Animate card moves off, neither plays.</p><p id="match-note"></p>
+<div class="choices"><button id="play-pair">Play the move</button></div><div id="pairs"></div><p id="pair-result" aria-live="polite">Ready to play.</p>
+<h2>Pinned state change</h2><p>A pinned card stays in place. Its ring holds for half a second and fades by 2.2 seconds. Only Full expands the status dot.</p><button id="play-pin">Change pinned state</button>
+<article id="pinned" style="margin-top:12px;--color:var(--working)"><strong>Review layout</strong><small><i id="pin-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--color)"></i> <span id="pin-state">Working</span></small></article></main>
+<script>
+const $=id=>document.getElementById(id), system=matchMedia("(prefers-reduced-motion: reduce)");
+for(const name of ["Check status","Review layout","Test search","Read changes"]) {
+  const c=document.createElement("article"), n=document.createElement("strong"), s=document.createElement("small");
+  n.textContent=name;c.append(n,s);$("working").append(c);
+}
+$("done").append($("working").lastElementChild);
+function label(){for(const c of document.querySelectorAll("section > article"))c.lastChild.textContent=c.parentElement.id==="done"?"Finished a turn":"Working"}
+label();$("theme").onchange=e=>document.documentElement.dataset.theme=e.target.value;
+function cancel(){for(const c of document.querySelectorAll("article"))c.getAnimations().forEach(a=>a.cancel())}
+const shine=c=>c.animate([{borderColor:getComputedStyle(c).getPropertyValue("--color")},{borderColor:getComputedStyle(c).borderColor}],{duration:320,easing:"ease-out"});
+const fly=(c,x,y)=>c.animate([{translate:`${x}px ${y}px`,scale:"1"},{translate:`${x*.92}px ${y*.92-3}px`,scale:"1.018",offset:.18},{translate:"0 -2px",scale:"1.012",offset:.85},{translate:"0 0",scale:"1"}],{duration:350,easing:"cubic-bezier(.2,.8,.25,1)"});
+$("play-pin").onclick=()=>{const c=$("pinned"),finished=$("pin-state").textContent==="Working";
+  c.getAnimations({subtree:true}).forEach(a=>a.cancel());$("pin-state").textContent=finished?"Finished":"Working";c.style.setProperty("--color",finished?"var(--done)":"var(--working)");
+  const color=getComputedStyle(c).getPropertyValue("--color"),ring={borderColor:color,boxShadow:`0 0 0 3px ${color}`};
+  c.animate([ring,{...ring,offset:.24},{borderColor:getComputedStyle(c).borderColor,boxShadow:"none"}],{duration:2200});
+  if(!(system.matches||$("reduce").checked))$("pin-dot").animate([{boxShadow:`0 0 0 0 ${color}`},{boxShadow:"0 0 0 7px transparent"}],{duration:900});
+};
+$("reduce").onchange=cancel;system.addEventListener("change",cancel);
+document.querySelector("nav").onclick=e=>{
+  const scene=e.target.dataset.scene;if(!scene)return;const w=$("working"),d=$("done"),cards=[...document.querySelectorAll("section > article")];
+  const before=cards.map(c=>[c,c.parentElement,c.getBoundingClientRect()]);cancel();
+  if(scene==="within"){const group=w.children.length>1?w:d;group.prepend(group.lastElementChild)}
+  else if(scene==="between"){if(w.children.length>1)d.prepend(w.firstElementChild);else w.prepend(d.firstElementChild)}
+  else {const x=w.firstElementChild,y=d.firstElementChild;w.append(y);d.prepend(x);if(w.children.length>1)w.prepend(w.lastElementChild)}
+  label();const reduced=system.matches||$("reduce").checked;
+  for(const [c,old,from] of before){const crossed=c.parentElement!==old;if(reduced){if(crossed)shine(c);continue}
+    const to=c.getBoundingClientRect(),x=from.left-to.left,y=from.top-to.top;
+    if(Math.abs(x)<1&&Math.abs(y)<1&&!crossed)continue;
+    const a=fly(c,x,y);
+    if(crossed)a.onfinish=()=>shine(c);
+  }
+  $("result").textContent=e.target.textContent+(reduced?": positions updated without travel; a card that changed group glows once.":": replayed.");
+};
+for(const [theme,name] of [["dark","Dark"],["light","Light"],["breeze","Cool Breeze"]]){
+  const row=document.createElement("div"),h=document.createElement("h3");row.className="pair";row.dataset.theme=theme;h.textContent=name;row.append(h);
+  for(const mode of ["Full","Reduced"]){
+    const panel=document.createElement("div"),title=document.createElement("strong"),cols=document.createElement("div");
+    panel.className="panel";panel.dataset.mode=mode.toLowerCase();panel.setAttribute("role","group");panel.setAttribute("aria-label",`${name} theme, ${mode}`);
+    title.textContent=mode;cols.className="cols";
+    for(const [group,label,names] of [["working","Working",["Check status","Review layout"]],["done","Finished",["Read changes"]]]){
+      const col=document.createElement("div"),t=document.createElement("small");col.className="col";col.dataset.group=group;t.textContent=label;col.append(t);
+      for(const text of names){const m=document.createElement("div");m.className=text==="Review layout"?"mini mover":"mini";m.textContent=text;col.append(m)}
+      cols.append(col);
+    }
+    panel.append(title,cols);row.append(panel);
+  }
+  $("pairs").append(row);
+}
+function matchNote(){$("match-note").textContent="Match Windows, the default, uses Reduced while Windows reduces motion and Full otherwise. "+(system.matches?"Windows is reducing motion on this computer now, so Match Windows uses Reduced here. Full turns motion on in Control Tower only.":"Windows is not reducing motion on this computer now, so Match Windows uses Full here.")}
+matchNote();system.addEventListener("change",matchNote);
+$("play-pair").onclick=()=>{
+  const moves=[...document.querySelectorAll(".panel")].map(p=>{const card=p.querySelector(".mover"),dest=p.querySelector(`.col[data-group=${card.parentElement.dataset.group==="working"?"done":"working"}]`);card.getAnimations().forEach(a=>a.cancel());return {p,card,dest,from:card.getBoundingClientRect()}});
+  for(const m of moves)m.dest.firstElementChild.after(m.card);
+  for(const {p,card,dest,from} of moves){
+    if(p.dataset.mode==="reduced"){shine(card);continue}
+    const to=card.getBoundingClientRect();
+    fly(card,from.left-to.left,from.top-to.top).onfinish=()=>shine(card);
+  }
+  const where=moves[0].dest.dataset.group==="done"?"Finished":"Working";
+  $("pair-result").textContent=`Played: Review layout moved to ${where}. Full lifted and landed it, then glowed; Reduced only glowed.`;
+};
+</script></html>

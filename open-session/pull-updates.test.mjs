@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
+import { createPullUpdates, reviewFacts } from "./pull-updates.mjs";
+
+const card = { name: "Synthetic private text", pr: { number: 7, repo: "example/project", state: "open", url: "https://github.com/example/project/pull/7" } };
+const options = overrides => ({ pullUrl: c => c.pr.url, onChange() {}, onError: assert.fail, readPullQuery: assert.fail, ...overrides });
+const reply = (pr, viewer = "me") => ({ stdout: JSON.stringify({ data: { viewer: { login: viewer }, r0: { pullRequest: { number: 7, state: "OPEN", isDraft: false, title: "T", ...pr } } } }) });
+const nodes = (...items) => ({ nodes: items });
+
+test("offline default, unconfirmed URLs and other hosts never start a lookup", async () => {
+    assert.equal(createPullUpdates(undefined, options()), null);
+    const updates = createPullUpdates("github.com", options());
+    for (const url of ["", "https://example.ghe.com/example/project/pull/7", "https://github.com/other/project/pull/7", "https://github.com/example/project/pull/8"]) {
+        assert.equal(updates.read({ ...card, pr: { ...card.pr, url } }), null);
+    }
+    await setImmediate(); updates.close();
+});
+
+test("one request for duplicate cards, without sending the session text; the read says checking until the result arrives", async () => {
+    let queries = 0, changes = 0;
+    const updates = createPullUpdates("github.com", options({ onChange: () => { changes++; }, readPullQuery: async (host, query) => {
+        queries++; assert.equal(host, "github.com"); assert.ok(!query.includes(card.name));
+        assert.match(query, /isRequired\(pullRequestNumber:7\)/); assert.match(query, /viewer\{login\}/);
+        return reply({ title: "Synthetic change", state: "MERGED" });
+    } }));
+    assert.deepEqual(updates.read(card), { value: null, status: "checking" }); assert.equal(updates.read(card).status, "checking");
+    await setImmediate();
+    const { value, status } = updates.read(card);
+    assert.deepEqual([status, value.state, value.title], ["fresh", "merged", "Synthetic change"]);
+    assert.equal(queries, 1); assert.equal(changes, 1); updates.close();
+});
+
+test("the saved pull request result lifetime decides when a linked pull request is checked again, and setTiming applies a new lifetime", async () => {
+    let clock = 0, calls = 0;
+    const updates = createPullUpdates("github.com", options({ lifetime: 1000, now: () => clock, readPullQuery: async () => { calls++; return reply({}); } }));
+    updates.read(card); await setImmediate();
+    clock = 999; assert.equal(updates.read(card).status, "fresh"); await setImmediate();
+    assert.equal(calls, 1, "a result younger than the saved lifetime is reused");
+    clock = 1000; assert.equal(updates.read(card).status, "checking", "an expired result never counts as current"); await setImmediate();
+    assert.equal(calls, 2, "a result at the saved lifetime is checked again");
+    updates.setTiming({ pullLifetime: 500, pullRetry: 60000 });
+    clock = 1500; updates.read(card); await setImmediate();
+    assert.equal(calls, 3, "a shorter saved lifetime applies without restarting");
+});
+
+test("a failed read is reported as failed and retried only after the saved retry delay", async () => {
+    let clock = 0, calls = 0, errors = 0;
+    const updates = createPullUpdates("github.com", options({ now: () => clock, onError: () => { errors++; }, readPullQuery: async () => { calls++; throw new Error("offline"); } }));
+    updates.setTiming({ pullLifetime: 300000, pullRetry: 120000 });
+    updates.read(card); await setImmediate();
+    assert.deepEqual([updates.read(card).status, calls, errors], ["failed", 1, 1]);
+    clock = 119999; assert.equal(updates.read(card).status, "failed"); await setImmediate(); assert.equal(calls, 1);
+    clock = 120000; assert.equal(updates.read(card).status, "checking"); await setImmediate(); assert.equal(calls, 2);
+    const missing = createPullUpdates("github.com", options({ readPullQuery: async () => ({ stdout: JSON.stringify({ data: { viewer: { login: "me" }, r0: { pullRequest: null } } }) }) }));
+    missing.read(card); await setImmediate();
+    assert.equal(missing.read(card).status, "failed", "a pull the host does not return is not treated as current");
+});
+
+test("while a read is open no second request starts, and a result that arrives after close is ignored", async () => {
+    let clock = 0, changes = 0;
+    const answers = [];
+    const updates = createPullUpdates("github.com", options({ lifetime: 1000, now: () => clock, onChange: () => { changes++; }, readPullQuery: () => new Promise(resolve => answers.push(resolve)) }));
+    updates.read(card); await setImmediate();
+    clock = 5000; assert.equal(updates.read(card).status, "checking"); await setImmediate();
+    assert.equal(answers.length, 1, "an open request is never duplicated");
+    answers[0](reply({ headRefOid: "old" })); await setImmediate();
+    assert.equal(updates.read(card).value.head, "old");
+    clock = 7000; updates.read(card); await setImmediate();
+    updates.close(); answers[1](reply({ headRefOid: "late" })); await setImmediate();
+    assert.equal(updates.read(card), null); assert.equal(changes, 1, "a late answer after close changes nothing");
+});
+test("review facts follow assignments, threads, required checks and merge state, never comment or approval counts", () => {
+    const facts = reviewFacts({ viewerDidAuthor: true, headRefOid: "abc", mergeable: "CONFLICTING", mergeStateStatus: "BEHIND", isInMergeQueue: true, autoMergeRequest: { enabledAt: "x" },
+        reviewDecision: "REVIEW_REQUIRED",
+        reviewRequests: nodes({ requestedReviewer: { login: "Ana" } }, { requestedReviewer: { name: "core" } }, { requestedReviewer: null }),
+        latestOpinionatedReviews: nodes({ state: "CHANGES_REQUESTED", author: { login: "Bo" } }, { state: "CHANGES_REQUESTED", author: { login: "ana" } }, { state: "APPROVED", author: { login: "Cy" } }, { state: "APPROVED" }),
+        reviewThreads: nodes(
+            { isResolved: false, isOutdated: false, comments: nodes({ url: "u1", body: "@ME please fix", author: { login: "Bo" } }) },
+            { isResolved: false, isOutdated: false, comments: nodes({ url: "u2", body: "@dee and @org/team", author: { login: "Bo" } }) },
+            { isResolved: false, isOutdated: false, comments: nodes({ url: "u3", body: "email a@b.com", author: { login: "Bo" } }) },
+            { isResolved: false, isOutdated: false, comments: nodes({ url: "u4", body: "done", author: { login: "me" } }) },
+            { isResolved: true, isOutdated: false, comments: nodes({ url: "u5", body: "x", author: { login: "Bo" } }) },
+            { isResolved: false, isOutdated: true, comments: nodes({ url: "u6", body: "x", author: { login: "Bo" } }) }),
+        commits: nodes({ commit: { authors: nodes({ user: { login: "me" } }, { user: null }) } }),
+        checks: nodes({ status: "COMPLETED", conclusion: "FAILURE", isRequired: false }, { status: "IN_PROGRESS", isRequired: true }, { state: "ERROR", isRequired: true }) }, "Me");
+    assert.deepEqual(facts, { viewerDidAuthor: true, head: "abc", changesRequestedBy: ["Bo"],
+        threads: [{ url: "u1", mentionsViewer: true, mentionsOthers: false }, { url: "u2", mentionsViewer: false, mentionsOthers: true }, { url: "u3", mentionsViewer: false, mentionsOthers: false }],
+        soleAuthor: true, conflict: true, behind: true, queued: true, autoMerge: true, reviewRequired: true, reviewRequests: ["Ana", "core"], viewerRequested: false, teamRequested: true,
+        viewerReviewed: false, requiredCheckFailed: true, checksPending: true });
+    const empty = reviewFacts({}, "");
+    assert.deepEqual([empty.viewerDidAuthor, empty.soleAuthor, empty.threads, empty.requiredCheckFailed, empty.head], [null, false, [], false, ""]);
+    const reviewer = reviewFacts({ viewerDidAuthor: false, reviewRequests: nodes({ requestedReviewer: { login: "me" } }), latestOpinionatedReviews: nodes({ state: "APPROVED", author: { login: "ME" } }),
+        commits: nodes({ commit: { authors: nodes({ user: { login: "me" } }, { user: { login: "other" } }) } }) }, "me");
+    assert.deepEqual([reviewer.viewerDidAuthor, reviewer.viewerRequested, reviewer.viewerReviewed, reviewer.soleAuthor, reviewer.changesRequestedBy], [false, true, true, false, []]);
+});

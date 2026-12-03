@@ -1,0 +1,21 @@
+{
+  "name": "control-tower",
+  "productName": "Control Tower",
+  "author": "Control Tower contributors",
+  "version": "0.1.5",
+  "private": true,
+  "description": "A local attention board for Copilot sessions",
+  "type": "module",
+  "main": "launch/main.mjs",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"watch-sessions/**/*.test.mjs\" \"open-session/**/*.test.mjs\" \"launch/**/*.test.mjs\" \"board/**/*.test.mjs\"",
+    "package": "node launch/package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "electron": "45.3.2",
+    "playwright-core": "1.65.1"
+  }
+}

@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { registerHooks } from "node:module";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { runInNewContext } from "node:vm";
+import { nativeFixture } from "./native-fixture.test-support.mjs";
+
+const noop = () => {}, event = () => ({ prevented: false, preventDefault() { this.prevented = true; } });
+async function until(fn) {
+    for (let i = 0; i < 400; i++) { const found = fn(); if (found) return found; await sleep(5); }
+    assert.fail("Expected a native response.");
+}
+
+test("the Windows entry closes to tray, restores, and delivers silent banners and selected audio only when not focused", { skip: process.platform !== "win32" }, async t => {
+    const root = await nativeFixture(t), profiles = new Map(), shown = [], played = [], opened = [], errors = [], replies = [];
+    let win, tray, focused = true, minimized = false, focusCount = 0, quits = 0, terminated = false, fallback = 0, nextFile, copied, startOptions;
+    let relaunches = 0;
+    const powerMonitor = new EventEmitter(), saves = [];
+    const app = Object.assign(new EventEmitter(), { setName: noop, setAppUserModelId: noop, setPath: noop, isPackaged: false, relaunch() { relaunches++; },
+        requestSingleInstanceLock: () => true, whenReady: async () => {}, getPath: () => root, getApplicationNameForProtocol: () => "Fake", getVersion: () => "0.1.6", getAppMetrics: () => [],
+        quit() { quits++; const e = event(); app.emit("before-quit", e); if (!e.prevented) app.emit("will-quit"); } });
+    const worker = Object.assign(new EventEmitter(), { postMessage: m => replies.push(m), terminate: async () => { terminated = true; } });
+    const partition = name => {
+        const p = Object.assign(new EventEmitter(), { webRequest: { onBeforeRequest(fn) { p.before = fn; } },
+            setPermissionRequestHandler(fn) { p.request = fn; }, setPermissionCheckHandler(fn) { p.check = fn; } });
+        profiles.set(name, p); return p;
+    };
+    const strokes = [];
+    const context = { Blob, URL, Uint8Array, Audio: class { constructor(src) { this.src = src; } async play() { played.push(this); } pause() { this.paused = true; } },
+        Path2D: class {}, document: { createElement: () => ({ getContext: () => ({ scale: noop, fillRect: noop, stroke() { strokes.push(this.strokeStyle); }, beginPath: noop, arc: noop, fill: noop }),
+            toDataURL: () => "data:image/png;base64," + strokes.at(-1) }) } };
+    const contents = () => Object.assign(new EventEmitter(), { setWindowOpenHandler: noop, loadURL: async () => {}, isDestroyed: () => false, getOSProcessId: () => 7,
+        executeJavaScript: async source => runInNewContext(source, context), close: noop });
+    const area = { workArea: { x: 0, y: 0, width: 1400, height: 900 } };
+    const mock = { app, powerMonitor, nativeTheme: { shouldUseDarkColorsForSystemIntegratedUI: false }, screen: { getAllDisplays: () => [area], getPrimaryDisplay: () => area }, session: { fromPartition: partition },
+        nativeImage: { createFromDataURL: url => "icon " + url }, WebContentsView: class { webContents = contents(); },
+        Tray: class extends EventEmitter { constructor() { super(); tray = this; } setToolTip() {} setContextMenu(menu) { this.menu = menu; } destroy() { this.destroyed = true; } },
+        Notification: class extends EventEmitter { static isSupported() { return true; } constructor(options) { super(); this.options = options; } show() { shown.push(this); } },
+        BrowserWindow: class extends EventEmitter {
+            webContents = contents();
+            constructor(opts) { super(); win = this; this.options = opts; }
+            loadURL(url) { this.loaded = url; return Promise.resolve(); } isDestroyed() { return false; }
+            isFocused() { return focused; } isMinimized() { return minimized; } isVisible() { return !this.hidden; } restore() { minimized = false; }
+            focus() { focused = true; focusCount++; this.emit("focus"); } show() { this.hidden = false; } hide() { this.hidden = true; focused = false; }
+            setBackgroundColor() {} setTitleBarOverlay(overlay) { this.overlay = overlay; } maximize() { this.max = true; }
+            isFullScreen() { return false; } isMaximized() { return !!this.max; }
+            getNormalBounds() { const { width, height, x, y } = this.options; return { width, height, x, y }; }
+        },
+        Menu: { setApplicationMenu: noop, buildFromTemplate: x => x }, dialog: { showErrorBox: (...args) => errors.push(args),
+            showOpenDialog: async () => ({ canceled: !nextFile, filePaths: [nextFile] }), showSaveDialog: async (owner, options) => { saves.push(options); return saves.result; } }, clipboard: { writeText: value => { copied = value; } },
+        shell: { openExternal: url => { opened.push(url); }, beep: () => { fallback++; } } };
+    let registry = "    SystemUsesLightTheme    REG_DWORD    0x1\r\n";
+    const execFile = (file, args, options, done) => { assert.equal(file, "reg.exe"); registry instanceof Error ? done(registry) : done(null, registry); };
+    globalThis.nativeTest = { ...mock, startWorker: opts => { startOptions = opts; return worker; }, execFile };
+    const substitute = names => `data:text/javascript,${encodeURIComponent(`export const {${names.join(",")}} = globalThis.nativeTest;`)}`;
+    const hooks = registerHooks({ resolve(specifier, ctx, next) {
+        if (specifier === "electron") return { shortCircuit: true, url: substitute(Object.keys(mock)) };
+        if (specifier === "./start-worker.mjs") return { shortCircuit: true, url: substitute(["startWorker"]) };
+        if (specifier === "node:child_process" && ctx.parentURL?.endsWith("/notice-media.mjs")) return { shortCircuit: true, url: substitute(["execFile"]) };
+        return next(specifier, ctx);
+    } });
+    t.after(() => { hooks.deregister(); delete globalThis.nativeTest; });
+    const { applyLogin } = await import("./main.mjs");
+    let registered = false, allowed = true;
+    const fakeLogin = { getLoginItemSettings: () => ({ openAtLogin: registered, executableWillLaunchAtLogin: registered && allowed }),
+        setLoginItemSettings: s => { registered = s.openAtLogin; } };
+    applyLogin(fakeLogin, true); assert.equal(registered, true); applyLogin(fakeLogin, false); assert.equal(registered, false);
+    allowed = false; assert.throws(() => applyLogin(fakeLogin, true), /did not apply/); assert.equal(registered, false);
+    const dir = join(root, "board"); await until(() => startOptions);
+    const hear = m => worker.emit("message", m);
+    assert.deepEqual(startOptions, { dataDir: dir, desktopInstalled: true, build: "0.1.6" });
+    await writeFile(join(dir, "window.json"), JSON.stringify({ width: 900, height: 650, x: 45, y: 55, maximized: true }));
+    hear({ type: "frame", theme: "breeze", quitOnClose: false }); hear({ type: "perfRecording", on: true });
+    hear({ type: "ready", url: "http://127.0.0.1:12345/private/" }); hear({ type: "loaded" });
+    // Startup stages go once, after both the first scan and the page load, whichever finishes last.
+    // The first scan ends the startup window state, so the worker hears the visible state before any stage.
+    assert.deepEqual(replies.splice(0), [{ type: "perfState", state: "focused" }]); win.webContents.emit("did-finish-load"); win.webContents.emit("did-finish-load");
+    const startup = replies.filter(m => m.type === "perfStartup");
+    assert.equal(startup.length, 1); assert.deepEqual(Object.keys(startup[0].stages).sort(), ["startup.board", "startup.usable", "startup.window", "startup.worker"]);
+    assert.ok(Object.values(startup[0].stages).every(ms => Number.isInteger(ms) && ms >= 0));
+    replies.length = 0; win.emit("blur"); focused = true; win.emit("focus"); minimized = true; win.emit("minimize"); minimized = false;
+    assert.deepEqual(replies.map(m => m.state), ["focused", "focused", "minimized"]);
+    replies.length = 0; powerMonitor.emit("suspend"); powerMonitor.emit("resume");
+    assert.deepEqual(replies.map(m => m.type), ["perfGap", "perfGap"]); replies.length = 0;
+    // A cancelled Save dialog writes nothing; a chosen file holds exactly the reviewed text.
+    const cancelled = join(root, "cancelled.json"); saves.result = { canceled: true, filePath: cancelled }; hear({ type: "savePerformance", id: 30, text: "{}" });
+    assert.deepEqual((await until(() => replies.shift())).value, { saved: false }); await assert.rejects(stat(cancelled));
+    const target = join(root, "report.json"); saves.result = { canceled: false, filePath: target };
+    hear({ type: "savePerformance", id: 31, text: "{\"schema\":1}\n" });
+    assert.deepEqual((await until(() => replies.shift())).value, { saved: true });
+    assert.equal(await readFile(target, "utf8"), "{\"schema\":1}\n"); assert.match(saves[0].defaultPath, /control-tower-performance-0\.1\.6\.json$/);
+    saves.result = { canceled: false, filePath: join(root, "missing", "report.json") }; hear({ type: "savePerformance", id: 32, text: "{}" });
+    assert.ok((await until(() => replies.shift())).error);
+    // Off stops the sampler and its window state messages; turning it on later does not claim this launch's startup.
+    hear({ type: "perfRecording", on: false }); win.emit("blur"); powerMonitor.emit("resume"); assert.equal(replies.length, 0);
+    hear({ type: "perfRecording", on: true }); hear({ type: "perfRecording", on: true }); win.webContents.emit("did-finish-load");
+    assert.equal(replies.filter(m => m.type === "perfStartup").length, 0); hear({ type: "perfRecording", on: false }); replies.length = 0;
+    assert.ok(win.max); assert.equal(win.options.x, 45); assert.equal(win.options.backgroundColor, "#cde8e0");
+    assert.equal(win.loaded, "http://127.0.0.1:12345/private/");
+    const board = profiles.get("control-tower");
+    assert.equal(board.check(win.webContents, "notifications", win.loaded), false);
+    board.request(win.webContents, "notifications", granted => assert.equal(granted, false));
+    // Copy problem details needs a sanitized clipboard write from the board itself; nothing else may write or read the clipboard.
+    win.webContents.getURL = () => win.loaded;
+    const other = Object.assign(contents(), { getURL: () => win.loaded }), verdicts = [];
+    assert.equal(board.check(win.webContents, "clipboard-sanitized-write", "http://127.0.0.1:12345/"), true);
+    assert.equal(board.check(other, "clipboard-sanitized-write", "http://127.0.0.1:12345/"), false);
+    assert.equal(board.check(win.webContents, "clipboard-sanitized-write", "http://127.0.0.1:9/"), false);
+    assert.equal(board.check(win.webContents, "clipboard-read", "http://127.0.0.1:12345/"), false);
+    for (const [target, permission] of [[win.webContents, "clipboard-sanitized-write"], [other, "clipboard-sanitized-write"], [win.webContents, "clipboard-read"]]) board.request(target, permission, granted => verdicts.push(granted));
+    win.webContents.getURL = () => "https://example.invalid/"; board.request(win.webContents, "clipboard-sanitized-write", granted => verdicts.push(granted));
+    win.webContents.getURL = () => win.loaded; assert.deepEqual(verdicts, [true, false, false, false]);
+    board.before({ url: win.loaded }, result => assert.equal(result.cancel, false));
+    board.before({ url: "file:///private.txt" }, result => assert.equal(result.cancel, true));
+    const alert = { type: "alert", sessionId: "test-session", title: "Test session", event: "Question", body: "Question · Now: Needs you\nWhich branch?", key: "needsSound", sound: "none", glyph: "chat", lane: "needs" };
+    hear(alert); await sleep(10); assert.equal(shown.length, 0);
+    // Windows' own setting wins over Electron's flag; the flag decides only when the setting cannot be read.
+    mock.nativeTheme.shouldUseDarkColorsForSystemIntegratedUI = true;
+    focused = false; hear(alert); await until(() => shown.length);
+    assert.deepEqual(shown[0].options, { title: "Test session", body: "Question · Now: Needs you\nWhich branch?", icon: "icon data:image/png;base64,#1b1b1b", silent: true });
+    assert.deepEqual(strokes, ["#1b1b1b", "#1b1b1b"]);
+    registry = "    SystemUsesLightTheme    REG_DWORD    0x0\r\n"; hear(alert); await until(() => shown.length === 2);
+    assert.deepEqual(strokes.slice(2), ["#ffffff", "#ffffff"]); assert.equal(shown.pop().options.icon, "icon data:image/png;base64,#ffffff");
+    registry = new Error("no value"); mock.nativeTheme.shouldUseDarkColorsForSystemIntegratedUI = false; hear(alert); await until(() => shown.length === 2);
+    assert.equal(shown.pop().options.icon, "icon data:image/png;base64,#1b1b1b");
+    shown[0].emit("click"); assert.deepEqual(replies.pop(), { type: "alertClick", sessionId: alert.sessionId });
+    shown[0].emit("close"); assert.equal(played.length + fallback, 0);
+    const picker = id => hear({ type: "pickSound", key: "needsSound", id });
+    picker(1); assert.equal((await until(() => replies.shift())).value, false);
+    nextFile = join(root, "picked.wav"); await writeFile(nextFile, "RIFF\0\0\0\0WAVEdata");
+    picker(2); assert.equal((await until(() => replies.shift())).value, true);
+    hear({ ...alert, sound: "custom" }); await until(() => played.length);
+    win.focus(); assert.equal(played[0].paused, true);
+    hear({type:"previewSound", key:"needsSound", sound:"custom", id:20});
+    assert.deepEqual((await until(() => replies.shift())).value, {played:true}); assert.equal(played.length,2);
+    hear({type:"previewSound", key:"finishedSound", sound:"custom", id:21});
+    assert.match((await until(() => replies.shift())).error, /could not be played/);
+    const close = event(); win.emit("close", close); assert.ok(close.prevented && win.hidden);
+    hear({ ...alert, sound: "custom", key: "finishedSound" }); await until(() => fallback === 1);
+    minimized = true; tray.emit("click"); assert.ok(focused && !win.hidden && !minimized);
+    minimized = true; app.emit("second-instance"); assert.ok(focused && !minimized); assert.equal(focusCount, 3);
+    const media = profiles.get("control-tower-media"); media.before({ url: "file:///private.txt" }, r => assert.ok(r.cancel));
+    hear({ type: "login", enabled: true, id: 3 }); assert.match((await until(() => replies.shift())).error, /packaged Windows/);
+    hear({ type: "copy", text: "Test", id: 4 }); hear({ type: "open", url: "file:///wrong", id: 5 }); hear({ type: "open", url: "ghapp://sessions/test", id: 6 });
+    await until(() => replies.length === 3); assert.equal(copied, "Test"); assert.deepEqual(opened, ["ghapp://sessions/test"]); replies.length = 0;
+    hear({ type: "theme", theme: "light" }); assert.equal(win.overlay.symbolColor, "#172e43");
+    hear({ type: "closePreference", quitOnClose: true }); const exit = event(); win.emit("close", exit); assert.equal(exit.prevented, false);
+    tray.menu.find(item => item.label === "Quit").click(); assert.deepEqual(replies.pop(), { type: "stop" });
+    app.emit("second-instance"); app.emit("second-instance");
+    assert.equal(relaunches, 1);
+    worker.emit("exit", 0); await until(() => terminated && tray.destroyed);
+    assert.equal(quits, 2); assert.deepEqual(errors, []);
+});
