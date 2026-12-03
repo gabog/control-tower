@@ -7,7 +7,7 @@ This lists every request Gabo made about the canvas and the app, from the first 
 | Ask | How it was done |
 |---|---|
 | Review all asks | This file. |
-| A child session opens inside its Project | The link `ghapp://sessions/<childId>` opens it there. A test opened `ghapp://sessions/<session id>` inside the ACS auth repair Project as a tab in its right panel, and the live board shows 110 child session cards. |
+| A child session opens inside its Project | The link `ghapp://sessions/<childId>` opens it there. A test opened `ghapp://sessions/<session id>` inside the a sample Project as a tab in its right panel, and the live board shows 110 child session cards. |
 | Clickable pull request, branch (opens the browser) and folder (opens a terminal) | Decisions 10 and 14. |
 | Equal icon buttons in the details, under the title | Decision 17. |
 | Glass look, brighter but not neon | Decision 20. |
