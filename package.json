@@ -2,7 +2,7 @@
   "name": "control-tower",
   "productName": "Control Tower",
   "author": "Control Tower contributors",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "A local attention board for Copilot sessions",
   "type": "module",
