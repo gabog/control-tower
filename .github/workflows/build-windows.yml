@@ -3,8 +3,6 @@ name: Build Windows
 # Runs only when started from the Actions tab. Each run tests Control Tower on Windows and builds Setup.exe and the
 # portable ZIP for the version in package.json. Tick "Publish" to also put both files in a draft GitHub release.
 on:
-  # Temporary: lets this pull request check the workflow on Windows before it reaches main. Removed before merging.
-  pull_request:
   workflow_dispatch:
     inputs:
       publish:
