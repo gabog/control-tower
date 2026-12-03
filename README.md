@@ -6,9 +6,12 @@ For a new checkout or session, start with the [contributor guide](AGENTS.md), [p
 
 ## Run a pilot build
 
-- **Windows:** extract the entire Windows ZIP, then double-click `Control Tower.exe`. Keep the files beside it in the same folder.
+Published Windows builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page. While the repository is private, only people with access to it can download them.
+
+- **Windows installer (recommended):** download `Control-Tower-<version>-Windows-x64-Setup.exe` and run it. It installs Control Tower for you only, without administrator rights, opens it, and adds it to the Start menu, the desktop and **Settings > Apps > Installed apps**. To upgrade, run a newer Setup.exe; it offers to close a running copy first and keeps your settings. Uninstalling from **Installed apps** also keeps Control Tower's settings.
+- **Windows portable ZIP:** extract the entire `Control-Tower-<version>-Windows-x64.zip`, then double-click `Control Tower.exe`. Keep the files beside it in the same folder.
 - **Mac:** use a build for your Mac's processor. Extract the ZIP, move `Control Tower.app` into Applications and open it. Mac packaging and actions require testing on a Mac. The local packaging command does not sign releases for distribution or submit them to Apple.
-- The runtime is included. Recipients do not need Node.js or Rust. An unsigned build may be blocked by company policy. Do not turn off security checks to run it.
+- The runtime is included. Recipients do not need Node.js or Rust. The builds are not signed yet, so Windows SmartScreen may warn about Setup.exe, and company policy may block it. Do not turn off security checks to run it.
 - On Windows, closing the window normally leaves Control Tower monitoring beside the clock. Click its icon to reopen the board, or choose **Quit** from the icon's menu to stop it. **Quit when the window closes** and **Start when I sign in** are both off at first. Quit fully before opening an earlier version. Removing the application does not remove any Copilot sessions.
 
 ## Using the board
@@ -58,7 +61,7 @@ npm start
 npm run package
 ```
 
-`npm run package` creates the runnable application folder and ZIP in `out/`, which Git ignores. On Windows x64, run `out\Control Tower-win32-x64\Control Tower.exe`. On macOS, the application is `out/Control Tower-darwin-<arch>/Control Tower.app`. Keep the whole application folder together. Close an app running from `out/` before rebuilding, because the next build replaces it.
+`npm run package` creates the runnable application folder and ZIP in `out/`, which Git ignores. On Windows x64, run `out\Control Tower-win32-x64\Control Tower.exe`. On Windows, the command also wraps that folder in `Control-Tower-<version>-Windows-<arch>-Setup.exe`. On macOS, the application is `out/Control Tower-darwin-<arch>/Control Tower.app`. Keep the whole application folder together. Close an app running from `out/` before rebuilding, because the next build replaces it.
 
 Temporary packaging files stay in the output folder and are removed after the build. `CONTROL_TOWER_OUTPUT` overrides `out/`; `CONTROL_TOWER_SCRATCH` selects a separate temporary packaging folder. Build on a Mac for macOS. Packages include the app and Electron, not tests, local settings or Copilot records. A successful build is not a clean-machine test, signature or permission to publish.
 
@@ -68,7 +71,7 @@ The app icon uses the existing tower symbol. Its editable source and Windows, ma
 
 1. Note the full executable path of the copy in use. On Windows, use Task Manager's **Open file location**, or `Get-Process -Name 'Control Tower' | Select-Object Id,Path,MainWindowTitle` in PowerShell. A second launch with the same profile normally brings the existing window forward; it does not prove the new build ran.
 2. Choose **Quit** from the Windows notification-area icon and wait for processes from that exact path to exit. Closing the window alone normally leaves the app running. If a file is still locked, recheck its full path and PID. Terminate only a confirmed remaining process from that build if necessary; never stop by name. Do not stop Copilot or delete settings.
-3. Run `npm run package`. Launch the new executable from `out/` without test environment overrides. Confirm the full running path, that the board responds, and the version under **Board menu > About**. Only then remove an obsolete extracted build or ZIP that you intend to discard.
+3. Run `npm run package`. Launch the new executable from `out/` without test environment overrides, or, for an installed copy, run the new Setup.exe from `out/`. Confirm the full running path, that the board responds, and the version under **Board menu > About**. Only then remove an obsolete extracted build or ZIP that you intend to discard.
 
 ## Pilot versioning
 
@@ -80,4 +83,13 @@ npm test
 npm run package
 ```
 
-The first command updates `package.json` and `package-lock.json` together without creating a commit or tag. Do not run it for an ordinary rebuild or a retry of the same unreleased package. The package uses the manifest version in About, native version metadata and the ZIP name. `CONTROL_TOWER_ARCH` may select `x64` or `arm64`; building for a processor is not testing on it. Check the actual package on the target system before sharing. None of these commands signs, uploads, publishes or pushes a release.
+The first command updates `package.json` and `package-lock.json` together without creating a commit or tag. Do not run it for an ordinary rebuild or a retry of the same unreleased package. The package uses the manifest version in About, native version metadata and the ZIP and Setup.exe names. `CONTROL_TOWER_ARCH` may select `x64` or `arm64`; building for a processor is not testing on it. Check the actual package on the target system before sharing. None of these commands signs, uploads, publishes or pushes a release.
+
+## Publishing a Windows release
+
+The **Build Windows** workflow builds on GitHub's Windows computers and runs only when someone starts it. It has no signing, automatic updates or Mac builds yet.
+
+1. Raise the version as described above and merge that change into `main`.
+2. On GitHub, open **Actions > Build Windows > Run workflow**, keep `main` selected, tick **Publish** and select **Run workflow**. Without **Publish**, a run is a test build: its page keeps Setup.exe and the ZIP for 30 days.
+3. The run tests the app on Windows, builds Setup.exe and the ZIP, checks that Setup.exe installs and uninstalls, and creates a draft release tagged `v<version>` that holds both files. Versions before 1.0 are marked as pre-releases. A version that already has a release or tag is refused.
+4. Under **Releases**, download the draft's files and check them on Windows, then select **Publish release**. Only then can other people with access see it.
