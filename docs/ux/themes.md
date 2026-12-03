@@ -1,6 +1,6 @@
 # Themes
 
-**Status:** Built. **Decided:** November 2026 (exact date not recorded).
+**Status:** Built. **Decided:** 19 November 2026, when Gabo asked for Light, Dark and Cool Breeze themes and a design review of the look.
 
 ## Decision
 

@@ -1,28 +1,28 @@
 # Control Tower
 
-Control Tower is a private desktop pilot for people working in several GitHub Copilot sessions at once. Open it separately from Copilot. It reads local records, shows outstanding questions at the top, and keeps a separate history of what happened while you were away.
+Control Tower is a desktop app for people working in several GitHub Copilot sessions at once. Open it separately from Copilot. It reads local records, shows outstanding questions at the top, and keeps a separate history of what happened while you were away.
 
-For a new checkout or session, start with the [contributor guide](AGENTS.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Planned work for the next version is in the [0.1.6 plan](docs/releases/0.1.6.html) and its [implementation handoff](docs/releases/0.1.6.md); items 1 to 5 and 7 to 9 have been checked. The performance measurements for item 10 and the Open session checks for item 6 are not complete. This is not a release.
+For a new checkout or session, start with the [contributor guide](AGENTS.md), [how we work](docs/process.md), [design decisions](docs/decisions.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Remaining work is tracked as [GitHub issues](https://github.com/gabog/control-tower/issues). Version 0.1.6 is described in the [0.1.6 plan](docs/releases/0.1.6.html) and its [implementation handoff](docs/releases/0.1.6.md): all eleven items are built and merged into `main`, and the version is 0.1.6. It is not released: the first Publish run failed (see [Publishing a Windows release](#publishing-a-windows-release)), so its Setup.exe and ZIP exist only as unsigned, untested files on that workflow run's page.
 
-## Run a pilot build
+## Install a build
 
-Published Windows builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page. While the repository is private, only people with access to it can download them.
+Published Windows builds will appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page; none is published yet. While the repository is private, only people with access to it can download them.
 
 - **Windows installer (recommended):** download `Control-Tower-<version>-Windows-x64-Setup.exe` and run it. It installs Control Tower for you only, without administrator rights, opens it, and adds it to the Start menu, the desktop and **Settings > Apps > Installed apps**. To upgrade, run a newer Setup.exe; it offers to close a running copy first and keeps your settings. Uninstalling from **Installed apps** also keeps Control Tower's settings.
 - **Windows portable ZIP:** extract the entire `Control-Tower-<version>-Windows-x64.zip`, then double-click `Control Tower.exe`. Keep the files beside it in the same folder.
-- **Mac:** use a build for your Mac's processor. Extract the ZIP, move `Control Tower.app` into Applications and open it. Mac packaging and actions require testing on a Mac. The local packaging command does not sign releases for distribution or submit them to Apple.
+- **Mac:** use a build for your Mac's processor. Extract the ZIP, move `Control Tower.app` into Applications and open it. No Mac build exists yet: the GitHub workflow builds Windows only, and Mac packaging and actions have never been tested on a Mac. The local packaging command does not sign releases for distribution or submit them to Apple.
 - The runtime is included. Recipients do not need Node.js or Rust. The builds are not signed yet, so Windows SmartScreen may warn about Setup.exe, and company policy may block it. Do not turn off security checks to run it.
 - On Windows, closing the window normally leaves Control Tower monitoring beside the clock. Click its icon to reopen the board, or choose **Quit** from the icon's menu to stop it. **Quit when the window closes** and **Start when I sign in** are both off at first. Quit fully before opening an earlier version. Removing the application does not remove any Copilot sessions.
 
 ## Using the board
 
-**Needs you** shows requests to answer, not every unfinished conversation. The window title counts outstanding requests. **Notifications** keeps up to 300 events and shows the newest 200. Its exclamation mark means an answer is still needed, not just that an event is unread. A finished turn is not necessarily a finished task.
+**Needs you** shows requests to answer, not every unfinished conversation. The window title counts outstanding requests. **Notifications** keeps up to 1,000 notifications (see **Keep read notifications** below). Its exclamation mark means an answer is still needed, not just that an event is unread. A finished turn is not necessarily a finished task.
 
 The board shows the sessions the Copilot app lists. To also see recent Copilot CLI sessions, turn on **Copilot CLI sessions (preview: not fully tested)** in **Board menu > Sessions**; those cards carry a **CLI** tag and open only their details. If the Copilot app's records cannot be read, every session shows. **About** gives the Copilot database version that was read, or why it could not be read. A session that Copilot's records list more than once keeps its card but can be opened only from the Copilot app.
 
 **Board menu > Window and motion > Visual effects** follows Windows (**Match Windows**) unless you choose **Full** or **Reduced**. Full turns motion on in Control Tower only; it does not change Windows.
 
-Click a session title to open a verified destination or the rest of the card for details. The copy button beside a clickable folder, branch or pull request copies its full destination without opening it. New pins appear first. Drag a card within Pinned to set its place. A pinned card that needs input, fails or stops moves to its attention group without losing that place. Snoozing or dismissing affects only the board.
+Click a session title to open a verified destination or the rest of the card for details. The copy button beside a clickable folder, branch or pull request copies its full destination without opening it. New pins appear first. Drag a card within Pinned to set its place. A pinned card that needs input, fails or stops stays in Pinned, keeps that place and gets a coloured mark. Snoozing or dismissing affects only the board.
 
 Search starts with session titles and ignores capitalization. Press **Ctrl+F** to search titles, or choose **All available text** beside the search box (**Ctrl+Shift+F**) to search card details and recorded user and assistant messages. Matching words are highlighted. Select a message match to see excerpts and their times in session details. From details, **Find in this session** or **Ctrl+F** searches only that session. On a Mac use Command in place of Ctrl.
 
@@ -42,7 +42,7 @@ Select **Live** for the most recent session check. **Board menu > About** shows 
 
 Local histories come from `COPILOT_HOME` (normally `.copilot` in your home folder). The desktop database is optional and is opened read-only. It decides which sessions show. Any database version is read; the read fails only when a table or column Control Tower needs is missing, and About names it. Set `CONTROL_TOWER_DESKTOP_DB` to its full path if stored elsewhere. A local history is not proof that the CLI created it. Where the source is uncertain, use details instead of opening the wrong session. The monitor never starts a competing CLI process.
 
-Preferences and locally remembered activity go in the app's own user-data directory, not in Copilot's home. `CONTROL_TOWER_USER_DATA` overrides that location for a pilot or isolated test. There is no shared service or usage telemetry. The board listens only on `127.0.0.1`. Do not share its private address, app settings, history or real screenshots.
+Preferences and locally remembered activity go in the app's own user-data directory, not in Copilot's home. `CONTROL_TOWER_USER_DATA` overrides that location for a test or a separate profile. There is no shared service or usage telemetry. The board listens only on `127.0.0.1`. Do not share its private address, app settings, history or real screenshots.
 
 Built for 0.1.6, not released: [local performance measurements](docs/releases/0.1.6.html#performance) record Control Tower's resource use and operation timings on this computer. About shows "Performance on this computer" for the current window state's last 5 minutes, with a "Record performance on this computer" switch (on by default; a saved off choice is kept), a report you review before saving it through the Save dialog, and a confirmed "Clear saved measurements". History is kept for at most 7 days and 10 MiB. No session text or private identifiers, automatic upload or external telemetry service is included. The [measurement contract](docs/ux/performance.md) defines the defaults, About behavior and evidence required before choosing later optimizations.
 
@@ -52,7 +52,7 @@ Desktop deep links require the Copilot desktop app. Local folder actions use Win
 
 ## Build from source
 
-Install Node.js 24.22 or later. Use the existing package registry configured on your machine, then run:
+Install Node.js 25 or later; the GitHub workflow uses Node 26. One test's stand-in page uses `Uint8Array.fromBase64`, which Node 24 does not have. The app itself runs on the Node inside Electron 45.3.2 (Node 24.22.2), so this applies only to building and testing. Use the existing package registry configured on your machine, then run:
 
 ```shell
 npm ci
@@ -73,9 +73,9 @@ The app icon uses the existing tower symbol. Its editable source and Windows, ma
 2. Choose **Quit** from the Windows notification-area icon and wait for processes from that exact path to exit. Closing the window alone normally leaves the app running. If a file is still locked, recheck its full path and PID. Terminate only a confirmed remaining process from that build if necessary; never stop by name. Do not stop Copilot or delete settings.
 3. Run `npm run package`. Launch the new executable from `out/` without test environment overrides, or, for an installed copy, run the new Setup.exe from `out/`. Confirm the full running path, that the board responds, and the version under **Board menu > About**. Only then remove an obsolete extracted build or ZIP that you intend to discard.
 
-## Pilot versioning
+## Versioning
 
-The first pilot is **0.1.0**. Local rebuilds keep their version. Each subsequent newly shared pilot gets the next patch version (`0.1.1`, `0.1.2`, etc.); use the same version for all platforms of one release. When preparing the *next* shared pilot, from the package root:
+The first build was **0.1.0**. Local rebuilds keep their version. Each newly shared build gets the next patch version (`0.1.1`, `0.1.2`, etc.); use the same version for all platforms of one release. When preparing the *next* shared build, from the package root:
 
 ```shell
 npm version patch --no-git-tag-version --ignore-scripts
@@ -93,3 +93,5 @@ The **Build Windows** workflow builds on GitHub's Windows computers and runs onl
 2. On GitHub, open **Actions > Build Windows > Run workflow**, keep `main` selected, tick **Publish** and select **Run workflow**. Without **Publish**, a run is a test build: its page keeps Setup.exe and the ZIP for 30 days.
 3. The run tests the app on Windows, builds Setup.exe and the ZIP, checks that Setup.exe installs and uninstalls, and creates a draft release tagged `v<version>` that holds both files. Versions before 1.0 are marked as pre-releases. A version that already has a release or tag is refused.
 4. Under **Releases**, download the draft's files and check them on Windows, then select **Publish release**. Only then can other people with access see it.
+
+The first Publish run for 0.1.6, [run 47211985359](https://github.com/gabog/control-tower/actions/runs/47211985359), built and tested both files but failed to create the draft release. The `actions/download-artifact@v8` step for the ZIP in `.github/workflows/build-windows.yml` unpacks the ZIP when it downloads it, so the release step cannot find `Control-Tower-<version>-Windows-x64.zip`. The fix is `skip-decompress: true` on both download steps; it is tracked as a GitHub issue and is not applied yet. Until then, the files are in that run's Artifacts section, kept until 2 January 2027, unsigned and not yet checked on a PC.

@@ -1,6 +1,6 @@
 # Standalone session reader
 
-Import `createStandaloneMonitor` from `index.mjs`. It uses Node built-ins only. The Windows tests use Node 26.13. No extensions, packages, sign-in or network access are required.
+Import `createStandaloneMonitor` from `index.mjs`. It uses Node built-ins only. The tests need Node 25 or later; the GitHub workflow uses Node 26. No extensions, packages, sign-in or network access are required.
 
 ```js
 const monitor = await createStandaloneMonitor({ dataDir, home, desktopDb, log });
@@ -17,7 +17,7 @@ await monitor.stop();
 ## Monitor API
 
 - The factory returns after the initial scan, with updates already running. Legacy `await init()` and `start()` remain safe but are not needed.
-- The optional factory options `reconcileEvery` and `fullEvery` set the timer: every `reconcileEvery` milliseconds (60000 by default) it rereads the app records, new usage rows and the active local sessions, and every `fullEvery`-th time (10 by default) everything.
+- The optional factory option `timing` sets the timer; it defaults to the values in `timing.mjs`, and the saved Session timing values replace it. Every `reconcileEvery` milliseconds (60000 by default, 5000 to 1800000) the reader rereads the app records, new usage rows and the active local sessions, and once `fullReread` milliseconds have passed (600000 by default, 60000 to 86400000) it rereads everything. A saved older `fullEvery` count is converted to `fullEvery` × `reconcileEvery` milliseconds, at least 60000; a saved `fullReread` wins.
 - The optional factory option `readPullState(card)` is a synchronous cache lookup. Return `null` or `{state,title}` for the card's existing pull request. Call `monitor.refresh()` when the cache changes. It can change the pull's title and status and its Waiting or Can be archived lane, but not its URL, current work or outstanding questions. A recorded merge or close is final. A later change in the recorded state creates one Inbox entry even if the cache already showed it. There is no client or network request in the reader; the default is `null`.
 - `getBoard()` returns the latest board. `subscribe(callback)` sends changed boards, not a second initial board, and returns an unsubscribe function. `refresh()` recalculates from memory. `await scan()` and `await scan({full:true})` reconcile disk and both databases. `await scan({full:false})` checks queued changes, active local sessions and both databases.
 - `markSeen(id)` and `markInboxRead({key, all})` return a board immediately. `setPinned(id, boolean)`, `setTheme("light"|"dark"|"breeze")`, `setNotificationsEnabled(boolean)`, `snooze(id)`, `dismiss(id)` and `restore(id)` return promises for the updated board. `summary()` and `archiveCandidates()` are read-only.

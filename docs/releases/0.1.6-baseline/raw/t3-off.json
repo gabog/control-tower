@@ -1,0 +1,4831 @@
+{
+ "arm": "t3-off",
+ "kind": "off",
+ "trial": 3,
+ "startedUtc": "2026-12-03T14:07:28.878535+00:00",
+ "context": {
+  "os": "Windows 11 build 26300",
+  "logicalProcessors": 16,
+  "processor": "AMD EPYC 7763 64-Core Processor",
+  "memoryGiB": 64.0,
+  "memoryLoadPercent": 59,
+  "remoteDesktop": true,
+  "onAcPower": true,
+  "batterySaver": false,
+  "screen": [
+   1707,
+   1067
+  ],
+  "fixtureSessions": 224
+ },
+ "states": {
+  "visible-focused": {
+   "state": "visible-focused",
+   "warmupSeconds": 60,
+   "seconds": 300.0003111999831,
+   "samples": 61,
+   "stateCorrectFraction": 1.0,
+   "maxGapSeconds": 5.000348000001395,
+   "possibleSleep": false,
+   "cpuOneProcessorPercent": 0.30208301997256426,
+   "mainProcessPercent": 0.13020819826403632,
+   "privateMiB": 291.97143954918033,
+   "workingSetMiB": 536.2131147540983,
+   "memorySamples": 61,
+   "processes": 4,
+   "raw": [
+    {
+     "t": 5.00003807246685e-07,
+     "wall": 1796306967.9271948,
+     "jobTicks": 695625000,
+     "mainTicks": 123437500,
+     "active": 4,
+     "totalProcesses": 4,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 314.36328125,
+      "workingSetMiB": 557.703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 5.000132199988002,
+     "wall": 1796306972.9270024,
+     "jobTicks": 695625000,
+     "mainTicks": 123437500,
+     "active": 4,
+     "totalProcesses": 4,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 314.36328125,
+      "workingSetMiB": 557.703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 10.000360100006219,
+     "wall": 1796306977.9276214,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.734375,
+      "workingSetMiB": 544.3984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 15.000475300010294,
+     "wall": 1796306982.9272993,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.7421875,
+      "workingSetMiB": 534.44921875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 20.000362899998436,
+     "wall": 1796306987.9275413,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 25.00029570001061,
+     "wall": 1796306992.9272926,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 30.000389499997254,
+     "wall": 1796306997.9270616,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 35.000193999992916,
+     "wall": 1796307002.9271982,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 40.000340600003256,
+     "wall": 1796307007.927228,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 45.00049199999194,
+     "wall": 1796307012.9269843,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 50.00020159999258,
+     "wall": 1796307017.9269693,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 55.00045150000369,
+     "wall": 1796307022.9271224,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 60.00052619999042,
+     "wall": 1796307027.9268932,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 65.00031000000308,
+     "wall": 1796307032.9266841,
+     "jobTicks": 698593750,
+     "mainTicks": 124062500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.4921875,
+      "workingSetMiB": 534.37890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 70.00034480000613,
+     "wall": 1796307037.9267523,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.66015625,
+      "workingSetMiB": 545.78515625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 75.00049859998398,
+     "wall": 1796307042.9266226,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.3125,
+      "workingSetMiB": 534.453125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 80.0004476000031,
+     "wall": 1796307047.926593,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.3125,
+      "workingSetMiB": 534.43359375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 85.00053990000742,
+     "wall": 1796307052.9267743,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.3125,
+      "workingSetMiB": 534.43359375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 90.00047369999811,
+     "wall": 1796307057.926667,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.27734375,
+      "workingSetMiB": 534.4140625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 95.00058170000557,
+     "wall": 1796307062.926788,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.27734375,
+      "workingSetMiB": 534.4140625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 100.00044770000386,
+     "wall": 1796307067.92659,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.84375,
+      "workingSetMiB": 534.02734375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 105.0002300000051,
+     "wall": 1796307072.9262319,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.84375,
+      "workingSetMiB": 534.02734375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 110.00032570000621,
+     "wall": 1796307077.9262152,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.84375,
+      "workingSetMiB": 534.02734375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 115.00029249998624,
+     "wall": 1796307082.926219,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.84375,
+      "workingSetMiB": 534.02734375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 120.00025419998565,
+     "wall": 1796307087.9261801,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.84375,
+      "workingSetMiB": 534.02734375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 125.00023919998785,
+     "wall": 1796307092.9266186,
+     "jobTicks": 699687500,
+     "mainTicks": 124687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.84375,
+      "workingSetMiB": 534.02734375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 130.00050980001106,
+     "wall": 1796307097.9262283,
+     "jobTicks": 700625000,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.265625,
+      "workingSetMiB": 545.41015625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 135.00008739999612,
+     "wall": 1796307102.9256172,
+     "jobTicks": 700625000,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.75390625,
+      "workingSetMiB": 533.91015625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 140.00018279999495,
+     "wall": 1796307107.9264467,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 145.00041310000233,
+     "wall": 1796307112.9261851,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 150.00019319998682,
+     "wall": 1796307117.9257047,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 155.00032379999175,
+     "wall": 1796307122.925614,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 160.00008289999096,
+     "wall": 1796307127.925991,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 165.00043089999235,
+     "wall": 1796307132.9256063,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 170.00039549998473,
+     "wall": 1796307137.925586,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 175.0003560000041,
+     "wall": 1796307142.9255862,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 180.00028680000105,
+     "wall": 1796307147.925442,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.70703125,
+      "workingSetMiB": 533.83984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 185.0000841000001,
+     "wall": 1796307152.9250412,
+     "jobTicks": 700781250,
+     "mainTicks": 125312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.7734375,
+      "workingSetMiB": 534.12890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 190.00042239998584,
+     "wall": 1796307157.9254594,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.5625,
+      "workingSetMiB": 545.95703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 195.00021430000197,
+     "wall": 1796307162.9251962,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.0625,
+      "workingSetMiB": 535.45703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 200.0001476999896,
+     "wall": 1796307167.9250774,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.0546875,
+      "workingSetMiB": 535.44921875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 205.0002426999854,
+     "wall": 1796307172.9251475,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.0234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 210.00018840000848,
+     "wall": 1796307177.9249792,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.01953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 215.00033320000512,
+     "wall": 1796307182.924984,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.01953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 220.00020680000307,
+     "wall": 1796307187.9251208,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.01953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 225.00052589998813,
+     "wall": 1796307192.925055,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.01953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 230.0005400000082,
+     "wall": 1796307197.9250536,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.01953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 235.00053250000929,
+     "wall": 1796307202.9255826,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.01953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 240.00045029999455,
+     "wall": 1796307207.9248836,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.01953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 245.00031629999285,
+     "wall": 1796307212.9246387,
+     "jobTicks": 702656250,
+     "mainTicks": 126406250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.453125,
+      "workingSetMiB": 535.01953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 250.00036470001214,
+     "wall": 1796307217.92459,
+     "jobTicks": 704375000,
+     "mainTicks": 127187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 293.8125,
+      "workingSetMiB": 547.234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 255.00010309999925,
+     "wall": 1796307222.9245474,
+     "jobTicks": 704531250,
+     "mainTicks": 127187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.80078125,
+      "workingSetMiB": 535.203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 260.00007569999434,
+     "wall": 1796307227.9241877,
+     "jobTicks": 704531250,
+     "mainTicks": 127187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.80078125,
+      "workingSetMiB": 535.203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 265.0001631999912,
+     "wall": 1796307232.9242249,
+     "jobTicks": 704531250,
+     "mainTicks": 127187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.80078125,
+      "workingSetMiB": 535.203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 270.0004796999856,
+     "wall": 1796307237.9245462,
+     "jobTicks": 704531250,
+     "mainTicks": 127187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.76953125,
+      "workingSetMiB": 535.171875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 275.00052279999363,
+     "wall": 1796307242.924662,
+     "jobTicks": 704531250,
+     "mainTicks": 127187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.76953125,
+      "workingSetMiB": 535.171875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 280.0002028000017,
+     "wall": 1796307247.9241657,
+     "jobTicks": 704531250,
+     "mainTicks": 127187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.76953125,
+      "workingSetMiB": 535.17578125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 285.0002636999998,
+     "wall": 1796307252.9242723,
+     "jobTicks": 704687500,
+     "mainTicks": 127343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.76953125,
+      "workingSetMiB": 535.17578125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 290.00007829998503,
+     "wall": 1796307257.923872,
+     "jobTicks": 704687500,
+     "mainTicks": 127343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.5703125,
+      "workingSetMiB": 535.08984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 295.00020889998996,
+     "wall": 1796307262.9239578,
+     "jobTicks": 704687500,
+     "mainTicks": 127343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.5703125,
+      "workingSetMiB": 535.08984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    },
+    {
+     "t": 300.0003116999869,
+     "wall": 1796307267.9242299,
+     "jobTicks": 704687500,
+     "mainTicks": 127343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.5703125,
+      "workingSetMiB": 535.08984375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": true
+    }
+   ]
+  },
+  "visible-unfocused": {
+   "state": "visible-unfocused",
+   "warmupSeconds": 60,
+   "seconds": 300.0005050000036,
+   "samples": 61,
+   "stateCorrectFraction": 1.0,
+   "maxGapSeconds": 5.000446499994723,
+   "possibleSleep": false,
+   "cpuOneProcessorPercent": 0.21874963177145054,
+   "mainProcessPercent": 0.1145831404517122,
+   "privateMiB": 290.8452868852459,
+   "workingSetMiB": 536.1080302254098,
+   "memorySamples": 61,
+   "processes": 4,
+   "raw": [
+    {
+     "t": 4.00003045797348e-07,
+     "wall": 1796307328.90515,
+     "jobTicks": 706250000,
+     "mainTicks": 128281250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 293.3359375,
+      "workingSetMiB": 536.53125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 5.000153000000864,
+     "wall": 1796307333.905278,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 295.2890625,
+      "workingSetMiB": 548.64453125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 10.000460600014776,
+     "wall": 1796307338.9053364,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 295.03125,
+      "workingSetMiB": 542.41796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 15.00025879999157,
+     "wall": 1796307343.905329,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.2734375,
+      "workingSetMiB": 535.71484375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 20.000437500013504,
+     "wall": 1796307348.9053066,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.2734375,
+      "workingSetMiB": 535.71484375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 25.000295100006042,
+     "wall": 1796307353.9050763,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.2734375,
+      "workingSetMiB": 535.71484375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 30.00043819998973,
+     "wall": 1796307358.9052901,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.2734375,
+      "workingSetMiB": 535.71484375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 35.000351700000465,
+     "wall": 1796307363.905109,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.23828125,
+      "workingSetMiB": 535.6796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 40.0000978000171,
+     "wall": 1796307368.9046316,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.23828125,
+      "workingSetMiB": 535.6796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 45.00011860000086,
+     "wall": 1796307373.9047508,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.23828125,
+      "workingSetMiB": 535.6796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 50.00044350000098,
+     "wall": 1796307378.904923,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.23828125,
+      "workingSetMiB": 535.6796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 55.000254699989455,
+     "wall": 1796307383.904954,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.23828125,
+      "workingSetMiB": 535.6796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 60.000357799988706,
+     "wall": 1796307388.9046059,
+     "jobTicks": 707031250,
+     "mainTicks": 128437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.23828125,
+      "workingSetMiB": 535.6796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 65.00016759999562,
+     "wall": 1796307393.9043972,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.5234375,
+      "workingSetMiB": 545.05078125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 70.00046609999845,
+     "wall": 1796307398.904878,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.28125,
+      "workingSetMiB": 538.828125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 75.00024560000747,
+     "wall": 1796307403.9046934,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.77734375,
+      "workingSetMiB": 533.3046875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 80.0000946999935,
+     "wall": 1796307408.904472,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.77734375,
+      "workingSetMiB": 533.3046875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 85.00018480001017,
+     "wall": 1796307413.9043972,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.27734375,
+      "workingSetMiB": 532.796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 90.0004881999921,
+     "wall": 1796307418.9043071,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.27734375,
+      "workingSetMiB": 532.796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 95.00045320001664,
+     "wall": 1796307423.9045384,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.27734375,
+      "workingSetMiB": 532.796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 100.00061950000236,
+     "wall": 1796307428.905587,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.2109375,
+      "workingSetMiB": 532.73046875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 105.00033280000207,
+     "wall": 1796307433.9042222,
+     "jobTicks": 707968750,
+     "mainTicks": 128593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.2109375,
+      "workingSetMiB": 532.73046875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 110.00020519999089,
+     "wall": 1796307438.904038,
+     "jobTicks": 708125000,
+     "mainTicks": 128750000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.2109375,
+      "workingSetMiB": 532.73046875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 115.00036700000055,
+     "wall": 1796307443.9041667,
+     "jobTicks": 708125000,
+     "mainTicks": 128750000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.2109375,
+      "workingSetMiB": 532.73046875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 120.00050940000801,
+     "wall": 1796307448.9050815,
+     "jobTicks": 708125000,
+     "mainTicks": 128750000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.2109375,
+      "workingSetMiB": 532.73046875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 125.00020209999639,
+     "wall": 1796307453.9038608,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 294.30859375,
+      "workingSetMiB": 548.30078125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 130.0002150000073,
+     "wall": 1796307458.9046803,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.5,
+      "workingSetMiB": 540.70703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 135.00033440001425,
+     "wall": 1796307463.9039817,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.7421875,
+      "workingSetMiB": 535.95703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 140.0005594000104,
+     "wall": 1796307468.9040165,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.7421875,
+      "workingSetMiB": 535.95703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 145.00016049999977,
+     "wall": 1796307473.9036703,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.7421875,
+      "workingSetMiB": 535.15234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 150.00016799999867,
+     "wall": 1796307478.9037714,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.7421875,
+      "workingSetMiB": 535.15234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 155.0004639000108,
+     "wall": 1796307483.9037957,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.7421875,
+      "workingSetMiB": 535.15234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 160.0004520000075,
+     "wall": 1796307488.9041257,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.7421875,
+      "workingSetMiB": 535.15234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 165.0005392000021,
+     "wall": 1796307493.904229,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.703125,
+      "workingSetMiB": 535.11328125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 170.0003079000162,
+     "wall": 1796307498.9034681,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.703125,
+      "workingSetMiB": 535.11328125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 175.00034679999226,
+     "wall": 1796307503.903351,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.703125,
+      "workingSetMiB": 535.11328125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 180.00020629999926,
+     "wall": 1796307508.9033124,
+     "jobTicks": 710625000,
+     "mainTicks": 130937500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.703125,
+      "workingSetMiB": 535.11328125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 185.00023689999944,
+     "wall": 1796307513.9044197,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 296.1015625,
+      "workingSetMiB": 549.84375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 190.00057520001428,
+     "wall": 1796307518.903804,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 294.08984375,
+      "workingSetMiB": 542.01171875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 195.000219700014,
+     "wall": 1796307523.9030344,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.08984375,
+      "workingSetMiB": 535.09375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 200.00008960001287,
+     "wall": 1796307528.903178,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.08984375,
+      "workingSetMiB": 535.09375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 205.00009539999883,
+     "wall": 1796307533.9028277,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.08984375,
+      "workingSetMiB": 535.09375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 210.00054189999355,
+     "wall": 1796307538.903337,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.08984375,
+      "workingSetMiB": 535.09375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 215.00039140001172,
+     "wall": 1796307543.9030144,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.09375,
+      "workingSetMiB": 535.09375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 220.0004898000043,
+     "wall": 1796307548.9035351,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.09375,
+      "workingSetMiB": 535.09375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 225.00053550000302,
+     "wall": 1796307553.9033728,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.09375,
+      "workingSetMiB": 535.09375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 230.000237500004,
+     "wall": 1796307558.9031234,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.0625,
+      "workingSetMiB": 535.0625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 235.00028919999022,
+     "wall": 1796307563.9037051,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.0625,
+      "workingSetMiB": 535.0625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 240.0001759000006,
+     "wall": 1796307568.9024413,
+     "jobTicks": 711250000,
+     "mainTicks": 131093750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.0625,
+      "workingSetMiB": 535.0625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 245.00049549998948,
+     "wall": 1796307573.9037044,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 294.36328125,
+      "workingSetMiB": 548.43359375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 250.000435199996,
+     "wall": 1796307578.90355,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 292.3984375,
+      "workingSetMiB": 540.64453125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 255.00029679998988,
+     "wall": 1796307583.9024017,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.140625,
+      "workingSetMiB": 534.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 260.00040109999827,
+     "wall": 1796307588.9025695,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 290.140625,
+      "workingSetMiB": 534.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 265.00033909999183,
+     "wall": 1796307593.9023912,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.38671875,
+      "workingSetMiB": 532.875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 270.00040759998956,
+     "wall": 1796307598.9025385,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.38671875,
+      "workingSetMiB": 532.875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 275.0003977000015,
+     "wall": 1796307603.9024272,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.38671875,
+      "workingSetMiB": 532.875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 280.00030159999733,
+     "wall": 1796307608.9023612,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.38671875,
+      "workingSetMiB": 532.875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 285.00020040001255,
+     "wall": 1796307613.9022024,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.38671875,
+      "workingSetMiB": 532.875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 290.00050829999964,
+     "wall": 1796307618.903157,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.35546875,
+      "workingSetMiB": 532.84375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 295.00022320001153,
+     "wall": 1796307623.903025,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.35546875,
+      "workingSetMiB": 532.84375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 300.00050540000666,
+     "wall": 1796307628.9024274,
+     "jobTicks": 712812500,
+     "mainTicks": 131718750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.35546875,
+      "workingSetMiB": 532.84375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    }
+   ]
+  },
+  "minimized": {
+   "state": "minimized",
+   "warmupSeconds": 60,
+   "seconds": 300.0005509000039,
+   "samples": 61,
+   "stateCorrectFraction": 1.0,
+   "maxGapSeconds": 5.0005139999848325,
+   "possibleSleep": false,
+   "cpuOneProcessorPercent": 0.10937479915140907,
+   "mainProcessPercent": 0.10416647538229436,
+   "privateMiB": 264.38121157786884,
+   "workingSetMiB": 498.9163037909836,
+   "memorySamples": 61,
+   "processes": 4,
+   "raw": [
+    {
+     "t": 4.00003045797348e-07,
+     "wall": 1796307689.0097747,
+     "jobTicks": 713906250,
+     "mainTicks": 132187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 285.2578125,
+      "workingSetMiB": 527.5703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 5.000514399987878,
+     "wall": 1796307694.0099502,
+     "jobTicks": 714218750,
+     "mainTicks": 132500000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 291.44140625,
+      "workingSetMiB": 533.265625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 10.000144199992064,
+     "wall": 1796307699.009587,
+     "jobTicks": 714375000,
+     "mainTicks": 132656250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 289.75390625,
+      "workingSetMiB": 531.78125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 15.000290199997835,
+     "wall": 1796307704.0098257,
+     "jobTicks": 714375000,
+     "mainTicks": 132656250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.00390625,
+      "workingSetMiB": 530.00390625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 20.000290099997073,
+     "wall": 1796307709.0097694,
+     "jobTicks": 714375000,
+     "mainTicks": 132656250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.00390625,
+      "workingSetMiB": 530.00390625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 25.000235999992583,
+     "wall": 1796307714.0095515,
+     "jobTicks": 714687500,
+     "mainTicks": 132968750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.00390625,
+      "workingSetMiB": 530.00390625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 30.000172300002305,
+     "wall": 1796307719.0096567,
+     "jobTicks": 714687500,
+     "mainTicks": 132968750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.00390625,
+      "workingSetMiB": 530.00390625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 35.0002770999854,
+     "wall": 1796307724.0097036,
+     "jobTicks": 714687500,
+     "mainTicks": 132968750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 288.00390625,
+      "workingSetMiB": 530.00390625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 40.00026369999978,
+     "wall": 1796307729.0093093,
+     "jobTicks": 714687500,
+     "mainTicks": 132968750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 287.94140625,
+      "workingSetMiB": 529.97265625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 45.00039649999235,
+     "wall": 1796307734.009501,
+     "jobTicks": 714843750,
+     "mainTicks": 133125000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 287.94140625,
+      "workingSetMiB": 529.97265625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 50.00010989999282,
+     "wall": 1796307739.0092983,
+     "jobTicks": 714843750,
+     "mainTicks": 133125000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 287.94140625,
+      "workingSetMiB": 529.97265625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 55.000476299988804,
+     "wall": 1796307744.0095751,
+     "jobTicks": 714843750,
+     "mainTicks": 133125000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 287.94140625,
+      "workingSetMiB": 529.97265625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 60.00022139999783,
+     "wall": 1796307749.0092275,
+     "jobTicks": 714843750,
+     "mainTicks": 133125000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 287.9296875,
+      "workingSetMiB": 529.9609375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 65.00023609999334,
+     "wall": 1796307754.0093155,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 262.29296875,
+      "workingSetMiB": 503.671875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 70.00032620001002,
+     "wall": 1796307759.0090601,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.6015625,
+      "workingSetMiB": 502.17578125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 75.00018999999156,
+     "wall": 1796307764.0089467,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 80.0005564999883,
+     "wall": 1796307769.0102942,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 85.00045779999346,
+     "wall": 1796307774.0093029,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 90.000266499992,
+     "wall": 1796307779.0088413,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 95.0002964999876,
+     "wall": 1796307784.0090053,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 100.00057440000819,
+     "wall": 1796307789.0093527,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 105.0002162999881,
+     "wall": 1796307794.0086942,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 110.00054999999702,
+     "wall": 1796307799.0088525,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 115.00023299999884,
+     "wall": 1796307804.0086396,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 120.00047780000023,
+     "wall": 1796307809.008801,
+     "jobTicks": 715625000,
+     "mainTicks": 133906250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.1015625,
+      "workingSetMiB": 500.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 125.00048660000903,
+     "wall": 1796307814.0087583,
+     "jobTicks": 716093750,
+     "mainTicks": 134375000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.0078125,
+      "workingSetMiB": 501.47265625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 130.0005386999983,
+     "wall": 1796307819.0089264,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.41796875,
+      "workingSetMiB": 499.98828125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 135.00009720001253,
+     "wall": 1796307824.0081847,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.41796875,
+      "workingSetMiB": 499.98828125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 140.00046740000835,
+     "wall": 1796307829.0091517,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.41796875,
+      "workingSetMiB": 499.98828125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 145.0005422999966,
+     "wall": 1796307834.008595,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 256.41796875,
+      "workingSetMiB": 499.13671875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 150.000099900004,
+     "wall": 1796307839.008737,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 256.41796875,
+      "workingSetMiB": 499.13671875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 155.00033059998532,
+     "wall": 1796307844.0084033,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 256.41796875,
+      "workingSetMiB": 499.13671875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 160.00067919999128,
+     "wall": 1796307849.0086496,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 256.41796875,
+      "workingSetMiB": 499.13671875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 165.0003366000019,
+     "wall": 1796307854.008238,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 256.42578125,
+      "workingSetMiB": 499.140625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 170.00050620001275,
+     "wall": 1796307859.0085025,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 256.39453125,
+      "workingSetMiB": 499.125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 175.00014600000577,
+     "wall": 1796307864.0079465,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 256.39453125,
+      "workingSetMiB": 499.125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 180.00008789999993,
+     "wall": 1796307869.0077436,
+     "jobTicks": 716250000,
+     "mainTicks": 134531250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 256.39453125,
+      "workingSetMiB": 499.125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 185.00047649999033,
+     "wall": 1796307874.00792,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.7890625,
+      "workingSetMiB": 502.92578125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 190.00041030001012,
+     "wall": 1796307879.008091,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.5546875,
+      "workingSetMiB": 501.8046875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 195.000426899991,
+     "wall": 1796307884.0080764,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.578125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 200.00054969999474,
+     "wall": 1796307889.008169,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.578125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 205.00023639999563,
+     "wall": 1796307894.0077565,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.58203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 210.00036770000588,
+     "wall": 1796307899.0077116,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.58203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 215.0005492999917,
+     "wall": 1796307904.007737,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.58203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 220.00042229998508,
+     "wall": 1796307909.0075748,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.58203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 225.00031890001264,
+     "wall": 1796307914.007264,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.58203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 230.00043809998897,
+     "wall": 1796307919.0082068,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.58203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 235.00017399998615,
+     "wall": 1796307924.0071266,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.296875,
+      "workingSetMiB": 499.58203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 240.0002080000122,
+     "wall": 1796307929.0076075,
+     "jobTicks": 716406250,
+     "mainTicks": 134687500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.32421875,
+      "workingSetMiB": 479.703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 245.00059079998755,
+     "wall": 1796307934.0077198,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.55859375,
+      "workingSetMiB": 465.625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 250.00040839999565,
+     "wall": 1796307939.0070162,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 258.703125,
+      "workingSetMiB": 463.94921875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 255.00046760000987,
+     "wall": 1796307944.0071552,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 260.0002935999946,
+     "wall": 1796307949.0073078,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 265.0005509000039,
+     "wall": 1796307954.007313,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 270.0005181999877,
+     "wall": 1796307959.0072868,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 275.0001619000104,
+     "wall": 1796307964.0067518,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 280.00054889998864,
+     "wall": 1796307969.0070772,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 285.00055329999304,
+     "wall": 1796307974.0070612,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 290.00033800001256,
+     "wall": 1796307979.007157,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 295.0003191999858,
+     "wall": 1796307984.0066652,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 300.0005513000069,
+     "wall": 1796307989.0071158,
+     "jobTicks": 717187500,
+     "mainTicks": 135312500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.203125,
+      "workingSetMiB": 462.4296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    }
+   ]
+  },
+  "closed-to-tray": {
+   "state": "closed-to-tray",
+   "warmupSeconds": 60,
+   "seconds": 300.0003371000057,
+   "samples": 61,
+   "stateCorrectFraction": 1.0,
+   "maxGapSeconds": 5.000394100003177,
+   "possibleSleep": false,
+   "cpuOneProcessorPercent": 0.12499985954182212,
+   "mainProcessPercent": 0.09895822213727584,
+   "privateMiB": 260.71868596311475,
+   "workingSetMiB": 465.4093237704918,
+   "memorySamples": 61,
+   "processes": 4,
+   "raw": [
+    {
+     "t": 5.00003807246685e-07,
+     "wall": 1796308049.0879514,
+     "jobTicks": 717500000,
+     "mainTicks": 135625000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.53515625,
+      "workingSetMiB": 462.74609375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 5.000258199987002,
+     "wall": 1796308054.0884233,
+     "jobTicks": 718750000,
+     "mainTicks": 136875000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.4765625,
+      "workingSetMiB": 466.28125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 10.000224899995374,
+     "wall": 1796308059.0882218,
+     "jobTicks": 718750000,
+     "mainTicks": 136875000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.76953125,
+      "workingSetMiB": 464.77734375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 15.00034160001087,
+     "wall": 1796308064.088228,
+     "jobTicks": 718750000,
+     "mainTicks": 136875000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.26953125,
+      "workingSetMiB": 464.33203125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 20.000555600010557,
+     "wall": 1796308069.088148,
+     "jobTicks": 718750000,
+     "mainTicks": 136875000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 25.000167799997143,
+     "wall": 1796308074.0881562,
+     "jobTicks": 718750000,
+     "mainTicks": 136875000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 30.000367300002836,
+     "wall": 1796308079.088055,
+     "jobTicks": 718750000,
+     "mainTicks": 136875000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 35.000451700005215,
+     "wall": 1796308084.0880158,
+     "jobTicks": 718750000,
+     "mainTicks": 136875000,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 40.00024399999529,
+     "wall": 1796308089.087727,
+     "jobTicks": 719062500,
+     "mainTicks": 137187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 45.000146300008055,
+     "wall": 1796308094.087574,
+     "jobTicks": 719062500,
+     "mainTicks": 137187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 50.00045079999836,
+     "wall": 1796308099.0879426,
+     "jobTicks": 719062500,
+     "mainTicks": 137187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 55.000383799982956,
+     "wall": 1796308104.0879807,
+     "jobTicks": 719062500,
+     "mainTicks": 137187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 60.00031400000444,
+     "wall": 1796308109.087894,
+     "jobTicks": 719062500,
+     "mainTicks": 137187500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.25390625,
+      "workingSetMiB": 464.31640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 65.00013569998555,
+     "wall": 1796308114.0875175,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 264.44921875,
+      "workingSetMiB": 468.64453125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 70.00031780000427,
+     "wall": 1796308119.0876846,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 262.703125,
+      "workingSetMiB": 467.0703125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 75.0001767000067,
+     "wall": 1796308124.0874865,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.703125,
+      "workingSetMiB": 466.1953125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 80.00034830000368,
+     "wall": 1796308129.0877137,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.671875,
+      "workingSetMiB": 466.1796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 85.00010109998402,
+     "wall": 1796308134.0873954,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.66015625,
+      "workingSetMiB": 466.16796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 90.00031699999818,
+     "wall": 1796308139.0874724,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.66015625,
+      "workingSetMiB": 466.16796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 95.00047199998517,
+     "wall": 1796308144.0874078,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.66015625,
+      "workingSetMiB": 466.16796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 100.0004881999921,
+     "wall": 1796308149.0875938,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.66015625,
+      "workingSetMiB": 466.16796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 105.00029120000545,
+     "wall": 1796308154.087493,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.66015625,
+      "workingSetMiB": 466.16796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 110.00010340000154,
+     "wall": 1796308159.0871615,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.66015625,
+      "workingSetMiB": 466.16796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 115.00033979999716,
+     "wall": 1796308164.0872474,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.66015625,
+      "workingSetMiB": 466.16796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 120.00030379998498,
+     "wall": 1796308169.0871935,
+     "jobTicks": 719218750,
+     "mainTicks": 137343750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.66015625,
+      "workingSetMiB": 466.16796875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 125.00038029998541,
+     "wall": 1796308174.0869615,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 264.8515625,
+      "workingSetMiB": 469.2421875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 130.00028340000426,
+     "wall": 1796308179.0869987,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 263.109375,
+      "workingSetMiB": 467.65234375,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 135.0003815999953,
+     "wall": 1796308184.0871265,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.859375,
+      "workingSetMiB": 466.4453125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 140.00016190001043,
+     "wall": 1796308189.0867362,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.859375,
+      "workingSetMiB": 466.4453125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 145.00046119999024,
+     "wall": 1796308194.0870466,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.859375,
+      "workingSetMiB": 465.640625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 150.00018460000865,
+     "wall": 1796308199.0866914,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.84765625,
+      "workingSetMiB": 465.62890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 155.00053689998458,
+     "wall": 1796308204.0870118,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.84765625,
+      "workingSetMiB": 465.62890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 160.000111500005,
+     "wall": 1796308209.0864444,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.84765625,
+      "workingSetMiB": 465.62890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 165.00035329998354,
+     "wall": 1796308214.0865734,
+     "jobTicks": 719687500,
+     "mainTicks": 137812500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.84765625,
+      "workingSetMiB": 465.62890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 170.00018229999114,
+     "wall": 1796308219.0864012,
+     "jobTicks": 719843750,
+     "mainTicks": 137968750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.84765625,
+      "workingSetMiB": 465.62890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 175.00013900001068,
+     "wall": 1796308224.0862749,
+     "jobTicks": 719843750,
+     "mainTicks": 137968750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.84765625,
+      "workingSetMiB": 465.62890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 180.00048270000843,
+     "wall": 1796308229.0867004,
+     "jobTicks": 719843750,
+     "mainTicks": 137968750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 260.84765625,
+      "workingSetMiB": 465.62890625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 185.00011090000044,
+     "wall": 1796308234.0863922,
+     "jobTicks": 720312500,
+     "mainTicks": 138281250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 266.6640625,
+      "workingSetMiB": 470.7265625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 190.0001379000023,
+     "wall": 1796308239.0861678,
+     "jobTicks": 720312500,
+     "mainTicks": 138281250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 264.703125,
+      "workingSetMiB": 468.94921875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 195.0004762999888,
+     "wall": 1796308244.086518,
+     "jobTicks": 720312500,
+     "mainTicks": 138281250,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.703125,
+      "workingSetMiB": 466.04296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 200.00012409998453,
+     "wall": 1796308249.0857754,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.703125,
+      "workingSetMiB": 466.04296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 205.0005181999877,
+     "wall": 1796308254.087408,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.703125,
+      "workingSetMiB": 466.04296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 210.00031679999665,
+     "wall": 1796308259.0864534,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.703125,
+      "workingSetMiB": 466.04296875,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 215.000280200009,
+     "wall": 1796308264.0859468,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.69140625,
+      "workingSetMiB": 466.03125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 220.00043200000073,
+     "wall": 1796308269.0862744,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.69140625,
+      "workingSetMiB": 466.03125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 225.0001723000023,
+     "wall": 1796308274.086304,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.69140625,
+      "workingSetMiB": 466.03125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 230.0004142000107,
+     "wall": 1796308279.0861292,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.69140625,
+      "workingSetMiB": 466.03125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 235.00049229999422,
+     "wall": 1796308284.0859866,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.69140625,
+      "workingSetMiB": 466.03125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 240.0003402000002,
+     "wall": 1796308289.0859768,
+     "jobTicks": 720468750,
+     "mainTicks": 138437500,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.69140625,
+      "workingSetMiB": 466.03125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 245.0001062999945,
+     "wall": 1796308294.08554,
+     "jobTicks": 721093750,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 261.0234375,
+      "workingSetMiB": 465.78515625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 250.0001348000078,
+     "wall": 1796308299.085315,
+     "jobTicks": 721093750,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 259.40234375,
+      "workingSetMiB": 464.30078125,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 255.0002364999964,
+     "wall": 1796308304.0857213,
+     "jobTicks": 721093750,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 258.40234375,
+      "workingSetMiB": 463.28515625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 260.000384199986,
+     "wall": 1796308309.0856884,
+     "jobTicks": 721093750,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 258.40234375,
+      "workingSetMiB": 463.28515625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 265.00025549999555,
+     "wall": 1796308314.0854354,
+     "jobTicks": 721093750,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 258.40234375,
+      "workingSetMiB": 463.28515625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 270.0004976000055,
+     "wall": 1796308319.0856082,
+     "jobTicks": 721250000,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 258.40234375,
+      "workingSetMiB": 463.28515625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 275.0002717000025,
+     "wall": 1796308324.0855937,
+     "jobTicks": 721250000,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.9765625,
+      "workingSetMiB": 462.91015625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 280.00040170000284,
+     "wall": 1796308329.085378,
+     "jobTicks": 721250000,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.9765625,
+      "workingSetMiB": 462.91015625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 285.0002239999885,
+     "wall": 1796308334.0860717,
+     "jobTicks": 721250000,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.9765625,
+      "workingSetMiB": 462.91015625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 290.0004260999849,
+     "wall": 1796308339.0853736,
+     "jobTicks": 721250000,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.9765625,
+      "workingSetMiB": 462.91015625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 295.00032329998794,
+     "wall": 1796308344.0852754,
+     "jobTicks": 721250000,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.9765625,
+      "workingSetMiB": 462.91015625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    },
+    {
+     "t": 300.0003376000095,
+     "wall": 1796308349.08537,
+     "jobTicks": 721250000,
+     "mainTicks": 138593750,
+     "active": 4,
+     "totalProcesses": 5,
+     "mem": {
+      "processes": 4,
+      "privateMiB": 257.9765625,
+      "workingSetMiB": 462.91015625,
+      "unreadable": 0
+     },
+     "stateOk": true,
+     "appForeground": false
+    }
+   ]
+  }
+ },
+ "prepare": {
+  "mode": "prepare",
+  "ok": true,
+  "recordPerformance": false,
+  "quitOnClose": true
+ },
+ "startup": {
+  "windowSeconds": 0.5372319221496582,
+  "boardReadySeconds": 1.1390869617462158,
+  "boardReadyIsUpperBound": false,
+  "driverConnectSeconds": 0.5380685329437256
+ },
+ "active": {
+  "mode": "active",
+  "ok": true,
+  "recordPerformance": false,
+  "window": {
+   "width": 1202,
+   "height": 804,
+   "scale": 1.5,
+   "visible": "visible"
+  },
+  "cases": {
+   "scroll": {
+    "passes": 3,
+    "frames": {
+     "n": 540,
+     "mean": 31.249814814814762,
+     "p50": 31.299999999999272,
+     "p95": 31.30000000000291,
+     "max": 31.400000000001455
+    },
+    "over50ms": 0,
+    "longTasks": []
+   },
+   "titleSearch": {
+    "ms": {
+     "n": 11,
+     "mean": 78.70000000433488,
+     "p50": 58.400000005960464,
+     "p95": 147.09999999403954,
+     "max": 147.09999999403954
+    },
+    "longTasks": [
+     62,
+     56,
+     64,
+     58,
+     83,
+     61
+    ]
+   },
+   "messageSearch": {
+    "ms": {
+     "n": 5,
+     "mean": 472.4200000047684,
+     "p50": 476,
+     "p95": 485.10000002384186,
+     "max": 485.10000002384186
+    },
+    "longTasks": [
+     62,
+     67,
+     72,
+     62,
+     66
+    ]
+   },
+   "updateBurst": {
+    "sessions": 10,
+    "drawnMs": 330.134399999999,
+    "longTasks": []
+   },
+   "repeatedWork": {
+    "rounds": 20,
+    "filters": 9,
+    "ms": {
+     "n": 20,
+     "mean": 1352.5668050000002,
+     "p50": 1345.4588999999978,
+     "p95": 1416.0205000000024,
+     "max": 1471.6565000000046
+    },
+    "firstMs": 1398.7646999999997,
+    "lastMs": 1316.5889000000025,
+    "rendererHeapMiB": {
+     "first": 8.554882049560547,
+     "last": 16.639339447021484,
+     "all": [
+      8.554882049560547,
+      5.497348785400391,
+      15.702503204345703,
+      14.08883285522461,
+      9.699134826660156,
+      5.527660369873047,
+      5.5339508056640625,
+      4.258918762207031,
+      14.950958251953125,
+      10.198238372802734,
+      6.250469207763672,
+      15.775798797607422,
+      15.00760269165039,
+      7.219085693359375,
+      6.334178924560547,
+      15.67596435546875,
+      14.8978271484375,
+      7.861976623535156,
+      6.991062164306641,
+      6.667396545410156,
+      16.639339447021484
+     ]
+    },
+    "longTasks": [
+     70,
+     90,
+     59,
+     73,
+     79,
+     52,
+     68,
+     80,
+     69,
+     85,
+     51,
+     62,
+     69,
+     51,
+     77,
+     91,
+     79,
+     82,
+     52,
+     64,
+     89,
+     50,
+     70,
+     90,
+     61,
+     73,
+     92,
+     50,
+     66,
+     78,
+     86,
+     98,
+     50,
+     66,
+     69,
+     52,
+     72,
+     89,
+     72,
+     73,
+     79,
+     55,
+     63,
+     85,
+     52,
+     64,
+     65,
+     67,
+     62,
+     53,
+     68,
+     73,
+     50,
+     61,
+     65
+    ]
+   }
+  },
+  "quitOnClose": false
+ },
+ "foregroundSet": true,
+ "holderForeground": true,
+ "exit": {
+  "mode": "exit",
+  "ok": true,
+  "quitOnClose": true
+ },
+ "summary": {
+  "recording": false,
+  "saved": {
+   "build": "0.1.5",
+   "end": 1796306850251
+  }
+ },
+ "closeMilliseconds": 202,
+ "collectorRecords": [
+  {
+   "schema": 1,
+   "kind": "summary",
+   "run": "0b813644-a924-4336-a59a-b462a51b9dec",
+   "build": "0.1.5",
+   "source": "fixture",
+   "state": "startup",
+   "start": 1796306849343,
+   "end": 1796306849690,
+   "context": {
+    "build": "0.1.5",
+    "electron": "45.3.2",
+    "node": "24.22.2",
+    "chrome": "156.0.8078.100",
+    "os": "10.0.26300",
+    "platform": "win32",
+    "arch": "x64",
+    "logical": 16,
+    "memoryMiB": 65485,
+    "sampleMs": 5000,
+    "summaryMs": 60000,
+    "source": "fixture"
+   },
+   "excludedMs": 0,
+   "gaps": 0,
+   "samples": 0,
+   "expected": 0,
+   "ops": {
+    "scan.queue": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 0.09409999999996899,
+     "min": 0.09409999999996899,
+     "max": 0.09409999999996899,
+     "buckets": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {}
+    },
+    "db.desktop": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 9.148599999999988,
+     "min": 9.148599999999988,
+     "max": 9.148599999999988,
+     "buckets": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "rows": 224,
+      "openMs": 0.8011000000000195,
+      "queryMs": 5.744799999999998,
+      "closeMs": 0.15170000000000528
+     }
+    },
+    "db.usage": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 7.615400000000022,
+     "min": 7.615400000000022,
+     "max": 7.615400000000022,
+     "buckets": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "rows": 3,
+      "reused": 0,
+      "openMs": 0.5572999999999979,
+      "queryMs": 0.8818999999999733,
+      "closeMs": 0.12270000000000891
+     }
+    },
+    "read.events": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 216.32980000000003,
+     "min": 216.32980000000003,
+     "max": 216.32980000000003,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "sessions": 227,
+      "bytes": 273989,
+      "reads": 454,
+      "reused": 0
+     }
+    },
+    "read.workspace": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 817.3363999999995,
+     "min": 817.3363999999995,
+     "max": 817.3363999999995,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "bytes": 66916,
+      "reads": 227,
+      "reused": 0
+     }
+    },
+    "cards.build": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 19.36360000000002,
+     "min": 19.36360000000002,
+     "max": 19.36360000000002,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "cards": 224,
+      "updated": 1
+     }
+    },
+    "github.discovery": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 7.05090000000007,
+     "min": 7.05090000000007,
+     "max": 7.05090000000007,
+     "buckets": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {}
+    },
+    "save.settings": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 11.537500000000023,
+     "min": 11.537500000000023,
+     "max": 11.537500000000023,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "bytes": 68761
+     }
+    },
+    "scan.startup": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 283.2917,
+     "min": 283.2917,
+     "max": 283.2917,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "sessions": 227
+     }
+    }
+   },
+   "processes": {},
+   "exited": 0,
+   "heap": {},
+   "util": {},
+   "workload": {},
+   "errors": {},
+   "dropped": 0,
+   "rejected": 0,
+   "malformed": 0,
+   "firstLaunch": true
+  },
+  {
+   "schema": 1,
+   "kind": "summary",
+   "run": "0b813644-a924-4336-a59a-b462a51b9dec",
+   "build": "0.1.5",
+   "source": "fixture",
+   "state": "focused",
+   "start": 1796306849690,
+   "end": 1796306850251,
+   "context": {
+    "build": "0.1.5",
+    "electron": "45.3.2",
+    "node": "24.22.2",
+    "chrome": "156.0.8078.100",
+    "os": "10.0.26300",
+    "platform": "win32",
+    "arch": "x64",
+    "logical": 16,
+    "memoryMiB": 65485,
+    "sampleMs": 5000,
+    "summaryMs": 60000,
+    "source": "fixture"
+   },
+   "excludedMs": 0,
+   "gaps": 0,
+   "samples": 0,
+   "expected": 0,
+   "ops": {
+    "startup.window": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 465,
+     "min": 465,
+     "max": 465,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {}
+    },
+    "startup.worker": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 540,
+     "min": 540,
+     "max": 540,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {}
+    },
+    "startup.board": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 810,
+     "min": 810,
+     "max": 810,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {}
+    },
+    "startup.usable": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 810,
+     "min": 810,
+     "max": 810,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {}
+    },
+    "scan.queue": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 0.04130000000009204,
+     "min": 0.04130000000009204,
+     "max": 0.04130000000009204,
+     "buckets": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {}
+    },
+    "server.serialize": {
+     "count": 2,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 4.736000000000104,
+     "min": 2.117300000000114,
+     "max": 2.61869999999999,
+     "buckets": [
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "bytes": 820836,
+      "streams": 2
+     }
+    },
+    "server.deliver": {
+     "count": 2,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 0.1538999999997941,
+     "min": 0.06949999999983447,
+     "max": 0.08439999999995962,
+     "buckets": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "backpressure": 2
+     }
+    },
+    "db.desktop": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 10.688400000000001,
+     "min": 10.688400000000001,
+     "max": 10.688400000000001,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "rows": 224,
+      "openMs": 0.7929000000001452,
+      "queryMs": 4.608799999999974,
+      "closeMs": 0.1855000000000473
+     }
+    },
+    "cards.build": {
+     "count": 2,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 23.262300000000096,
+     "min": 11.482600000000048,
+     "max": 11.779700000000048,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "cards": 448,
+      "updated": 2
+     }
+    },
+    "scan.change": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 23.398799999999937,
+     "min": 23.398799999999937,
+     "max": 23.398799999999937,
+     "buckets": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "sessions": 0
+     }
+    },
+    "save.settings": {
+     "count": 1,
+     "failures": 0,
+     "cancelled": 0,
+     "totalMs": 3.7847999999999047,
+     "min": 3.7847999999999047,
+     "max": 3.7847999999999047,
+     "buckets": [
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sums": {
+      "bytes": 68761
+     }
+    }
+   },
+   "processes": {},
+   "exited": 0,
+   "heap": {},
+   "util": {},
+   "workload": {},
+   "errors": {},
+   "dropped": 0,
+   "rejected": 0,
+   "malformed": 0,
+   "firstLaunch": true
+  }
+ ],
+ "collectorBytes": 5225,
+ "finishedUtc": "2026-12-03T14:32:30.439777+00:00"
+}
