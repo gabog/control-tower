@@ -102,6 +102,8 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
     await loc("#perf-export-dialog[open]").waitFor();
     const exportFocus = await page.evaluate(() => document.activeElement?.closest("dialog")?.id);
     await page.keyboard.press("Escape"); await loc("#perf-export-dialog").waitFor({ state: "hidden" });
+    // The dialog's close event runs as a later task, so focus returns to the opener slightly after the dialog hides.
+    await page.waitForFunction(() => document.activeElement?.id === "perf-export", null, { timeout: 1000 }).catch(() => {});
     const back = await page.evaluate(() => document.activeElement?.id);
     check(opened && exportFocus === "perf-export-dialog" && back === "perf-export", `Keyboard use failed: details ${opened}, dialog ${exportFocus}, focus ${back}`);
     report.performance.keyboard = { switchSaved: true, detailsOpened: opened, dialogFocus: exportFocus, focusReturnedTo: back };

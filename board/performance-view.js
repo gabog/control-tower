@@ -74,7 +74,7 @@ export function performanceView(s, { time = defaultTime } = {}) {
     const values = kind === "waiting" ? [NA, NA] : [cpu, memory];
     return { kind, title, note, statePill: STATES[s.state] || STATES.focused, windowPill: s.observedMs >= WINDOW ? "Last 5 minutes" : `Last ${duration(s.observedMs)}`,
         tiles: tiles([...values, slowest ? duration(slowest[1].max) : "None measured"],
-            slowest ? `${LABELS[slowest[0]]}, ${runs(slowest[1].count)}, ${slowest[1].count > 1 ? `${duration(slowest[1].min)} to ${duration(slowest[1].max)}` : duration(slowest[1].max)}` : "Count and range shown"),
+            slowest ? `${LABELS[slowest[0]]}, ${runs(slowest[1].count)}${slowest[1].count > 1 ? `, ${duration(slowest[1].min)} to ${duration(slowest[1].max)}` : ""}` : "Count and range shown"),
         processes: rows.map(p => ({ name: `${ROLES[p.role]}${p.ordinal > 1 ? ` ${p.ordinal}` : ""}`, cpu: p.cpuSamples ? pct(p.cpu / p.cpuSamples) : NA,
             cpuMax: p.cpuSamples && p.cpuMax !== null ? pct(p.cpuMax) : NA, private: p.privateKiB === null ? NA : mib(p.privateKiB), resident: p.residentKiB === null ? NA : mib(p.residentKiB) })),
         heap: Object.keys(HEAP).filter(k => Number.isFinite(s.heap?.[k])).map(k => `${HEAP[k]}: ${s.heap[k].toFixed(1)} MiB`), work,
