@@ -11,6 +11,9 @@ Paths that pointed into a session's own folder now read `<session folder>`, sess
 - [design-gap-audit-2026-11-24.md](design-gap-audit-2026-11-24.md) checked the source against the approved items on 24 November 2026 by reading code only. Its gaps 1 to 5 and note A were fixed later. Its note B (theme previews) and note C were never compared with the mockups.
 - [standalone-monitor-proposal.md](standalone-monitor-proposal.md) is the research and proposal that turned the canvas into a desktop app.
 - [original-canvas-plan.md](original-canvas-plan.md) is the first plan for the canvas.
+- [0.1.1-build-brief.md](0.1.1-build-brief.md), [0.1.2-build-brief.md](0.1.2-build-brief.md) and [0.1.3-build-brief.md](0.1.3-build-brief.md) are the written instructions given to the session that built each version. The 0.1.3 instructions described the Ready to merge cards only in words, which is how the icons in the approved mockup were missed ([issue 7](https://github.com/gabog/control-tower/issues/7)).
+- [0.1.4-handoff.md](0.1.4-handoff.md) and [0.1.5-handoff.md](0.1.5-handoff.md) are what the build session reported after building 0.1.4 and 0.1.5.
+- [decision-log-main-session.md](decision-log-main-session.md) and [decision-log-build-session.md](decision-log-build-session.md) list each choice the planning session and the build session made, with the time, the other options and the reason. [round-2-decisions.md](round-2-decisions.md) lists the choices made during the second round of feedback on the canvas.
 
 Two approved mockups from the same review are in the UX assets: [Ready to merge and refresh timing](../ux/assets/ready-to-merge-and-refresh-2026-11-24.html) and [bell marks](../ux/assets/bell-marks.html).
 
