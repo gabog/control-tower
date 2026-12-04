@@ -911,6 +911,8 @@ These ideas came from the original canvas plan (about 18 to 19 November 2026) an
 
 **Measuring cold and warm start times separately.** Proposed in the standalone app proposal, November 2026, date not recorded.
 
+**Status for GitHub-hosted remote sessions.** Proposed 4 December 2026 in [issue #19](https://github.com/gabog/control-tower/issues/19); not approved for implementation and not assigned to a version. Match only by the exact Copilot session ID. Show generic Needs you for a fresh `waiting_for_user` task state without exposing or guessing the request type; other states such as Stopped, Failed and a running background command require authoritative Windows evidence. Record newly observed transitions only, never synthesize or replay them on startup or reconnect. Alert only for new Needs you, Stopped and Failed transitions, reusing the existing Needs you alert toggle and selected sound without adding settings. Other remote machines remain in the separate backlog. A per-version plan (0.1.9) was drafted and dropped on 4 December 2026 because versions are calculated at merge; the issue holds the scope and proof checklist. See the [style-guide proposal](ux/remote-session-status.md) and [mockup](ux/assets/remote-session-status.html).
+
 ## Source layout
 
 **Code organized by feature.** Decided 22 November 2026.
