@@ -15,7 +15,7 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 <body>
 <main>
 <h1>Control Tower 0.1.7: PR-only work and automatic Windows builds</h1>
-<p><strong>Approved to implement on 4 December 2026. Implemented locally; Windows check pending. Not merged or published.</strong></p>
+<p><strong>Approved to implement on 4 December 2026. Implemented in PR #17; Windows check passed. Not merged or published.</strong></p>
 <p>Stay private on Free. Use pull requests for every change. Keep major version 0 until Gabo authorizes the public 1.x.x launch. Keep only the two newest automated pre-releases.</p>
 <nav aria-label="Contents"><h2>Contents</h2><ol>
 <li><a href="#types">Item types</a></li>
@@ -26,7 +26,7 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 </ol></nav>
 <h2 id="types">Item types</h2>
 <table><thead><tr><th>Item</th><th>Type</th><th>Status</th></tr></thead><tbody>
-<tr><td>1. Get a numbered Windows download after every PR merge</td><td>Release engineering</td><td>Implemented; Windows check pending</td></tr>
+<tr><td>1. Get a numbered Windows download after every PR merge</td><td>Release engineering</td><td>Implemented; Windows check passed</td></tr>
 <tr><td>2. Keep the ZIP intact when publishing downloads</td><td>Bug</td><td>Implemented; live publication still to check</td></tr>
 </tbody></table>
 <h2 id="builds">1. Get a numbered Windows download after every PR merge</h2>
@@ -54,7 +54,8 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 <h2 id="checks">Evidence and remaining checks</h2>
 <p>Before implementation, existing Linux tests passed with 97.47% measured line coverage. All existing and added suites now pass at 97.53% overall. Version counting has 100% line coverage; publication has 98.77%. Five deliberate breaks were caught and restored with hash verification: double increments, ignored anchor, retaining one build, accepting a wrong source, and deleting a promoted release.</p>
 <p>Workflow lint passes apart from the documented <code>queue: max</code> field, which actionlint 1.7.12 does not yet recognize. Only that diagnostic was excluded. GitHub accepted the workflow and started the Windows job after Gabo approved it.</p>
-<p>The first Windows run and an unchanged retry failed at the native-window test's custom-sound selection, before packaging. That simulated test still called real PowerShell, with a 3-second limit, for its fixture drive, and timed out under the new suites' parallel load; main's unchanged workflow passed it on the same runner image. It now mocks that OS response, matching Node's promise shape. Separate sound tests still exercise the real drive check; no app behavior changed. Windows confirmation is pending.</p>
+<p>The first Windows run and an unchanged retry failed at the native-window test's custom-sound selection, before packaging. That simulated test still called real PowerShell, with a 3-second limit, for its fixture drive, and timed out under the new suites' parallel load; main's unchanged workflow passed it on the same runner image. It now mocks that OS response, matching Node's promise shape. Separate sound tests still exercise the real drive check; no app behavior changed.</p>
+<p>The Windows check then passed on GitHub: version 0.1.7 from history, 377 of 377 tests, both files built, the packaged ZIP opened with synthetic sessions, and Setup.exe installed and uninstalled. Each PR run waited for Gabo's approval on GitHub before starting.</p>
 <p>Merge publication and raw ZIP transfer: pending until merge. Real retention: pending until three successful pre-releases. Public launch and maintenance-branch operation: not performed or authorized now.</p>
 <p><a href="protected-main-and-builds.md">Full handoff and sources</a> | <a href="../releasing.md">Everyday instructions and examples</a></p>
 </main>

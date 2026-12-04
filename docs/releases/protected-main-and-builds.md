@@ -1,6 +1,6 @@
 # Control Tower 0.1.7: PR-only work and automatic Windows builds
 
-**Approved to implement on 4 December 2026. Implemented locally; Windows check pending. Not merged or published.**
+**Approved to implement on 4 December 2026. Implemented in [PR #17](https://github.com/gabog/control-tower/pull/17); Windows check passed. Not merged or published.**
 
 Gabo chose to stay private on GitHub Free, follow PR-only rules through source instructions, keep the two newest pre-releases, and keep major version 0 until he explicitly authorizes the public `1.x.x` launch. He accepted the remaining examples, including starting at `0.1.7`, squash merging, updating branches before merge and keeping official releases separate.
 
@@ -10,7 +10,7 @@ For the short everyday explanation, read [Pull requests, builds and releases](..
 
 | Item | Type | Status |
 |---|---|---|
-| 1. Get a numbered Windows download after every PR merge | Release engineering | Implemented; Windows check pending |
+| 1. Get a numbered Windows download after every PR merge | Release engineering | Implemented; Windows check passed |
 | 2. Keep the ZIP intact when publishing downloads | Bug | Implemented; live publication still to check |
 
 Each item has exactly one type, using the definitions in the [0.1.6 plan](0.1.6.md#item-types).
@@ -54,7 +54,9 @@ Each item has exactly one type, using the definitions in the [0.1.6 plan](0.1.6.
 - After implementation: all existing and added Linux Node suites passed; overall measured line coverage was 97.53%. `version.mjs` has 100% line coverage; `prereleases.mjs` has 98.77%.
 - Deliberate breaks were caught: increment patches twice; ignore the version anchor; retain one pre-release; accept a wrong source tag; delete a promoted release. Each mutation was restored in `finally` and its source hash checked.
 - Workflow lint passed apart from `queue: max`: actionlint 1.7.12 does not recognize this newer, documented GitHub field. Only that diagnostic was excluded. GitHub accepted the workflow and started its Windows job after Gabo approved the run.
-- First real GitHub Windows run and an unchanged retry failed at the native-window test's custom-sound selection, before packaging. That simulated test still called real PowerShell, with a 3-second limit, to check its fixture drive; with the new suites running in parallel it timed out. `main`'s unchanged workflow passed the same test on the same runner image, so the cause is this PR's extra test load. The test now mocks that OS response alongside the registry response, matching Node's `{ stdout, stderr }` promise shape (a first attempt returned a bare string and failed fast). The separate sound tests still exercise the real drive check. No application behavior changed. Windows confirmation is pending.
+- First real GitHub Windows run and an unchanged retry failed at the native-window test's custom-sound selection, before packaging. That simulated test still called real PowerShell, with a 3-second limit, to check its fixture drive; with the new suites running in parallel it timed out. `main`'s unchanged workflow passed the same test on the same runner image, so the cause is this PR's extra test load. The test now mocks that OS response alongside the registry response, matching Node's `{ stdout, stderr }` promise shape (a first attempt returned a bare string and failed fast). The separate sound tests still exercise the real drive check. No application behavior changed.
+- Windows check passed on GitHub ([run 47363564744](https://github.com/gabog/control-tower/actions/runs/47363564744)): version `0.1.7` calculated from history; 377 of 377 tests passed; Setup.exe and the ZIP built; the packaged ZIP opened with synthetic sessions; Setup.exe installed and the uninstaller removed the app.
+- Every PR run so far waited for Gabo's approval on GitHub before starting (`action_required`).
 - Merge publication and raw ZIP transfer: pending until Gabo merges.
 - Real GitHub retention: pending until at least three successful pre-releases exist.
 - Public release and release-branch operation: not performed; no authorization to release now.
