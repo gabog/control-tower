@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control Tower 0.1.7: PR-only work and automatic Windows builds</title>
+<style>
+body{font:17px/1.6 "Segoe UI",sans-serif;max-width:850px;margin:40px auto;padding:0 20px;color:#173448;background:#edf3f6}
+a{color:#155b79}a:focus-visible{outline:3px solid #155b79;outline-offset:3px}
+h1,h2{line-height:1.25}h2{margin-top:2em}table{border-collapse:collapse;width:100%;background:white}
+th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}code{overflow-wrap:anywhere}
+@media(max-width:600px){body{margin:20px auto}th,td{padding:7px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Control Tower 0.1.7: PR-only work and automatic Windows builds</h1>
+<p><strong>Approved to implement on 4 December 2026. Implemented locally; Windows check pending. Not merged or published.</strong></p>
+<p>Stay private on Free. Use pull requests for every change. Keep major version 0 until Gabo authorizes the public 1.x.x launch. Keep only the two newest automated pre-releases.</p>
+<nav aria-label="Contents"><h2>Contents</h2><ol>
+<li><a href="#types">Item types</a></li>
+<li><a href="#builds">1. Get a numbered Windows download after every PR merge</a></li>
+<li><a href="#zip">2. Keep the ZIP intact when publishing downloads</a></li>
+<li><a href="#rollout">Rollout</a></li>
+<li><a href="#checks">Evidence and remaining checks</a></li>
+</ol></nav>
+<h2 id="types">Item types</h2>
+<table><thead><tr><th>Item</th><th>Type</th><th>Status</th></tr></thead><tbody>
+<tr><td>1. Get a numbered Windows download after every PR merge</td><td>Release engineering</td><td>Implemented; Windows check pending</td></tr>
+<tr><td>2. Keep the ZIP intact when publishing downloads</td><td>Bug</td><td>Implemented; live publication still to check</td></tr>
+</tbody></table>
+<h2 id="builds">1. Get a numbered Windows download after every PR merge</h2>
+<p><strong>Why:</strong> contributor-ready habits and a Windows download for every merged change, without upgrading to Pro. Written rules are not a technical lock.</p>
+<p>Each session works on a topic branch and opens a PR. Windows tests, packaging, synthetic ZIP startup and installer checks must pass. If the target branch moves, update and retest. Only Gabo selects <strong>Squash and merge</strong>.</p>
+<table><thead><tr><th>Merge</th><th>Download</th><th>Pre-releases retained</th></tr></thead><tbody>
+<tr><td>This automation</td><td>0.1.7</td><td>0.1.7</td></tr>
+<tr><td>Next change</td><td>0.1.8</td><td>0.1.7 and 0.1.8</td></tr>
+<tr><td>Another change</td><td>0.1.9</td><td>0.1.8 and 0.1.9</td></tr>
+</tbody></table>
+<p>Only the patch increases automatically. Gabo owns major and minor. A minor-version PR starts at zero; an explicitly approved public launch starts his chosen 1.x.x line. Ordinary builds are pre-releases, never official releases.</p>
+<p>The version comes from Git history, not a counter pushed to main. Retries reuse their number. Keep the two highest complete automated pre-release versions across branches, so a delayed older build cannot replace a newer one. Keep tags, official releases, drafts and manual releases. Temporary Actions files expire after one day.</p>
+<p>For a future official release, pause merges, pick the latest green build at main's tip, cut its maintenance branch, promote that tested download and merge the next-minor/reset-to-zero PR before resuming development. Fixes go through main and then a backport PR. Nothing is released officially now.</p>
+<p><strong>Code:</strong> build-windows.yml, version.mjs, prereleases.mjs, their tests, both manifests, PR template and CODEOWNERS. Source instructions are in AGENTS, README, PRODUCT, process, decisions and releasing. No app UI changes or mockups.</p>
+<h2 id="zip">2. Keep the ZIP intact when publishing downloads</h2>
+<p><strong>Symptom:</strong> 0.1.6's publishing step could not find its ZIP. <strong>Cause inferred:</strong> the download action extracted a file uploaded without an extra archive. Add <code>skip-decompress: true</code> to both download steps. The first new build is 0.1.7, not a retry of 0.1.6.</p>
+<p><a href="https://github.com/gabog/control-tower/issues/8">Issue #8</a>. Only a real post-merge upload proves the ZIP transfer.</p>
+<h2 id="rollout">Rollout</h2>
+<ol>
+<li>One PR from <code>gabog/pull-requests-only</code>, excluding unrelated research. No protection-settings step now.</li>
+<li>Gabo reviews the green, up-to-date PR and squash-merges.</li>
+<li>Check 0.1.7's tag and downloads; check real cleanup after the third pre-release.</li>
+<li>Defer paid plans, visibility and hard protection until Gabo requests them.</li>
+</ol>
+<h2 id="checks">Evidence and remaining checks</h2>
+<p>Before implementation, existing Linux tests passed with 97.47% measured line coverage. All existing and added suites now pass at 97.53% overall. Version counting has 100% line coverage; publication has 98.77%. Five deliberate breaks were caught and restored with hash verification: double increments, ignored anchor, retaining one build, accepting a wrong source, and deleting a promoted release.</p>
+<p>Workflow lint passes apart from the documented <code>queue: max</code> field, which actionlint 1.7.12 does not yet recognize. Only that diagnostic was excluded; GitHub's live parser must still confirm it.</p>
+<p>First GitHub Windows run: pending. Merge publication and raw ZIP transfer: pending until merge. Real retention: pending until three successful pre-releases. Public launch and maintenance-branch operation: not performed or authorized now.</p>
+<p><a href="protected-main-and-builds.md">Full handoff and sources</a> | <a href="../releasing.md">Everyday instructions and examples</a></p>
+</main>
+</body>
+</html>

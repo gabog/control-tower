@@ -2,11 +2,11 @@
 
 Control Tower is a desktop app for people working in several GitHub Copilot sessions at once. Open it separately from Copilot. It reads local records, shows outstanding questions at the top, and keeps a separate history of what happened while you were away.
 
-For a new checkout or session, start with the [contributor guide](AGENTS.md), [how we work](docs/process.md), [design decisions](docs/decisions.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Remaining work is tracked as [GitHub issues](https://github.com/gabog/control-tower/issues). Version 0.1.6 is described in the [0.1.6 plan](docs/releases/0.1.6.html) and its [implementation handoff](docs/releases/0.1.6.md): all eleven items are built and merged into `main`, and the version is 0.1.6. It is not released: the first Publish run failed (see [Publishing a Windows release](#publishing-a-windows-release)), so its Setup.exe and ZIP exist only as unsigned, untested files on that workflow run's page.
+For a new checkout or session, start with the [contributor guide](AGENTS.md), [how we work](docs/process.md), [design decisions](docs/decisions.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Remaining work is tracked as [GitHub issues](https://github.com/gabog/control-tower/issues). The [0.1.7 plan](docs/releases/protected-main-and-builds.html) and [handoff](docs/releases/protected-main-and-builds.md) cover PR-only work and automatic Windows pre-releases. The app features built in 0.1.6 remain described in the [0.1.6 plan](docs/releases/0.1.6.html). **Major stays 0 until Gabo explicitly authorizes the public 1.x.x launch.**
 
 ## Install a build
 
-Published Windows builds will appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page; none is published yet. While the repository is private, only people with access to it can download them.
+Successful merge builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page as pre-releases. Only the two newest automated pre-releases are retained; official releases are kept. While the repository is private, only people with access to it can download them. See the [rollout evidence](docs/releases/protected-main-and-builds.md#evidence-and-remaining-checks) for what has actually been published and checked.
 
 - **Windows installer (recommended):** download `Control-Tower-<version>-Windows-x64-Setup.exe` and run it. It installs Control Tower for you only, without administrator rights, opens it, and adds it to the Start menu, the desktop and **Settings > Apps > Installed apps**. To upgrade, run a newer Setup.exe; it offers to close a running copy first and keeps your settings. Uninstalling from **Installed apps** also keeps Control Tower's settings.
 - **Windows portable ZIP:** extract the entire `Control-Tower-<version>-Windows-x64.zip`, then double-click `Control Tower.exe`. Keep the files beside it in the same folder.
@@ -75,23 +75,18 @@ The app icon uses the existing tower symbol. Its editable source and Windows, ma
 
 ## Versioning
 
-The first build was **0.1.0**. Local rebuilds keep their version. Each newly shared build gets the next patch version (`0.1.1`, `0.1.2`, etc.); use the same version for all platforms of one release. When preparing the *next* shared build, from the package root:
+The first automatic merge build is **0.1.7**, then **0.1.8**, **0.1.9**, and so on. The workflow calculates the patch from the merged commit's history and stamps its temporary checkout; it never pushes version commits to `main`. Retrying a commit keeps its number. Do not manually raise the patch for an ordinary change.
 
-```shell
-npm version patch --no-git-tag-version --ignore-scripts
-npm test
-npm run package
-```
+Gabo owns major and minor. Major stays **0** for private development; the public launch will start his chosen **1.x.x** line, only when he explicitly requests it. Minor or major changes update both manifests in a PR using `npm version <chosen-version> --no-git-tag-version --ignore-scripts`.
 
-The first command updates `package.json` and `package-lock.json` together without creating a commit or tag. Do not run it for an ordinary rebuild or a retry of the same unreleased package. The package uses the manifest version in About, native version metadata and the ZIP and Setup.exe names. `CONTROL_TOWER_ARCH` may select `x64` or `arm64`; building for a processor is not testing on it. Check the actual package on the target system before sharing. None of these commands signs, uploads, publishes or pushes a release.
+Local rebuilds keep the committed starting version. `node launch/version.mjs` shows the history-derived number in a full checkout. About, native metadata and download names all use the stamped manifest version in CI. `CONTROL_TOWER_ARCH` may select `x64` or `arm64`; building for a processor is not testing on it. See [version examples and retries](docs/releasing.md).
 
 ## Publishing a Windows release
 
-The **Build Windows** workflow builds on GitHub's Windows computers and runs only when someone starts it. It has no signing, automatic updates or Mac builds yet.
+Every PR into `main` or a release branch runs **Windows test and package**: Node tests, the actual Windows build, a synthetic startup check of the portable ZIP, and installer installation/removal. Gabo reviews the green, up-to-date PR and uses **Squash and merge**. Sessions never merge or push directly to those branches, even though GitHub Free cannot enforce that lock.
 
-1. Raise the version as described above and merge that change into `main`.
-2. On GitHub, open **Actions > Build Windows > Run workflow**, keep `main` selected, tick **Publish** and select **Run workflow**. Without **Publish**, a run is a test build: its page keeps Setup.exe and the ZIP for 30 days.
-3. The run tests the app on Windows, builds Setup.exe and the ZIP, checks that Setup.exe installs and uninstalls, and creates a draft release tagged `v<version>` that holds both files. Versions before 1.0 are marked as pre-releases. A version that already has a release or tag is refused.
-4. Under **Releases**, download the draft's files and check them on Windows, then select **Publish release**. Only then can other people with access see it.
+After each merge, **Build Windows** publishes both files as a pre-release and removes older automated pre-releases beyond the newest two. Official releases are untouched, and source tags remain. Temporary workflow copies expire after one day. **Run workflow** still makes an unpublished test build; there is no Publish checkbox.
 
-The first Publish run for 0.1.6, [run 47211985359](https://github.com/gabog/control-tower/actions/runs/47211985359), built and tested both files but failed to create the draft release. The `actions/download-artifact@v8` step for the ZIP in `.github/workflows/build-windows.yml` unpacks the ZIP when it downloads it, so the release step cannot find `Control-Tower-<version>-Windows-x64.zip`. The fix is `skip-decompress: true` on both download steps; it is tracked as a GitHub issue and is not applied yet. Until then, the files are in that run's Artifacts section, kept until 2 January 2027, unsigned and not yet checked on a PC.
+Only Gabo promotes an official release or authorizes a release branch. The [release guide](docs/releasing.md#when-gabo-is-ready-for-an-official-release) explains the branch cut, the next minor reset and backport PRs. Builds remain unsigned, with no automatic updater or Mac release build.
+
+Historical note: the first Publish run for 0.1.6, [run 47211985359](https://github.com/gabog/control-tower/actions/runs/47211985359), failed at ZIP transfer. This workflow preserves raw downloads with `skip-decompress: true`; the [0.1.7 handoff](docs/releases/protected-main-and-builds.md) records the remaining live check.

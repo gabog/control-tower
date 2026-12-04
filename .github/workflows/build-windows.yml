@@ -1,42 +1,59 @@
 name: Build Windows
 
-# Runs only when started from the Actions tab. Each run tests Control Tower on Windows and builds Setup.exe and the
-# portable ZIP for the version in package.json. Tick "Publish" to also put both files in a draft GitHub release.
+# See docs/releasing.md for the PR-only, merge-build and retention rules.
 on:
+  pull_request:
+    branches: [main, 'release/**']
+  push:
+    branches: [main, 'release/**']
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish (creates a draft release from main)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-# A second run of the same branch waits for the first, so two runs cannot draft the same release.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-
 jobs:
   build:
+    name: Windows test and package
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: windows-latest
     timeout-minutes: 30
+    concurrency:
+      group: windows-build-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     outputs:
       version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           # The Windows tests stand in for Electron's page with Node's built-ins, which need Uint8Array.fromBase64 (Node 25 or later).
           node-version: 26
           check-latest: true
           cache: npm
+      - run: npm ci
       - id: meta
         shell: bash
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-      - run: npm ci
+        run: |
+          version=$(node launch/version.mjs)
+          if [[ "$GITHUB_REF" == refs/heads/release/* && "$GITHUB_REF_NAME" != "release/${version%.*}" ]]; then
+            echo "::error::Release branch and calculated major/minor disagree."
+            exit 1
+          fi
+          npm version "$version" --no-git-tag-version --ignore-scripts --allow-same-version
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Windows build: $version at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - run: npm test
       - run: npm run package
+      - name: Open the portable ZIP with synthetic sessions
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python -B test/pilot/pilot.py app --out "$env:RUNNER_TEMP/ct-pilot" --scratch "$env:RUNNER_TEMP/ct-pilot-scratch" --zip "out/Control-Tower-$env:VERSION-Windows-x64.zip" --seconds 3 --warmup 1
+          if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not pass the synthetic startup check.' }
       - name: Check that Setup.exe installs and uninstalls
         shell: pwsh
         env:
@@ -63,48 +80,54 @@ jobs:
           while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
           if (Test-Path $app) { throw 'The uninstaller did not remove Control Tower.' }
           "Setup.exe installed $app and the uninstaller removed it."
-      # Each file is kept as-is, so downloading it from the run's page gives Setup.exe or the ZIP directly.
+      # PRs test but never upload or publish packages. Merge transfers expire after one day.
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !github.event.created)
         with:
           path: out/Control-Tower-${{ steps.meta.outputs.version }}-Windows-x64-Setup.exe
           archive: false
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !github.event.created)
         with:
           path: out/Control-Tower-${{ steps.meta.outputs.version }}-Windows-x64.zip
           archive: false
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
 
   release:
     needs: build
-    if: inputs.publish && github.ref_name == github.event.repository.default_branch
+    if: github.event_name == 'push' && !github.event.created
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Serialize publication and pruning without replacing pending merges with newer ones.
+    concurrency:
+      group: control-tower-prereleases
+      queue: max
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.build.outputs.version }}
+      ARTIFACT_DIR: out
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # Raw uploads must stay raw on download, including the portable ZIP (issue #8).
       - uses: actions/download-artifact@v8
         with:
           name: Control-Tower-${{ needs.build.outputs.version }}-Windows-x64-Setup.exe
+          path: out
+          skip-decompress: true
       - uses: actions/download-artifact@v8
         with:
           name: Control-Tower-${{ needs.build.outputs.version }}-Windows-x64.zip
-      - name: Create a draft release
-        run: |
-          tag="v$VERSION"
-          # Drafts have no tag yet, so look for them among all releases as well as among tags.
-          drafted=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$tag\") | .html_url")
-          if [[ -n "$drafted" ]] || gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
-            echo "::error::Version $VERSION already has a release or tag. Raise the version in package.json before publishing again."
-            exit 1
-          fi
-          flags=(--draft)
-          # Versions before 1.0.0 are pilots.
-          [[ "$VERSION" == 0.* ]] && flags+=(--prerelease)
-          gh release create "$tag" "Control-Tower-$VERSION-Windows-x64-Setup.exe" "Control-Tower-$VERSION-Windows-x64.zip" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Control Tower $VERSION" --generate-notes "${flags[@]}"
+          path: out
+          skip-decompress: true
+      - name: Publish the pre-release and keep the newest two
+        run: node launch/prereleases.mjs
