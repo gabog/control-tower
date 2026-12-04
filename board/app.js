@@ -1,4 +1,4 @@
-import { activityBlocks, cardPlace, filterOrder, matchesFilters, readyPlacement, towerLabel } from "./board-model.js";
+import { activityBlocks, cardPlace, filterOrder, isRemote, laneOf, matchesFilters, readyPlacement, requestOf, towerLabel } from "./board-model.js";
 import { choiceValue, cliNote, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
 import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, updateTiming } from "./board-updates.js";
 import { anchorShift, readingOrder } from "./scroll-anchor.js";
@@ -108,9 +108,6 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   const visible = (node, show) => { if (node.hidden === Boolean(show)) node.hidden = !show; };
   const nameOf = (card, fallback) => [card?.name, fallback].find(value => value && !idsOnly.test(value)) || "Unnamed session";
   const allowed = (card, action) => Object.hasOwn(actionLabels, action) && card?.actions?.[action] === true;
-  const isRemote = card => card?.remote === true || ["remote", "cloud"].includes(card?.executionLocation);
-  const requestOf = card => card?.lane === "needs" ? [card.question, card.permission].filter(item => item && !item.resolved).sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null;
-  const laneOf = card => !card || isRemote(card) || !Object.hasOwn(lanes, card.lane) || (card.lane === "needs" && !requestOf(card)) ? "unknown" : card.lane;
   const hidden = card => Boolean(card.hidden || card.dismissed);
   const latest = card => Math.max(card.lastActivityAt || 0, card.lastUpdatedAt || 0);
   const source = card => ({ desktop: "Copilot app", cli: "Copilot CLI" })[card.source] || "Not known";
@@ -125,6 +122,8 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       if (req === card.permission) return req.text || card.reason || "Permission requested";
       return req.text || card.reason || "An answer is requested.";
     }
+    // A pull request action, such as a failed required check, says what to do instead of the session's last message.
+    if (laneOf(card) === "needs") return card.reason;
     if (laneOf(card) === "failed") return card.failure?.summary || card.reason || card.lastText;
     return card.lastText || card.reason || "";
   }
@@ -177,6 +176,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const kind = word => element("strong", { class: "request-kind" }, word);
     const label = ["pinned", "snoozed", "dismissed"].includes(group) ? [element("i", { class: "dot", "aria-hidden": "true" }), isRemote(card) ? "Remote record" : lane === "stopped" ? card.reason : lanes[lane]]
       : group === "needs" && req ? kind(req === card.permission ? "Permission" : req.kind === "plan" ? "Plan approval" : "Question")
+      : group === "needs" && lane === "needs" ? kind("Pull request")
       : group === "stopped" && ["Interrupted", "Paused"].includes(card.reason) ? kind(card.reason)
       : isRemote(card) ? "Remote record" : null;
     const ago = at ? ["Last updated ", time(at)] : null;
@@ -548,7 +548,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         allowed(card, "copy-link") ? btn("copy-link", "Copy link\nCopies a link that opens this session in the Copilot app", "icon-button", icon("link")) : null,
         allowed(card, "copy-resume") ? btn("copy-resume", `Copy resume command\nCopies copilot --resume=${card.id} to continue it in a terminal`, "icon-button", icon("terminal")) : null) : null,
       card?.hidden ? element("p", { class: "note", "data-part": "hidden" }, card.dismissed ? "Dismissed until its status changes." : card.snoozedUntil ? `Snoozed until ${new Date(card.snoozedUntil).toLocaleString()}.` : "Hidden from the board.") : null,
-      card ? messageBlock(lane === "needs" ? (req === card.permission ? "Permission request" : req.kind === "plan" ? "Plan for approval" : "Question") : lane === "failed" ? "Error" : "Latest update", message(card), "current") : null,
+      card ? messageBlock(lane === "needs" ? (!req ? "Pull request action" : req === card.permission ? "Permission request" : req.kind === "plan" ? "Plan for approval" : "Question") : lane === "failed" ? "Error" : "Latest update", message(card), "current") : null,
       req?.choices?.length && lane === "needs" ? element("div", { class: "choices" }, "Choices in the session:", element("ul", {}, req.choices.map(s => element("li", {}, s)))) : null,
       card ? facts(card) : null,
       item ? messageBlock(`Notification · ${kindLabels[item.kind] || "Earlier event"}`, item.text, "selected-event") : null,

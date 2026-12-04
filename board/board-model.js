@@ -46,6 +46,17 @@ export function readyPlacement(pulls, cards, {pins, hidden, lane}) {
   return {rows: rows.sort((a,b)=>Number(placed(b)) - Number(placed(a)) || filterOrder({name:a.title,id:a.id},{name:b.title,id:b.id})), sessions, pinnedReady};
 }
 
+const boardLanes = new Set(["needs","failed","stopped","working","done","waiting","unknown","quiet","archive"]);
+export const isRemote = card => card?.remote === true || ["remote", "cloud"].includes(card?.executionLocation);
+/** The newest unresolved question or permission of a Needs you card, or null. */
+export const requestOf = card => card?.lane === "needs" ? [card.question, card.permission].filter(item => item && !item.resolved).sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null;
+/**
+ * The status a card shows on the board.
+ * @remarks Needs you holds only a pending request or a pull request action the reader named, such as a failed required check;
+ * a Needs you with neither is not confirmed. Remote records stay not confirmed. Rules in docs/ux/session-transitions.md.
+ */
+export const laneOf = card => !card || isRemote(card) || !boardLanes.has(card.lane) || (card.lane === "needs" && !requestOf(card) && !card.action) ? "unknown" : card.lane;
+
 /**
  * The one place a session card is shown, and the coloured mark a pinned card gets instead of moving.
  * @remarks A pinned card never leaves Pinned on its own: Needs you, Failed and Stopped become a mark and the card keeps its spot.
