@@ -1,6 +1,6 @@
 # Moving sessions between groups
 
-**Design for 0.1.6, updated 2 December 2026. Gabo approved every rule on this page on 2 December 2026, including the open, non-draft delivery PR rule, Quiet before Can be archived, customizable session timings, pinned cards that never leave Pinned, and Needs you for a comment with no clear owner. All of it was built and checked on 3 December 2026 and is on `main` as version 0.1.6; no 0.1.6 release has been published yet.** See the [illustrated release plan](../releases/0.1.6.html#transitions).
+**Gabo approved every rule on this page on 2 December 2026, including the open, non-draft delivery PR rule, Quiet before Can be archived, customizable session timings, pinned cards that never leave Pinned, and Needs you for a comment with no clear owner. All of it was built and checked on 3 December 2026. On 4 December 2026, [pull request 23](https://github.com/gabog/control-tower/pull/23) made pull request actions show in Needs you as these rules say (before, they went to Status not confirmed) and added the paragraph on how Control Tower recognizes a reviewer policy.** See the [illustrated plan](../releases/0.1.6.html#transitions).
 
 ## One session, one place
 

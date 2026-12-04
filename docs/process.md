@@ -10,31 +10,43 @@ This file covers how work is agreed with Gabo, what needs his OK, and how change
 - While he is giving feedback, collect it; do not start fixing. Fix after he says the list is complete.
 - Show a few options before building, and check that every action you propose is actually possible before you propose it.
 - For new areas, research first (GitHub's documentation, the Copilot app's own behavior and code), show what you found, then agree how it maps to the board. Larger new work gets a GitHub issue and research before anything is built.
-- Approving a plan is not permission to build. Ask whether he wants to start, and begin only when he says so. "Queue until I say go" means start nothing.
+- Approving an issue or a plan is not permission to build. Ask whether he wants to start, and begin only when he says so. "Queue until I say go" means start nothing.
 - Keep a running list of everything he asked for in a session and check it before saying anything is done. Nothing on it is dropped unless he says so: "you don't get to leave anything out, I tell you what to leave out".
 - When answers get buried in a long session, give one summary of every request and where each stands.
 - Ask him only when a decision is really his. Choices his requests leave open are made, written down with the reason, and reported.
-- Write the documentation as the work happens: the plan, the style guide topic and this repository's documents change in the same change as the code.
+- Write the documentation as the work happens: the issue, the style guide topic and this repository's documents change in the same change as the code.
 - Watch long runs (builds, benchmarks, helper sessions) for stalls. When one stops making progress, say so at once, with the last finished step and what happens next. This rule came from overnight work during 0.1.6 where Gabo had to ask several times whether the work was still moving.
-- Start each version, or any larger piece of work, in a new session that works from these documents and the GitHub issues, not from an old conversation. A long session is summarized again and again, and each summary loses details. Before a session ends, write anything the next session needs into these documents or an issue.
+- Start each issue, or any larger piece of work, in a new session that works from these documents and the GitHub issues, not from an old conversation. A long session is summarized again and again, and each summary loses details. Before a session ends, write anything the next session needs into these documents or an issue.
 
-## Plans and mockups
+## Issues, plans and mockups
 
-- Each version has a plan in `docs/releases/`: a readable HTML page (for example [0.1.6.html](releases/0.1.6.html)) and a Markdown handoff for whoever builds it (for example [0.1.6.md](releases/0.1.6.md)). The HTML plan has screenshots, a table of contents whose entries match the headings exactly, and its steps in the order they will run.
-- Every plan item has one type (new feature, improvement, bug, regression, design decision, test work or release engineering), a status, a reason, its design, the code it touches and how it will be checked. A bug says what people see and whether its cause is confirmed, inferred or not known.
-- "File a bug" for this app means putting the fix into the next version's plan, and recording it as a GitHub issue.
-- Every change to the screen in a plan has a mockup, in all three themes (Light, Dark and Cool Breeze), showing errors and warnings as well as the normal state. Motion is shown as a GIF at normal speed. Mockups use made-up names only (the location Sample.Workshop and the person Kit), carry a "not built" label, and long pages get a generated Contents list.
-- An approved mockup is part of the requirement, not an illustration. Every visible detail in it (icons, marks, states, wording and placement) must be built unless Gabo removes it. When a plan's text and an approved mockup disagree, stop and ask Gabo; neither one wins on its own. Keep approved mockups in the repository, for example in `docs/ux/assets/`, so they outlive the session that made them.
+- Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues). Each pull request into `main` closes one issue, sometimes more, with `Closes #N` in its description. Each merge becomes the next pre-release, and an official release contains every pull request merged since the previous official release, so the issues those pull requests close say what a release contains.
+- A backport into a `release/*` branch cannot close an issue: GitHub closes issues only from pull requests into the default branch. The fix on `main` closes the issue, and the backport's description links that issue and the fix. If a separate issue tracks the backport, the session that opened the backport closes it after Gabo merges, with a link to the merged pull request.
+- The issue is the plan. It gives one type (below), the reason, the design and approved mockups the work must match, the code it touches and how it will be checked. Its title says what changes for people. Requests that arrive after the work starts are added to the issue. A longer write-up or mockups stay in the repository (mockups in `docs/ux/assets/`, rules in the style-guide topic), linked from the issue.
+- Every issue has exactly one type:
+  - **New feature:** something people can do or see that Control Tower does not have today.
+  - **Improvement:** a change to something that already exists and works, to make it clearer or easier to use. Nothing is broken.
+  - **Bug:** Control Tower does something wrong today. It states what people see, how well the cause is known and how the fix will be proven.
+  - **Regression:** a bug where something that worked before, or a rule already agreed, stopped working. It names the rule or earlier behavior it breaks.
+  - **Design decision:** a question to settle and write down before anyone builds.
+  - **Test work:** checks that prove something works. It does not change behavior; a problem found becomes its own bug.
+  - **Release engineering:** how Control Tower is built, packaged and delivered to people. It does not change what the app does.
+- A bug's cause is confirmed (the code that does the wrong thing was found and named), inferred (a likely explanation not yet proven) or not known. When it is not known, the first step is to reproduce or capture the failure and write the cause down before fixing it.
+- "File a bug" means opening a GitHub issue of the bug type.
+- Documents describe what is on `main`. A document never says which version contains something, whether it is released, or that a check is still pending, because the next merge makes that out of date. GitHub keeps those facts: each pull request page shows when it merged and which issues it closed, each build keeps its version tag, and each release lists the pull requests it adds. A check that can only happen after a merge is an issue. Version numbers appear only as examples, as in [releasing](releasing.md). Records keep the versions they mention: [decisions.md](decisions.md), the [history](history/README.md), the plans in `docs/releases/` and older status lines such as "Implemented in 0.1.3". When history matters, give the date and the pull request or issue. Link to pull requests, issues, commits and tags, which last; an automated pre-release's page is removed once two newer ones exist, and run logs expire.
+- The plans in `docs/releases/`, such as [0.1.6](releases/0.1.6.md) and [pull-request-only work and automatic builds](releases/protected-main-and-builds.md), are records of what was decided and checked before their merge. They are not updated.
+- Every change to the screen in an issue has a mockup, in all three themes (Light, Dark and Cool Breeze), showing errors and warnings as well as the normal state. Motion is shown as a GIF at normal speed. Mockups use made-up names only (the location Sample.Workshop and the person Kit), carry a "not built" label, and long pages get a generated Contents list.
+- An approved mockup is part of the requirement, not an illustration. Every visible detail in it (icons, marks, states, wording and placement) must be built unless Gabo removes it. When an issue's text and an approved mockup disagree, stop and ask Gabo; neither one wins on its own. Keep approved mockups in the repository, for example in `docs/ux/assets/`, so they outlive the session that made them.
 - This rule comes from a miss found after 0.1.6. The mockup reviewed on 24 November 2026 showed approvals and checks as icons and an "In review" mark on session cards. The 0.1.3 build brief described those cards only in words and said mockups count last when sources disagree, so neither detail was built ([issue 7](https://github.com/gabog/control-tower/issues/7)).
 - Mockups follow the app's real layout rules: the header changes at 760 and 560 pixels wide, the window is at least 450 by 420 pixels, and keyboard focus returns to where it was after a dialog closes.
 - Design reviews are HTML pages: for each issue, a picture, the proposed fix and our recommendation, with the calls Gabo must make highlighted.
 
 ## Building in a child session
 
-- Building is done in a separate child session that works from one settled written brief, not from the chat history. Requests that arrive after the build starts are sent to that child as messages and added to the plan.
+- Building is done in a separate child session that works from one settled written brief, normally the issue, not from the chat history. Requests that arrive after the build starts are sent to that child as messages and added to the issue.
 - The brief names every approved mockup the build must match, by its path in the repository, and lists each visible detail in it. A description of a mockup in words is not enough, because words drop details. Never tell a builder that the brief's text outranks a mockup; when they disagree, the builder stops and asks.
 - The main session checks what the child reports (reads its diff, runs its tests, looks at the screen) before telling Gabo it is done.
-- Before a version is called finished, take a screenshot of the real app in the same state, theme and width as each approved mockup, and put each pair side by side on one page. List every difference. Each difference is fixed, or Gabo accepts it, before the version is called finished, and Gabo sees that page.
+- Before asking for the merge of work that implements an approved mockup, take a screenshot of the real app in the same state, theme and width as the mockup, and put each pair side by side on one page. List every difference. Each difference is fixed, or Gabo accepts it, before the merge, and Gabo sees that page.
 - Wording changes to documents can also go to a child session on its own branch; the main session reads its diff before anything is committed.
 
 ## Design review
@@ -93,7 +105,7 @@ GitHub does not lock `main` for us yet: the repository is private on the Free pl
 6. **When the target moved while the pull request was open,** fetch and merge `origin/main` (or the PR's release-branch base) into the topic, rerun tests and wait for its new Windows result before asking for the merge. Never rebase or force-push a branch that has been pushed.
 7. **Review comments are answered on the same branch.** Push more commits to it; the pull request updates itself.
 8. **If something reaches `main` directly by mistake,** tell Gabo at once. Do not force-push, reset or rewrite `main`. The fix is a normal pull request that reverts or corrects it.
-9. **Do not raise the patch manually.** Each merge calculates its own patch in CI, starting at 0.1.7 for the automation PR. Gabo's chosen major/minor changes use a PR updating both manifests. Major remains 0 until his explicit public 1.x.x launch. The [release guide](releasing.md) covers retries, the two-pre-release limit, official releases and backports.
+9. **Do not raise the patch manually.** Each merge calculates its own patch in CI from the starting version in `package.json`. Gabo's chosen major/minor changes use a PR updating both manifests. Major remains 0 until his explicit public 1.x.x launch. The [release guide](releasing.md) covers retries, the two-pre-release limit, official releases and backports.
 
 ### Other rules
 
