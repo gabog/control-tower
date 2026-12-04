@@ -2,17 +2,25 @@ const failedRuns = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRE
 const login = value => typeof value === "string" ? value.toLowerCase() : "";
 const tags = body => [...String(body || "").matchAll(/(?:^|[^\w@])@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\/[\w.-]+)?)/gi)].map(m => m[1].toLowerCase());
 const list = value => Array.isArray(value?.nodes) ? value.nodes.filter(Boolean) : [];
+const failed = c => failedRuns.has(c.conclusion) || ["FAILURE", "ERROR"].includes(c.state);
+const pending = c => (c.status && c.status !== "COMPLETED") || ["PENDING", "EXPECTED"].includes(c.state);
+/**
+ * Required checks that stand for a reviewer policy: while one is red or pending, reviewers still have to approve; the build is not broken.
+ * Matched by check name, ignoring case. See "A reviewer policy awaiting sign-off is a review" in docs/ux/session-transitions.md.
+ */
+export const reviewPolicyChecks = ["GitOps/OwnershipEnforcer", "reviewer-check"];
 const fields = number => `number state isDraft title viewerDidAuthor headRefOid mergeable mergeStateStatus isInMergeQueue autoMergeRequest{enabledAt} reviewDecision
 reviewRequests(first:20){nodes{requestedReviewer{...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{state author{login}}}
 reviewThreads(first:50){nodes{isResolved isOutdated comments(last:1){nodes{url body author{login}}}}} authors:commits(last:50){nodes{commit{authors(first:3){nodes{user{login}}}}}}
-tip:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{...on CheckRun{status conclusion isRequired(pullRequestNumber:${number})} ...on StatusContext{state isRequired(pullRequestNumber:${number})}}}}}}}`;
+tip:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name status conclusion isRequired(pullRequestNumber:${number})} ...on StatusContext{context state isRequired(pullRequestNumber:${number})}}}}}}}`;
 
 /**
  * Turns one pull request read into the review facts the status rules use.
  * @remarks Only current assignments, unresolved threads, required checks and merge state count; comment and approval totals never do.
  * A thread counts when its newest comment is from someone else; a tag of the viewer makes it ours, a tag of only other people makes it theirs.
+ * A red or pending reviewer policy check counts as a review still required, not as a failed or pending build.
  */
-export function reviewFacts(pr, viewer) {
+export function reviewFacts(pr, viewer, policies = reviewPolicyChecks) {
     const me = login(viewer), requests = list(pr.reviewRequests).map(r => r.requestedReviewer).filter(Boolean);
     const users = requests.map(r => login(r.login)).filter(Boolean), teams = requests.filter(r => !r.login && r.name).map(r => r.name);
     const reviews = list(pr.latestOpinionatedReviews).filter(r => r.author?.login);
@@ -21,13 +29,14 @@ export function reviewFacts(pr, viewer) {
         .map(c => { const named = tags(c.body); return { url: c.url, mentionsViewer: Boolean(me) && named.includes(me), mentionsOthers: named.some(n => n !== me) }; });
     const authors = new Set(list(pr.commits).flatMap(c => list(c.commit?.authors)).map(a => login(a.user?.login)).filter(Boolean));
     const contexts = pr.checks === undefined ? [] : list(pr.checks).filter(c => c.isRequired === true);
+    const policy = new Set(policies.map(login)), isPolicy = c => policy.has(login(c.name ?? c.context)), builds = contexts.filter(c => !isPolicy(c));
     return { viewerDidAuthor: pr.viewerDidAuthor === true ? true : pr.viewerDidAuthor === false ? false : null, head: typeof pr.headRefOid === "string" ? pr.headRefOid : "",
         changesRequestedBy, threads, soleAuthor: authors.size === 1 && authors.has(me), conflict: pr.mergeable === "CONFLICTING", behind: pr.mergeStateStatus === "BEHIND",
-        queued: pr.isInMergeQueue === true, autoMerge: Boolean(pr.autoMergeRequest), reviewRequired: pr.reviewDecision === "REVIEW_REQUIRED",
+        queued: pr.isInMergeQueue === true, autoMerge: Boolean(pr.autoMergeRequest),
+        reviewRequired: pr.reviewDecision === "REVIEW_REQUIRED" || contexts.some(c => isPolicy(c) && (failed(c) || pending(c))),
         reviewRequests: [...requests.map(r => r.login || r.name).filter(Boolean)], viewerRequested: Boolean(me) && users.includes(me), teamRequested: teams.length > 0,
         viewerReviewed: reviews.some(r => login(r.author.login) === me),
-        requiredCheckFailed: contexts.some(c => failedRuns.has(c.conclusion) || ["FAILURE", "ERROR"].includes(c.state)),
-        checksPending: contexts.some(c => (c.status && c.status !== "COMPLETED") || ["PENDING", "EXPECTED"].includes(c.state)) };
+        requiredCheckFailed: builds.some(failed), checksPending: builds.some(pending) };
 }
 
 /**
