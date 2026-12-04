@@ -5,6 +5,7 @@ import { registerHooks } from "node:module";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
 import { runInNewContext } from "node:vm";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
 
@@ -60,6 +61,9 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
         }
         assert.equal(file, "reg.exe"); registry instanceof Error ? done(registry) : done(null, registry);
     };
+    // Like Node's execFile, the promise form resolves to { stdout, stderr }, which the drive check reads.
+    execFile[promisify.custom] = (file, args, options) =>
+        new Promise((resolve, reject) => execFile(file, args, options, (error, stdout) => error ? reject(error) : resolve({ stdout, stderr: "" })));
     globalThis.nativeTest = { ...mock, startWorker: opts => { startOptions = opts; return worker; }, execFile };
     const substitute = names => `data:text/javascript,${encodeURIComponent(`export const {${names.join(",")}} = globalThis.nativeTest;`)}`;
     const hooks = registerHooks({ resolve(specifier, ctx, next) {
