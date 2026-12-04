@@ -1,6 +1,6 @@
 # Local performance measurements
 
-**Status:** Built for 0.1.6 on 3 December 2026; not committed or released. The collector is `launch/performance.mjs` and the About view model is `board/performance-view.js`. Scope requested on 30 November 2026; Gabo approved the defaults, budget and interaction contract below on 2 December 2026.
+**Status:** Built for 0.1.6 on 3 December 2026 and first published in the 0.1.7 pre-release on 4 December 2026; no official release yet. The collector is `launch/performance.mjs` and the About view model is `board/performance-view.js`. Scope requested on 30 November 2026; Gabo approved the defaults, budget and interaction contract below on 2 December 2026.
 
 **Reason:** Learn how much processor time, memory and disk activity Control Tower uses during ordinary work, and which part causes a delay. Use the evidence to choose improvements in later releases, not to assume that TypeScript, Rust or another desktop framework will help.
 

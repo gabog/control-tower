@@ -15,7 +15,7 @@ The latest UI plan is the [0.1.6 handoff](../releases/0.1.6.md) with its readabl
 | [Motion](motion.md) | Card glide, lift and land, Visual effects | Implemented |
 | [Refresh timing](refresh-timing.md) | Update frequency and last check | Implemented |
 | [Board updates](board-updates.md) | Live hover summary and Board updates panel | Built for 0.1.6 |
-| [Local performance measurements](performance.md) | Local resource and timing history, About controls, privacy and baseline evidence | Built for 0.1.6, not released |
+| [Local performance measurements](performance.md) | Local resource and timing history, About controls, privacy and baseline evidence | Built in 0.1.6; first published in the 0.1.7 pre-release |
 | [Review process](review-process.md) | How a design change gets approved | In use |
 
 All samples live in [assets](assets/). The HTML samples are self-contained mockups that open in any browser; the PNG and GIF files are screenshots and recordings of them.

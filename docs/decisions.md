@@ -107,7 +107,7 @@ The app was built with Electron 45.3.2, @electron/packager 20.3.0 and playwright
 ## Board groups and statuses
 
 **Group order.** Decided 23 November 2026; changed 24 November 2026 and 3 December 2026.
-The groups appear in this order: Pinned, Needs you, Ready to merge, Failed, Stopped, Working, Status not confirmed, Waiting on others, Finished, Quiet, Can be archived, then the hidden Snoozed and Dismissed groups. Ready to merge comes right after Needs you because action comes first and the group lasts after the session ends. In code, watch-sessions/cards.mjs decides the lanes in the order needs, failed, stopped, working, unknown, waiting, done, quiet, archive, and Ready to merge comes from readyPlacement in board/board-model.js. Gabo rejected Pinned before Needs you, a Ready to merge chip only, a Ready to merge group inside Needs you, and a ready lane inside cards.mjs. See [DESIGN.md](../DESIGN.md) and [session-transitions.md](ux/session-transitions.md).
+The groups appear in this order: Needs you, Ready to merge, Failed, Stopped, Pinned, Working, Finished, Waiting on others, Status not confirmed, Quiet, Can be archived, then the hidden Snoozed and Dismissed groups (the groups list in board/app.js). Ready to merge comes right after Needs you because action comes first and the group lasts after the session ends. A status is decided in a different order: watch-sessions/cards.mjs checks the lanes in the order needs, failed, stopped, working, unknown, waiting, done, quiet, archive, and Ready to merge comes from readyPlacement in board/board-model.js. Gabo rejected Pinned before Needs you, a Ready to merge chip only, a Ready to merge group inside Needs you, and a ready lane inside cards.mjs. See [DESIGN.md](../DESIGN.md) and [session-transitions.md](ux/session-transitions.md).
 
 **Failed means an error.** Decided 22 November 2026.
 A session goes to Failed only when its interruption reason is an error. Any other interruption makes it Stopped.
@@ -808,6 +808,9 @@ Question-word labels in the documents were renamed to noun labels. The app label
 
 **Plan status lines.** Decided 3 December 2026.
 Status lines say "merged into main on 3 December 2026, not released yet", and a dated note keeps the approval history. See the [0.1.6 plan](releases/0.1.6.md).
+
+**"Not released" means no official release.** Decided 4 December 2026.
+Since 0.1.7 every merge publishes a Windows pre-release, which is a development build, not an official release (see [releasing](releasing.md)). Documents therefore say when work was first published in a pre-release, and "not released" now means only that no official release exists. 0.1.6 was never published on its own: its Publish run failed and the 0.1.7 automation chose not to recreate it, so all 0.1.6 work first shipped in the 0.1.7 pre-release on 4 December 2026. Gabo asked for the stale status lines to be corrected that day ([issue 14](https://github.com/gabog/control-tower/issues/14)) and left the wording to that change.
 
 **Branch names.** Decided 3 December 2026.
 Branches are named gabog/<topic>. See [AGENTS.md](../AGENTS.md).
