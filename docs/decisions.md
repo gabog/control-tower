@@ -842,7 +842,19 @@ The colleague pilot was removed and releases come from GitHub. Release builds ar
 People download the app from GitHub Releases as a Windows installer or a ZIP (0.1.6 plan item 11). It was merged through pull request [3](https://github.com/gabog/control-tower/pull/3). See the [0.1.6 plan](releases/0.1.6.md) and [README.md](../README.md).
 
 **Publish workflow.** Decided 3 December 2026.
-A Publish workflow builds the release, replacing releases created from tags.
+A Publish workflow replaced releases created from tags on 3 December. The merge-triggered pre-release workflow below supersedes that manual Publish checkbox.
+
+**`main` changes only through pull requests, written down because GitHub cannot enforce it yet.** Decided 4 December 2026.
+Until then Gabo pushed straight to `main`. He wants the habit in place before contributors arrive, without upgrading to Pro. Every session treats `main` and maintenance branches as locked; only Gabo squash-merges their PRs after the current Windows check passes. The [process](process.md#main-is-locked-every-change-is-a-pull-request) and [AGENTS.md](../AGENTS.md) carry the rules. Written instructions do not technically prevent a direct push. GitHub does not let an author approve their own PR, so Gabo reads and merges rather than self-approves. Rejected for now: upgrading, making the repository public and requiring an approval a sole maintainer cannot supply.
+
+**A deterministic patch and a Windows pre-release after each merge.** Approved to implement 4 December 2026.
+Gabo accepted starting at 0.1.7. CI adds the number of subsequent first-parent commits to the last explicitly changed manifest version, then stamps only the runner's manifests. PRs are squash-merged, so one merged change adds one patch. Retries reuse their version. Rejected: direct bot bumps (break PR-only), a bump PR after every merge (extra work and conflicts), workflow run numbers (do not represent merges or reset by minor), and allocating from the latest tag (races). Windows PR checks test and package without publication; only trusted push jobs publish. See [releasing](releasing.md).
+
+**Keep only two automated pre-releases; keep major 0 until public launch.** Decided 4 December 2026.
+Gabo said to keep the last two pre-release versions and remain on 0.x.x until he is ready to go public on 1.x.x. Cleanup keeps the two highest complete automated versions across branches, not the two most recently finished jobs, so an older delayed job cannot evict newer work. It removes release pages and binaries, never source tags, drafts, manual or official releases. Temporary Actions copies expire after one day; this does not guarantee staying inside the Free allowance. Major/minor changes and official promotions remain Gabo's decisions; changing repository visibility never bumps the major automatically.
+
+**Cut maintenance branches from the shipped build, then advance main.** Approved 4 December 2026.
+When Gabo requests an official release, freeze merges, use the latest green build at main's tip, cut `release/<major>.<minor>` at that same commit, promote the tested download and merge a next-minor/reset-to-zero PR before resuming development. Fix on main first and use backport PRs. Never merge a maintenance branch back. The freeze avoids assigning the same version to different source on two lines. No official release, visibility change or maintenance branch is authorized now.
 
 **Polish on the laptop.** Decided 23 November 2026.
 Final visual polish happens on Gabo's laptop. Builds go to the out folder.
