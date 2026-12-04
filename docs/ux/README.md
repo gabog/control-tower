@@ -4,7 +4,7 @@ This guide records the user interface decisions for Control Tower, why each was 
 
 Each topic states the decision, the reason, the date, and whether it is **Built** (in the app today) or **Proposed** (approved for the next version, not built yet). Some topics say **Approved, not built**, which means the same as Proposed. When a proposed item is built, change its status here and move the rule into DESIGN.md in the same change.
 
-The current release plan is the [0.1.6 handoff](../releases/0.1.6.md) with its readable [HTML plan](../releases/0.1.6.html). Each active request links to its topic here and states its type (new feature, improvement, bug, regression, design decision or test work). Item 11 builds the downloadable Windows release packages. Work after 0.1.6 is tracked as [GitHub issues](https://github.com/gabog/control-tower/issues).
+The latest UI plan is the [0.1.6 handoff](../releases/0.1.6.md) with its readable [HTML plan](../releases/0.1.6.html). The current [0.1.7 handoff](../releases/protected-main-and-builds.md) and [HTML plan](../releases/protected-main-and-builds.html) change release engineering only: PR checks, automatic Windows pre-releases and version/retention rules. They introduce no app screen, motion or mockup changes. Work after 0.1.6 is tracked as [GitHub issues](https://github.com/gabog/control-tower/issues).
 
 | Topic | What it covers | Status |
 |---|---|---|
