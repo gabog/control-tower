@@ -77,11 +77,27 @@ Run the Impeccable design skill's critique on every change to the screen, withou
 6. Start the new app detached with `Start-Process`, so closing the console later does not show an EPIPE error dialog.
 7. Delete old builds only after the new one is confirmed working.
 
-Raise the version with `npm version patch --no-git-tag-version --ignore-scripts`. The full build and rebuild steps are in the [README](../README.md#rebuilding-an-app-in-use).
+Ordinary rebuilds keep their version; CI calculates a patch for each merged change. Only Gabo requests major/minor changes, through a PR updating both manifests. Major stays 0 until his explicit public-launch decision. See [releasing](releasing.md) and the [README](../README.md#rebuilding-an-app-in-use).
 
 ## Git and publishing
 
-- Commits, pushes, publishing and anything that needs a sign-in each need Gabo's go-ahead. Only Gabo publishes a release.
+### `main` is locked: every change is a pull request
+
+GitHub does not lock `main` for us yet: the repository is private on the Free plan, which has no branch protection. We work as if it were locked. Every session follows the rules below, including for a one-line or documents-only change and for `release/*` maintenance branches. Written instructions cannot prevent a manual or noncompliant push. If Gabo later chooses Pro or public visibility, configure and verify the corresponding GitHub rules separately; the change does not enable them automatically.
+
+1. **Never commit on `main` and never push to `main` or `release/*`.** Not even a typo, and not even when Gabo's request sounds like "just put it in". Check with `git branch --show-current` before committing or pushing. If changes are already on a locked branch, get the topic name confirmed and use `git switch -c gabog/<topic>` before committing; preserve unrelated uncommitted files.
+2. **One topic, one branch, one pull request.** Start from current `main` (`git fetch origin`, then branch from `origin/main`). The branch is named `gabog/<topic>` and Gabo confirms the name first.
+3. **Open the pull request when Gabo says so.** The title says what changes for people, because squash merging makes it the line in `main`'s history. Fill in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md): the issue, the checks you ran and the documents you updated.
+4. **Run the checks before asking for a merge.** `npm test` and the current revision's **Windows test and package** check must pass. That workflow builds and opens the actual ZIP with synthetic sessions and checks installation/removal. Never put `[skip ci]` or other workflow-skip directives in commits or squash messages. For a screen change, also the design review and a screenshot of the real app (see Design review). Document checks not run; a session cannot treat a missing, pending or failed check as green just because Free lets Gabo merge.
+5. **A session never merges a pull request.** It reports the pull request to Gabo. He reads the diff and merges it with **Squash and merge** (never a merge commit or rebase), so `main` gets one commit per pull request. The branch is deleted after the merge.
+6. **When the target moved while the pull request was open,** fetch and merge `origin/main` (or the PR's release-branch base) into the topic, rerun tests and wait for its new Windows result before asking for the merge. Never rebase or force-push a branch that has been pushed.
+7. **Review comments are answered on the same branch.** Push more commits to it; the pull request updates itself.
+8. **If something reaches `main` directly by mistake,** tell Gabo at once. Do not force-push, reset or rewrite `main`. The fix is a normal pull request that reverts or corrects it.
+9. **Do not raise the patch manually.** Each merge calculates its own patch in CI, starting at 0.1.7 for the automation PR. Gabo's chosen major/minor changes use a PR updating both manifests. Major remains 0 until his explicit public 1.x.x launch. The [release guide](releasing.md) covers retries, the two-pre-release limit, official releases and backports.
+
+### Other rules
+
+- Commits, pushes and anything that needs a sign-in each need Gabo's go-ahead. The approved workflow publishes development pre-releases after merges and keeps the newest two; only Gabo promotes an official release or authorizes a maintenance branch or public launch.
 - Branches are named `gabog/<topic>`, and he confirms the name first.
 - When a push is refused, merge the remote branch in. Never rebase or force-push a branch that has been pushed.
 - Commits carry the trailer `Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>`.
