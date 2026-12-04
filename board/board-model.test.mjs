@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {activityBlocks, cardPlace, filterOrder, matchesFilters, readyPlacement, towerLabel} from "./board-model.js";
+import {activityBlocks, cardPlace, filterOrder, laneOf, matchesFilters, readyPlacement, towerLabel} from "./board-model.js";
 
 test("expanded activity preserves paragraphs, numbered and bulleted lists, emphasis and literal code", () => {
   assert.deepEqual(activityBlocks("First **word**\r\nand `x`.\n\n3. one\n4. two\n\n- three\n\n```js\n**literal** <x>\n```"),[
@@ -89,4 +89,15 @@ test("case 2: a pinned card stays in Pinned with a coloured mark when it needs y
   const view = readFileSync(new URL("./view.html", import.meta.url), "utf8"), mark = /<span id="tower-mark"[^>]*>/.exec(view)?.[0] || "";
   assert.match(mark,/tabindex="0"/); assert.match(mark,/role="img"/); assert.match(mark,/aria-label="Control Tower"/); assert.match(mark,/data-tip="Control Tower"/);
   assert.doesNotMatch(view,/Version \d|version \d/);
+});
+test("a pull request action shows in Needs you; a Needs you with no request or action is not confirmed", () => {
+  const action = {id:"check:h1", url:"", owner:false}, question = {id:"q", at:1};
+  assert.equal(laneOf({lane:"needs", reason:"A required check failed", action}), "needs");
+  assert.equal(laneOf({lane:"needs", reason:"Finish the draft pull request or mark it ready", action:{id:"draft:7", url:"", owner:false}}), "needs");
+  assert.equal(laneOf({lane:"needs", question}), "needs");
+  assert.equal(laneOf({lane:"needs", question:{...question, resolved:true}, action:null}), "unknown");
+  assert.equal(laneOf({lane:"needs", action:null}), "unknown");
+  assert.equal(laneOf({lane:"needs", action, remote:true}), "unknown", "a remote record stays not confirmed");
+  assert.equal(laneOf({lane:"waiting", reason:"Pull request open"}), "waiting");
+  assert.deepEqual(cardPlace({id:"a", lane:"needs", action}, {pins:new Set(["a"]), hidden:()=>false, lane:laneOf}), {group:"pinned", mark:"needs"});
 });

@@ -22,6 +22,7 @@ test("one request for duplicate cards, without sending the session text; the rea
     const updates = createPullUpdates("github.com", options({ onChange: () => { changes++; }, readPullQuery: async (host, query) => {
         queries++; assert.equal(host, "github.com"); assert.ok(!query.includes(card.name));
         assert.match(query, /isRequired\(pullRequestNumber:7\)/); assert.match(query, /viewer\{login\}/);
+        assert.match(query, /\.\.\.on CheckRun\{name /); assert.match(query, /\.\.\.on StatusContext\{context /);
         return reply({ title: "Synthetic change", state: "MERGED" });
     } }));
     assert.deepEqual(updates.read(card), { value: null, status: "checking" }); assert.equal(updates.read(card).status, "checking");
@@ -93,4 +94,14 @@ test("review facts follow assignments, threads, required checks and merge state,
     const reviewer = reviewFacts({ viewerDidAuthor: false, reviewRequests: nodes({ requestedReviewer: { login: "me" } }), latestOpinionatedReviews: nodes({ state: "APPROVED", author: { login: "ME" } }),
         commits: nodes({ commit: { authors: nodes({ user: { login: "me" } }, { user: { login: "other" } }) } }) }, "me");
     assert.deepEqual([reviewer.viewerDidAuthor, reviewer.viewerRequested, reviewer.viewerReviewed, reviewer.soleAuthor, reviewer.changesRequestedBy], [false, true, true, false, []]);
+});
+test("a red or pending reviewer policy check means reviewers still have to approve, not a broken build", () => {
+    const check = (name, conclusion) => ({ name, status: "COMPLETED", conclusion, isRequired: true });
+    const waiting = reviewFacts({ reviewDecision: null, reviewRequests: nodes({ requestedReviewer: { login: "Ana" } }),
+        checks: nodes(check("gitops/ownershipenforcer", "FAILURE"), { context: "reviewer-check", state: "PENDING", isRequired: true }, check("Build", "NEUTRAL")) }, "me");
+    assert.deepEqual([waiting.requiredCheckFailed, waiting.checksPending, waiting.reviewRequired, waiting.reviewRequests], [false, false, true, ["Ana"]]);
+    const broken = reviewFacts({ reviewDecision: null, checks: nodes(check("GitOps/OwnershipEnforcer", "SUCCESS"), check("Build", "FAILURE")) }, "me");
+    assert.deepEqual([broken.requiredCheckFailed, broken.reviewRequired], [true, false], "any other red required check is still a failed build");
+    const custom = reviewFacts({ checks: nodes(check("GitOps/OwnershipEnforcer", "FAILURE")) }, "me", []);
+    assert.deepEqual([custom.requiredCheckFailed, custom.reviewRequired], [true, false], "the policy list decides which checks count as reviews");
 });
