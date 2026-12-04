@@ -13,7 +13,7 @@ Every group uses the same card grid, including Pinned and the groups that used f
 A card states its status only where its group does not already say it:
 
 - Working, Finished and Waiting on others: no dot or word, only **Last updated** and how long ago.
-- Needs you: the request in bold, **Question**, **Plan approval** or **Permission**.
+- Needs you: the request in bold, **Question**, **Plan approval** or **Permission**. A pull request action, such as a failed required check, a draft to finish or a reviewer to request, shows **Pull request** in bold and the action below it; Details heads it **Pull request action**.
 - Stopped: **Interrupted** or **Paused** in bold.
 - Pinned, Snoozed and Dismissed: the dot and the status word, because these groups hold sessions in any state.
 - Remote cards outside those three groups: **Remote record** before Last updated.
