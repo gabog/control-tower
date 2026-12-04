@@ -25,7 +25,7 @@ Each item has exactly one type, using the definitions in the [0.1.6 plan](0.1.6.
 
 **Official releases, later:** Gabo checks the latest green build at `main`'s tip, freezes merges, cuts `release/<major>.<minor>` at that commit, promotes the existing package and merges the next-minor/reset-to-zero PR before development resumes. Fixes reach maintenance branches through backport PRs. No official release, new release branch or public launch is requested now.
 
-**Code:** `.github/workflows/build-windows.yml`, `launch/version.mjs`, `launch/prereleases.mjs`, their tests, both manifests, `.github/PULL_REQUEST_TEMPLATE.md` and `.github/CODEOWNERS`.
+**Code:** `.github/workflows/build-windows.yml`, `launch/version.mjs`, `launch/prereleases.mjs`, their tests, `launch/main.test.mjs`, both manifests, `.github/PULL_REQUEST_TEMPLATE.md` and `.github/CODEOWNERS`.
 
 **Source instructions:** `AGENTS.md`, `README.md`, `PRODUCT.md`, `docs/process.md`, `docs/decisions.md`, `docs/releasing.md` and this plan. Build helpers stay outside the packaged app through the existing `launch/package-files.mjs` allowlist.
 
@@ -53,8 +53,8 @@ Each item has exactly one type, using the definitions in the [0.1.6 plan](0.1.6.
 - Before implementation: existing Linux Node suites passed; overall measured line coverage was 97.47%.
 - After implementation: all existing and added Linux Node suites passed; overall measured line coverage was 97.53%. `version.mjs` has 100% line coverage; `prereleases.mjs` has 98.77%.
 - Deliberate breaks were caught: increment patches twice; ignore the version anchor; retain one pre-release; accept a wrong source tag; delete a promoted release. Each mutation was restored in `finally` and its source hash checked.
-- Workflow lint passed apart from `queue: max`: actionlint 1.7.12 does not recognize this newer, documented GitHub field. Only that diagnostic was excluded; GitHub's live workflow parser remains the final check.
-- First real GitHub Windows run: pending.
+- Workflow lint passed apart from `queue: max`: actionlint 1.7.12 does not recognize this newer, documented GitHub field. Only that diagnostic was excluded. GitHub accepted the workflow and started its Windows job after Gabo approved the run.
+- First real GitHub Windows run and an unchanged retry failed at the native-window test's custom-sound selection, before packaging. The simulated window test still called real PowerShell to check its fixture drive; it now mocks that OS response alongside the registry response. The separate sound tests still exercise the real drive check. The window assertion now shows the full reply on failure. Windows confirmation of this test-only adjustment is pending; no application behavior changed.
 - Merge publication and raw ZIP transfer: pending until Gabo merges.
 - Real GitHub retention: pending until at least three successful pre-releases exist.
 - Public release and release-branch operation: not performed; no authorization to release now.

@@ -53,13 +53,20 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
             showOpenDialog: async () => ({ canceled: !nextFile, filePaths: [nextFile] }), showSaveDialog: async (owner, options) => { saves.push(options); return saves.result; } }, clipboard: { writeText: value => { copied = value; } },
         shell: { openExternal: url => { opened.push(url); }, beep: () => { fallback++; } } };
     let registry = "    SystemUsesLightTheme    REG_DWORD    0x1\r\n";
-    const execFile = (file, args, options, done) => { assert.equal(file, "reg.exe"); registry instanceof Error ? done(registry) : done(null, registry); };
+    const execFile = (file, args, options, done) => {
+        if (file.endsWith("\\powershell.exe")) {
+            assert.match(args.at(-1), /^\(\[IO\.DriveInfo\]::new\('[A-Z]:'\)\)\.DriveType\.ToString\(\)$/);
+            return done(null, "Fixed\r\n");
+        }
+        assert.equal(file, "reg.exe"); registry instanceof Error ? done(registry) : done(null, registry);
+    };
     globalThis.nativeTest = { ...mock, startWorker: opts => { startOptions = opts; return worker; }, execFile };
     const substitute = names => `data:text/javascript,${encodeURIComponent(`export const {${names.join(",")}} = globalThis.nativeTest;`)}`;
     const hooks = registerHooks({ resolve(specifier, ctx, next) {
         if (specifier === "electron") return { shortCircuit: true, url: substitute(Object.keys(mock)) };
         if (specifier === "./start-worker.mjs") return { shortCircuit: true, url: substitute(["startWorker"]) };
-        if (specifier === "node:child_process" && ctx.parentURL?.endsWith("/notice-media.mjs")) return { shortCircuit: true, url: substitute(["execFile"]) };
+        if (specifier === "node:child_process" && ["/notice-media.mjs", "/sounds.mjs"].some(name => ctx.parentURL?.endsWith(name)))
+            return { shortCircuit: true, url: substitute(["execFile"]) };
         return next(specifier, ctx);
     } });
     t.after(() => { hooks.deregister(); delete globalThis.nativeTest; });
@@ -131,7 +138,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     const picker = id => hear({ type: "pickSound", key: "needsSound", id });
     picker(1); assert.equal((await until(() => replies.shift())).value, false);
     nextFile = join(root, "picked.wav"); await writeFile(nextFile, "RIFF\0\0\0\0WAVEdata");
-    picker(2); assert.equal((await until(() => replies.shift())).value, true);
+    picker(2); assert.deepEqual(await until(() => replies.shift()), { type: "reply", id: 2, value: true });
     hear({ ...alert, sound: "custom" }); await until(() => played.length);
     win.focus(); assert.equal(played[0].paused, true);
     hear({type:"previewSound", key:"needsSound", sound:"custom", id:20});

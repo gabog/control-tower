@@ -40,7 +40,7 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 <p>Only the patch increases automatically. Gabo owns major and minor. A minor-version PR starts at zero; an explicitly approved public launch starts his chosen 1.x.x line. Ordinary builds are pre-releases, never official releases.</p>
 <p>The version comes from Git history, not a counter pushed to main. Retries reuse their number. Keep the two highest complete automated pre-release versions across branches, so a delayed older build cannot replace a newer one. Keep tags, official releases, drafts and manual releases. Temporary Actions files expire after one day.</p>
 <p>For a future official release, pause merges, pick the latest green build at main's tip, cut its maintenance branch, promote that tested download and merge the next-minor/reset-to-zero PR before resuming development. Fixes go through main and then a backport PR. Nothing is released officially now.</p>
-<p><strong>Code:</strong> build-windows.yml, version.mjs, prereleases.mjs, their tests, both manifests, PR template and CODEOWNERS. Source instructions are in AGENTS, README, PRODUCT, process, decisions and releasing. No app UI changes or mockups.</p>
+<p><strong>Code:</strong> build-windows.yml, version.mjs, prereleases.mjs, their tests, main.test.mjs, both manifests, PR template and CODEOWNERS. Source instructions are in AGENTS, README, PRODUCT, process, decisions and releasing. No app UI changes or mockups.</p>
 <h2 id="zip">2. Keep the ZIP intact when publishing downloads</h2>
 <p><strong>Symptom:</strong> 0.1.6's publishing step could not find its ZIP. <strong>Cause inferred:</strong> the download action extracted a file uploaded without an extra archive. Add <code>skip-decompress: true</code> to both download steps. The first new build is 0.1.7, not a retry of 0.1.6.</p>
 <p><a href="https://github.com/gabog/control-tower/issues/8">Issue #8</a>. Only a real post-merge upload proves the ZIP transfer.</p>
@@ -53,8 +53,9 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 </ol>
 <h2 id="checks">Evidence and remaining checks</h2>
 <p>Before implementation, existing Linux tests passed with 97.47% measured line coverage. All existing and added suites now pass at 97.53% overall. Version counting has 100% line coverage; publication has 98.77%. Five deliberate breaks were caught and restored with hash verification: double increments, ignored anchor, retaining one build, accepting a wrong source, and deleting a promoted release.</p>
-<p>Workflow lint passes apart from the documented <code>queue: max</code> field, which actionlint 1.7.12 does not yet recognize. Only that diagnostic was excluded; GitHub's live parser must still confirm it.</p>
-<p>First GitHub Windows run: pending. Merge publication and raw ZIP transfer: pending until merge. Real retention: pending until three successful pre-releases. Public launch and maintenance-branch operation: not performed or authorized now.</p>
+<p>Workflow lint passes apart from the documented <code>queue: max</code> field, which actionlint 1.7.12 does not yet recognize. Only that diagnostic was excluded. GitHub accepted the workflow and started the Windows job after Gabo approved it.</p>
+<p>The first Windows run and an unchanged retry failed at the native-window test's custom-sound selection, before packaging. This simulated test still called real PowerShell for its fixture drive. It now mocks that OS response alongside the registry response and shows the full reply on failure. Separate sound tests still exercise the real drive check; no app behavior changed. Windows confirmation is pending.</p>
+<p>Merge publication and raw ZIP transfer: pending until merge. Real retention: pending until three successful pre-releases. Public launch and maintenance-branch operation: not performed or authorized now.</p>
 <p><a href="protected-main-and-builds.md">Full handoff and sources</a> | <a href="../releasing.md">Everyday instructions and examples</a></p>
 </main>
 </body>
