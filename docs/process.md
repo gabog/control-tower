@@ -20,7 +20,8 @@ This file covers how work is agreed with Gabo, what needs his OK, and how change
 
 ## Issues, plans and mockups
 
-- Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues). Each pull request closes one issue, sometimes more, with `Closes #N` in its description. Each merge becomes the next pre-release, and an official release contains every pull request merged since the previous official release, so the issues those pull requests close say what a release contains.
+- Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues). Each pull request into `main` closes one issue, sometimes more, with `Closes #N` in its description. Each merge becomes the next pre-release, and an official release contains every pull request merged since the previous official release, so the issues those pull requests close say what a release contains.
+- A backport into a `release/*` branch cannot close an issue: GitHub closes issues only from pull requests into the default branch. The fix on `main` closes the issue, and the backport's description links that issue and the fix. If a separate issue tracks the backport, the session that opened the backport closes it after Gabo merges, with a link to the merged pull request.
 - The issue is the plan. It gives one type (below), the reason, the design and approved mockups the work must match, the code it touches and how it will be checked. Its title says what changes for people. Requests that arrive after the work starts are added to the issue. A longer write-up or mockups stay in the repository (mockups in `docs/ux/assets/`, rules in the style-guide topic), linked from the issue.
 - Every issue has exactly one type:
   - **New feature:** something people can do or see that Control Tower does not have today.

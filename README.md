@@ -2,7 +2,7 @@
 
 Control Tower is a desktop app for people working in several GitHub Copilot sessions at once. Open it separately from Copilot. It reads local records, shows outstanding questions at the top, and keeps a separate history of what happened while you were away.
 
-For a new checkout or session, start with the [contributor guide](AGENTS.md), [how we work](docs/process.md), [design decisions](docs/decisions.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Work is planned and tracked as [GitHub issues](https://github.com/gabog/control-tower/issues), and each pull request closes one or more of them. The plans in [docs/releases](docs/releases/) record earlier work, such as the [0.1.6 plan](docs/releases/0.1.6.html), and are not updated. **Major stays 0 until Gabo explicitly authorizes the public 1.x.x launch.**
+For a new checkout or session, start with the [contributor guide](AGENTS.md), [how we work](docs/process.md), [design decisions](docs/decisions.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Work is planned and tracked as [GitHub issues](https://github.com/gabog/control-tower/issues), and each pull request into `main` closes one or more of them. The plans in [docs/releases](docs/releases/) record earlier work, such as the [0.1.6 plan](docs/releases/0.1.6.html), and are not updated. **Major stays 0 until Gabo explicitly authorizes the public 1.x.x launch.**
 
 ## Install a build
 

@@ -6,7 +6,7 @@
 
 Work on a topic branch, open a pull request, and wait for **Windows test and package** to pass. If the target branch moved, merge it into the topic branch and run the checks again. Gabo reads the diff and selects **Squash and merge**. Sessions never merge for him. See [the full process](process.md#main-is-locked-every-change-is-a-pull-request).
 
-Each pull request closes one issue, sometimes more. Each merge builds the next number, for example:
+Each pull request into `main` closes one issue, sometimes more. Each merge builds the next number, for example:
 
 | What Gabo merges | Windows download |
 |---|---|
@@ -48,9 +48,9 @@ For example, after the public-launch version PR produces a checked `1.0.0`:
 
 1. Pause merges into `main`. Choose its latest successful build **at the current tip**, and check the downloaded package on Windows. Do not rebuild it for publication.
 2. With Gabo's authorization, create `release/1.0` at that exact tagged commit. Creating the branch checks the package but does not publish a duplicate.
-3. Gabo promotes that existing pre-release to a normal release and marks it Latest. Automation never promotes or demotes an official release. Its automatic notes cover only the merges since the previous pre-release, so he edits the release, chooses the previous official release as **Previous tag** (for the first official release, the oldest tag) and selects **Generate release notes**. The notes then list every pull request since that release.
+3. Gabo promotes that existing pre-release to a normal release and marks it Latest. Automation never promotes or demotes an official release. Its automatic notes cover only the merges since the previous pre-release, so he edits the release, chooses the previous official release as **Previous tag** and selects **Generate release notes**. The notes then list every pull request since that release. The first official release has no previous one: he chooses the oldest tag and adds the work merged up to and including it, because the generated notes start after that tag.
 4. Merge a PR setting the manifests to `1.1.0` before any other development merges. Its build is `1.1.0`, then `1.1.1`. Resume normal work.
-5. If `1.0.0` needs a fix, fix it on `main` first, then cherry-pick the fix with `-x` onto a **topic branch based on `release/1.0`** and open a PR against `release/1.0`. Do not copy the version-bump commit. Gabo squash-merges it; the branch builds `1.0.1`. He decides whether to promote it.
+5. If `1.0.0` needs a fix, fix it on `main` first, then cherry-pick the fix with `-x` onto a **topic branch based on `release/1.0`** and open a PR against `release/1.0`. Its description links the issue and the fix on `main` instead of closing the issue, because GitHub closes issues only from pull requests into `main` (see [process](process.md#issues-plans-and-mockups)). Do not copy the version-bump commit. Gabo squash-merges it; the branch builds `1.0.1`. He decides whether to promote it.
 
 The same procedure works for later minors. Release branches are maintenance lines, not feature branches, and are never merged back into `main`. Pausing merges during the cut prevents both lines allocating the same patch number. Choosing an older already-surpassed commit needs a separately agreed versioning plan.
 

@@ -4,7 +4,8 @@
 
 ## Issue
 
-<!-- Closes #<number> for each issue this pull request finishes, or "none". -->
+<!-- "Closes #<number>" for each issue this pull request finishes. Every pull request into main closes at least one issue.
+     A backport into a release/* branch links the issue and the fix on main instead, because GitHub closes issues only from pull requests into main. -->
 
 ## Checks I ran
 
