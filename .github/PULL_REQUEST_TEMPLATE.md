@@ -4,7 +4,7 @@
 
 ## Issue
 
-<!-- Closes #<number>, or "none". -->
+<!-- Closes #<number> for each issue this pull request finishes, or "none". -->
 
 ## Checks I ran
 
@@ -14,11 +14,12 @@
 - [ ] For a screen change: Impeccable design review done and a screenshot of the real app is attached (otherwise N/A)
 - [ ] For packaging or startup: the real package was built and opened (otherwise N/A)
 
-<!-- Write what you did not check, and why. -->
+<!-- Write what you did not check, and why. A check that can only happen after the merge becomes an issue. -->
 
 ## Documents updated
 
-<!-- README, process, decisions, UX style guide, release plan, or "none needed". -->
+<!-- README, process, decisions, UX style guide, or "none needed".
+     Documents describe main: no version numbers or release status. -->
 
 ## Notes for review
 

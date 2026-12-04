@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Control Tower 0.1.7: PR-only work and automatic Windows builds</title>
+<title>Control Tower: PR-only work and automatic Windows builds</title>
 <style>
 body{font:17px/1.6 "Segoe UI",sans-serif;max-width:850px;margin:40px auto;padding:0 20px;color:#173448;background:#edf3f6}
 a{color:#155b79}a:focus-visible{outline:3px solid #155b79;outline-offset:3px}
@@ -14,8 +14,8 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 </head>
 <body>
 <main>
-<h1>Control Tower 0.1.7: PR-only work and automatic Windows builds</h1>
-<p><strong>Approved to implement on 4 December 2026. Implemented in PR #17, which Gabo merged on 4 December 2026. The merge build published pre-release 0.1.7 with both Windows files once its failed release job was rerun (<a href="https://github.com/gabog/control-tower/issues/25">issue 25</a>). Real retention is still to check.</strong></p>
+<h1>Control Tower: PR-only work and automatic Windows builds</h1>
+<p><strong>Record.</strong> Approved to implement on 4 December 2026 and merged in <a href="https://github.com/gabog/control-tower/pull/17">PR #17</a> the same day. This plan records what was asked, decided and checked before the merge, and is not updated. Checks that could only happen after the merge are issues: <a href="https://github.com/gabog/control-tower/issues/25">#25</a> (each merge so far needed a manual rerun to publish) and <a href="https://github.com/gabog/control-tower/issues/26">#26</a> (only the two newest pre-releases are kept). The first merge build delivered the ZIP intact; <a href="https://github.com/gabog/control-tower/pull/22">PR #22</a> has that check.</p>
 <p>Stay private on Free. Use pull requests for every change. Keep major version 0 until Gabo authorizes the public 1.x.x launch. Keep only the two newest automated pre-releases.</p>
 <nav aria-label="Contents"><h2>Contents</h2><ol>
 <li><a href="#types">Item types</a></li>
@@ -26,8 +26,8 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 </ol></nav>
 <h2 id="types">Item types</h2>
 <table><thead><tr><th>Item</th><th>Type</th><th>Status</th></tr></thead><tbody>
-<tr><td>1. Get a numbered Windows download after every PR merge</td><td>Release engineering</td><td>Merged 4 December 2026; 0.1.7 and 0.1.8 published, each only after a manual rerun (<a href="https://github.com/gabog/control-tower/issues/25">issue 25</a>)</td></tr>
-<tr><td>2. Keep the ZIP intact when publishing downloads</td><td>Bug</td><td>Merged; checked with the 0.1.7 pre-release</td></tr>
+<tr><td>1. Get a numbered Windows download after every PR merge</td><td>Release engineering</td><td>Built</td></tr>
+<tr><td>2. Keep the ZIP intact when publishing downloads</td><td>Bug</td><td>Built</td></tr>
 </tbody></table>
 <h2 id="builds">1. Get a numbered Windows download after every PR merge</h2>
 <p><strong>Why:</strong> contributor-ready habits and a Windows download for every merged change, without upgrading to Pro. Written rules are not a technical lock.</p>
@@ -43,12 +43,12 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 <p><strong>Code:</strong> build-windows.yml, version.mjs, prereleases.mjs, their tests, main.test.mjs, both manifests, PR template and CODEOWNERS. Source instructions are in AGENTS, README, PRODUCT, process, decisions and releasing. No app UI changes or mockups.</p>
 <h2 id="zip">2. Keep the ZIP intact when publishing downloads</h2>
 <p><strong>Symptom:</strong> 0.1.6's publishing step could not find its ZIP. <strong>Cause inferred:</strong> the download action extracted a file uploaded without an extra archive. Add <code>skip-decompress: true</code> to both download steps. The first new build is 0.1.7, not a retry of 0.1.6.</p>
-<p><a href="https://github.com/gabog/control-tower/issues/8">Issue #8</a>. Only a real post-merge upload proves the ZIP transfer. Checked with the 0.1.7 pre-release on 4 December 2026.</p>
+<p><a href="https://github.com/gabog/control-tower/issues/8">Issue #8</a>. Only a real post-merge upload proves the ZIP transfer.</p>
 <h2 id="rollout">Rollout</h2>
 <ol>
 <li>One PR from <code>gabog/pull-requests-only</code>, excluding unrelated research. No protection-settings step now.</li>
 <li>Gabo reviews the green, up-to-date PR and squash-merges.</li>
-<li>Check 0.1.7's tag and downloads (done 4 December 2026); check real cleanup after the third pre-release.</li>
+<li>Check 0.1.7's tag and downloads; check real cleanup after the third pre-release.</li>
 <li>Defer paid plans, visibility and hard protection until Gabo requests them.</li>
 </ol>
 <h2 id="checks">Evidence and remaining checks</h2>
@@ -56,7 +56,7 @@ th,td{text-align:left;vertical-align:top;padding:12px;border:1px solid #c4d5de}c
 <p>Workflow lint passes apart from the documented <code>queue: max</code> field, which actionlint 1.7.12 does not yet recognize. Only that diagnostic was excluded. GitHub accepted the workflow and started the Windows job after Gabo approved it.</p>
 <p>The first Windows run and an unchanged retry failed at the native-window test's custom-sound selection, before packaging. That simulated test still called real PowerShell, with a 3-second limit, for its fixture drive, and timed out under the new suites' parallel load; main's unchanged workflow passed it on the same runner image. It now mocks that OS response, matching Node's promise shape. Separate sound tests still exercise the real drive check; no app behavior changed.</p>
 <p>The Windows check then passed on GitHub: version 0.1.7 from history, 377 of 377 tests, both files built, the packaged ZIP opened with synthetic sessions, and Setup.exe installed and uninstalled. Each PR run waited for Gabo's approval on GitHub before starting.</p>
-<p>Merge publication and raw ZIP transfer, checked 4 December 2026: Gabo merged PR #17 with a merge commit rather than Squash and merge; the first-parent version count still treated it as one change, and the next merge, PR #23, built 0.1.8 as expected. Run 47372400751 passed 377 of 377 tests and calculated 0.1.7. Its first release attempt failed with "Created draft v0.1.7 was not returned by GitHub; retry to recover it."; a rerun a minute later resumed the draft and published pre-release v0.1.7, tagged at the merge commit. The 0.1.8 merge run, 47404414303, failed and recovered the same way, so every publication so far has needed a manual rerun (<a href="https://github.com/gabog/control-tower/issues/25">issue 25</a>). The two-pre-release rule removes the 0.1.7 release page and files once a third pre-release is published; the tag stays. Its Setup.exe (120,586,674 bytes) and ZIP (158,348,380 bytes) match the build's own files in size; the downloaded ZIP opens and holds Control Tower.exe with packaged version 0.1.7. Neither file was installed on a Windows computer in this check. Real retention: pending until three successful pre-releases. Public launch and maintenance-branch operation: not performed or authorized now.</p>
+<p>Checks after the merge: see the record note at the top of this plan. Public launch and maintenance-branch operation: not performed or authorized now.</p>
 <p><a href="protected-main-and-builds.md">Full handoff and sources</a> | <a href="../releasing.md">Everyday instructions and examples</a></p>
 </main>
 </body>

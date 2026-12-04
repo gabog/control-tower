@@ -6,15 +6,15 @@
 
 Work on a topic branch, open a pull request, and wait for **Windows test and package** to pass. If the target branch moved, merge it into the topic branch and run the checks again. Gabo reads the diff and selects **Squash and merge**. Sessions never merge for him. See [the full process](process.md#main-is-locked-every-change-is-a-pull-request).
 
-Once this automation PR is squash-merged:
+Each pull request closes one issue, sometimes more. Each merge builds the next number, for example:
 
 | What Gabo merges | Windows download |
 |---|---|
-| This automation | `0.1.7` |
+| A change | `0.1.7` |
 | The next change | `0.1.8` |
 | Another change | `0.1.9` |
 
-Each merge, including documentation-only changes, starts a Windows build. Successful builds appear on [Releases](https://github.com/gabog/control-tower/releases) as **pre-releases** with a Setup.exe and portable ZIP. A pre-release is a development build, not a claim that the app is ready for public use.
+Each merge, including documentation-only changes, starts a Windows build. Successful builds appear on [Releases](https://github.com/gabog/control-tower/releases) as **pre-releases** with a Setup.exe and portable ZIP. A pre-release is a development build, not a claim that the app is ready for public use. GitHub writes each pre-release's notes, listing the pull requests merged since the previous release; each pull request names the issues it closes.
 
 PR checks build and open the actual ZIP using the existing synthetic Windows pilot, then check installer installation and removal. They never publish. A manual **Actions > Build Windows > Run workflow** also builds without publishing and keeps its files on the run page for one day.
 
@@ -42,13 +42,13 @@ Temporary Actions copies expire after one day, including manual builds. This is 
 
 ## When Gabo is ready for an official release
 
-No official release is authorized now. The first public line starts at Gabo's chosen `1.x.x`. Publishing a normal release and changing repository visibility are separate, explicit decisions.
+Only Gabo authorizes an official release. An official release contains every pull request merged since the previous official release. The first public line starts at Gabo's chosen `1.x.x`. Publishing a normal release and changing repository visibility are separate, explicit decisions.
 
 For example, after the public-launch version PR produces a checked `1.0.0`:
 
 1. Pause merges into `main`. Choose its latest successful build **at the current tip**, and check the downloaded package on Windows. Do not rebuild it for publication.
 2. With Gabo's authorization, create `release/1.0` at that exact tagged commit. Creating the branch checks the package but does not publish a duplicate.
-3. Gabo promotes that existing pre-release to a normal release and marks it Latest. Automation never promotes or demotes an official release.
+3. Gabo promotes that existing pre-release to a normal release and marks it Latest. Automation never promotes or demotes an official release. Its automatic notes cover only the merges since the previous pre-release, so he edits the release, chooses the previous official release as **Previous tag** (for the first official release, the oldest tag) and selects **Generate release notes**. The notes then list every pull request since that release.
 4. Merge a PR setting the manifests to `1.1.0` before any other development merges. Its build is `1.1.0`, then `1.1.1`. Resume normal work.
 5. If `1.0.0` needs a fix, fix it on `main` first, then cherry-pick the fix with `-x` onto a **topic branch based on `release/1.0`** and open a PR against `release/1.0`. Do not copy the version-bump commit. Gabo squash-merges it; the branch builds `1.0.1`. He decides whether to promote it.
 
@@ -60,6 +60,7 @@ The same procedure works for later minors. Release branches are maintenance line
 |---|---|
 | Tests, packaging or startup fails | Read the failing step. Retry a transient failure; fix code through another PR. Nothing is published by a failed build job. |
 | Upload or publication fails | Rerun the release job while its one-day artifacts exist. A matching automation-owned draft can resume. If artifacts expired, rerun all jobs at that same commit. |
+| Publication fails with "Created draft vX was not returned by GitHub" | A known problem ([#25](https://github.com/gabog/control-tower/issues/25)). Select **Re-run failed jobs** within one day; the rerun finds the draft and publishes it. |
 | Same version already published | The helper verifies the source tag and both assets. A valid retry does not replace binaries or change release status. |
 | Cleanup fails | Correct the permission/service problem, then retry. Existing good downloads are not overwritten. |
 | Tag names a different commit, or an old release was pruned | Stop. Do not move/delete the tag or change an old release. Inspect the history and resolve through a new version or correction PR. |
@@ -71,4 +72,4 @@ Full-history checkout is required for counting. Publication uses the exact build
 
 The app remains unsigned. No automatic app updater, macOS release build, paid-plan upgrade, repository-visibility change or GitHub branch-protection configuration is included. Before outside contributors arrive, review licensing, history/privacy and fork-workflow approval settings. GitHub does not allow an author to approve their own PR: for now Gabo's review means reading it and merging it, not submitting a self-approval.
 
-Implementation and evidence are recorded in the [0.1.7 handoff](releases/protected-main-and-builds.md).
+The plan that set up this routine, [PR-only work and automatic Windows builds](releases/protected-main-and-builds.md), records what was decided and checked before its merge.
