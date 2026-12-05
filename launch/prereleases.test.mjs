@@ -10,6 +10,7 @@ const execute = promisify(execFile);
 const sha = "a".repeat(40);
 const otherSha = "b".repeat(40);
 const marker = "<!-- control-tower:merge-build:v1 -->";
+const branchMarker = "<!-- control-tower:merge-build:v2 -->";
 const repo = "sample/control-tower";
 const root = `repos/${repo}/`;
 
@@ -32,7 +33,7 @@ function build(version, overrides = {}) {
 
 function buildFromBranch(version, branch, overrides = {}) {
     return build(version, {
-        body: `${marker}\n\nSource commit: \`${sha}\`\nSource branch: \`${branch}\`\n`,
+        body: `${branchMarker}\n\nSource commit: \`${sha}\`\nSource branch: \`${branch}\`\n`,
         ...overrides
     });
 }
@@ -153,7 +154,7 @@ test("publishes both exact artifacts as a non-latest pre-release at the full mer
     assert.deepEqual(await f.publish(fake), { tag: "v0.1.10", published: true, deleted: [] });
     assert.deepEqual(fake.mutations.map(operation), ["create", "upload", "edit"]);
     assert.match(fake.releases[0].body, new RegExp(sha));
-    assert.ok(fake.releases[0].body.includes(marker));
+    assert.ok(fake.releases[0].body.includes(branchMarker));
     const upload = fake.mutations[1];
     for (const name of names("0.1.10")) assert.ok(upload.includes(join(f.directory, name)));
 });
@@ -256,6 +257,77 @@ test("publishes release-branch provenance without pruning that release line", as
     assert.ok(fake.releases.find(item => item.tag_name === "v1.0.1").body.includes(
         "Source branch: `release/1.0`"
     ));
+});
+
+test("keeps a maintenance download through its publication, retry and the next main merge", async t => {
+    const maintenance = await fixture(t, "1.0.1");
+    const main = await fixture(t, "1.1.2");
+    maintenance.env.GITHUB_REF = "refs/heads/release/1.0";
+    const fake = github([buildFromBranch("1.1.0", "main"), buildFromBranch("1.1.1", "main")]);
+    const checkMaintenance = () => {
+        const release = fake.releases.find(item => item.tag_name === "v1.0.1");
+        assert.ok(release);
+        assert.deepEqual(release.assets.map(asset => asset.name), names("1.0.1"));
+        assert.ok(release.body.includes(branchMarker));
+        assert.ok(!release.body.includes(marker), "Older publishers must not recognize maintenance releases");
+    };
+
+    assert.deepEqual(await maintenance.publish(fake), { tag: "v1.0.1", published: true, deleted: [] });
+    checkMaintenance();
+    assert.deepEqual(await maintenance.publish(fake), { tag: "v1.0.1", published: false, deleted: [] });
+    checkMaintenance();
+    assert.deepEqual(await main.publish(fake), { tag: "v1.1.2", published: true, deleted: ["v1.1.0"] });
+    checkMaintenance();
+    assert.ok(fake.tags.has("v1.1.0"));
+});
+
+test("does not prune or count releases with missing or ambiguous branch metadata", async t => {
+    const f = await fixture(t);
+    const prefix = `${branchMarker}\nSource commit: \`${sha}\`\n`;
+    const ambiguous = [
+        build("2.0.1", { body: prefix }),
+        build("2.0.2", { body: `${prefix}Source branch: main` }),
+        build("2.0.3", { body: `${prefix}Source branch: \`main\`\nSource branch: \`main\`` }),
+        build("2.0.4", { body: `${prefix}Source branch: \`main\`\nSource branch: \`release/2.0\`` }),
+        build("2.0.5", { body: `${marker}\nSource commit: \`${sha}\`\nSource branch main` }),
+        build("2.0.6", { body: `${marker}\n${prefix}Source branch: \`main\`` })
+    ];
+    const fake = github([...ambiguous, build("0.1.7"), build("0.1.8"), build("0.1.9")]);
+    assert.deepEqual((await f.publish(fake)).deleted, ["v0.1.8", "v0.1.7"]);
+    for (const release of ambiguous) assert.ok(fake.releases.some(item => item.id === release.id));
+});
+
+test("rejects mismatched, missing or ambiguous branch provenance on creation and retry", async t => {
+    const f = await fixture(t);
+    const prefix = `${branchMarker}\nSource commit: \`${sha}\`\n`;
+    for (const suffix of [
+        "", "Source branch: `release/0.1`", "Source branch: main",
+        "Source branch: `main`\nSource branch: `main`",
+        "Source branch: `main`\nSource branch: `release/0.1`"
+    ]) {
+        const body = `${prefix}${suffix}`;
+        const invalidCreate = github([], { before: ({ args }) => args.includes("POST")
+            ? JSON.stringify(build("0.1.10", { id: 1000, draft: true, body })) : undefined });
+        await assert.rejects(f.publish(invalidCreate), /different source branch/);
+        assert.equal(invalidCreate.mutations.length, 1);
+
+        const invalidRetry = github([build("0.1.10", { body })]);
+        await assert.rejects(f.publish(invalidRetry), /different source branch/);
+        assert.equal(invalidRetry.mutations.length, 0);
+    }
+});
+
+test("refuses to retry a legacy-marked maintenance release", async t => {
+    const f = await fixture(t, "1.0.1");
+    f.env.GITHUB_REF = "refs/heads/release/1.0";
+    for (const body of [
+        `${marker}\nSource commit: \`${sha}\`\n`,
+        `${marker}\nSource commit: \`${sha}\`\nSource branch: \`release/1.0\``
+    ]) {
+        const fake = github([build("1.0.1", { body })]);
+        await assert.rejects(f.publish(fake), /different source branch/);
+        assert.equal(fake.mutations.length, 0);
+    }
 });
 
 test("pagination includes old releases and retained tags beyond the first page", async t => {
@@ -508,7 +580,9 @@ test("cleanup re-reads each candidate and protects promotions or other changed e
     const f = await fixture(t);
     const changes = [
         { prerelease: false }, { draft: true }, { body: "No longer managed" },
-        { assets: [] }, { tag_name: "v0.1.0" }, { id: "replacement" }
+        { assets: [] }, { tag_name: "v0.1.0" }, { id: "replacement" },
+        { body: `${branchMarker}\nSource commit: \`${sha}\`` },
+        { body: `${branchMarker}\nSource commit: \`${sha}\`\nSource branch: \`release/0.1\`` }
     ];
     for (const change of changes) {
         const fake = github([build("0.1.7"), build("0.1.8"), build("0.1.9"), build("0.1.10")], {

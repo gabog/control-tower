@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
-const marker = "<!-- control-tower:merge-build:v1 -->";
+const legacyMarker = "<!-- control-tower:merge-build:v1 -->";
+const branchMarker = "<!-- control-tower:merge-build:v2 -->";
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 function artifactNames(version) {
@@ -18,24 +19,28 @@ function completeAssets(release) {
             && Number.isSafeInteger(asset.size) && asset.size > 0));
 }
 
-function owned(release) {
-    return typeof release.body === "string" && release.body.includes(marker);
+function ownershipMarker(release) {
+    if (typeof release.body !== "string") return null;
+    const legacy = release.body.includes(legacyMarker);
+    const current = release.body.includes(branchMarker);
+    return legacy === current ? null : current ? branchMarker : legacyMarker;
 }
 
 function retainedBuild(release) {
-    return release.draft === false && release.prerelease === true && owned(release)
+    return release.draft === false && release.prerelease === true && ownershipMarker(release)
         && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(release.tag_name)
         && completeAssets(release);
 }
 
 function sourceBranchLines(release) {
-    return release.body.split(/\r?\n/).filter(line => /^Source branch(?::|$)/.test(line));
+    return release.body.split(/\r?\n/).filter(line => /^Source branch\b/i.test(line));
 }
 
 function retainedMainBuild(release) {
     if (!retainedBuild(release)) return false;
     const lines = sourceBranchLines(release);
-    return lines.length === 0 || (lines.length === 1 && lines[0] === "Source branch: `main`");
+    return (ownershipMarker(release) === legacyMarker && lines.length === 0)
+        || (lines.length === 1 && lines[0] === "Source branch: `main`");
 }
 
 function sourceBranch(ref, version) {
@@ -111,13 +116,20 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
             throw new Error(`Tag ${tag} does not point to source commit ${sha}; tags are never moved.`);
         }
     };
+    let expectedMarker;
     const checkOwnership = release => {
-        if (release.tag_name !== tag || !owned(release)) throw new Error(`Release ${tag} is not this automation's release.`);
+        const currentMarker = ownershipMarker(release);
+        if (release.tag_name !== tag || !currentMarker || (expectedMarker && currentMarker !== expectedMarker)) {
+            throw new Error(`Release ${tag} is not this automation's release.`);
+        }
+        expectedMarker = currentMarker;
         if (!release.body.split(/\r?\n/).includes(`Source commit: \`${sha}\``)) {
             throw new Error(`Release ${tag} records a different source commit.`);
         }
         const lines = sourceBranchLines(release);
-        if (lines.length && (lines.length !== 1 || lines[0] !== `Source branch: \`${branch}\``)) {
+        const legacyMain = currentMarker === legacyMarker && branch === "main" && lines.length === 0;
+        if ((currentMarker === legacyMarker && branch !== "main")
+            || (!legacyMain && (lines.length !== 1 || lines[0] !== `Source branch: \`${branch}\``))) {
             throw new Error(`Release ${tag} records a different source branch.`);
         }
         if (release.draft && (release.prerelease !== true || release.target_commitish?.toLowerCase() !== sha)) {
@@ -138,10 +150,11 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
     }
     if (tagExists) await verifyTag();
     if (!release) {
+        expectedMarker = branchMarker;
         release = JSON.parse(await gh(["api", `${root}/releases`, "--method", "POST",
             "--raw-field", `tag_name=${tag}`, "--raw-field", `target_commitish=${sha}`,
             "--raw-field", `name=Control Tower ${version}`,
-            "--raw-field", `body=${marker}\n\nSource commit: \`${sha}\`\nSource branch: \`${branch}\`\n`,
+            "--raw-field", `body=${branchMarker}\n\nSource commit: \`${sha}\`\nSource branch: \`${branch}\`\n`,
             "--field", "draft=true", "--field", "prerelease=true",
             "--raw-field", "make_latest=false", "--field", "generate_release_notes=true"]));
         if (!Number.isSafeInteger(release?.id) || release.id <= 0) {

@@ -34,7 +34,7 @@ A retry of the same commit gets the same number. Failed builds can leave gaps in
 
 ## Keep two main pre-releases
 
-After a new build is completely uploaded and published, automation keeps the **two highest version numbers** among completed automated pre-releases from `main`. Every completed automated pre-release from a `release/*` branch is excluded from cleanup and stays on Releases until Gabo promotes or deletes it. A release body records its source branch so cleanup can distinguish the two policies; older automated pre-releases without that line were published from `main`.
+After a new build is completely uploaded and published, automation keeps the **two highest version numbers** among completed automated pre-releases from `main`. Every completed automated pre-release from a `release/*` branch is excluded from cleanup and stays on Releases until Gabo promotes or deletes it. New releases use a distinct ownership marker and record their source branch; missing or ambiguous branch information excludes them from cleanup. The marker also prevents older workflow reruns from pruning those releases. Legacy automated pre-releases with the previous marker and no branch line were published from `main`.
 
 Example: after `0.1.9` publishes from `main`, retain the two highest `main` builds, such as `0.1.8` and `0.1.9`; remove older `main` release pages and binaries, but keep every release-branch build regardless of its version. A slower `main` build finishing later cannot replace a newer build. Source tags remain, so we can still identify each source commit.
 
