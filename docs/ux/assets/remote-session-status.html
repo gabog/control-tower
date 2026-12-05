@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control Tower: GitHub-hosted session status proposal</title>
+<style>
+:root{font:15px/1.45 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;color-scheme:dark;--bg:#0c1925;--page:#12293b;--surface:rgba(26,48,65,.72);--card:rgba(53,87,109,.72);--border:rgba(166,214,235,.3);--text:#f4faff;--muted:#c4dbe8;--accent:#9cddf5;--needs:#f09a97;--failed:#ff9b9b;--working:#80cdef;--done:#8edbb2;--waiting:#c5b2ee;--quiet:#b0c5d0;--popover:#1b3447;--shadow:0 8px 26px rgba(2,8,14,.32)}
+[data-theme=light]{color-scheme:light;--bg:#dde8f2;--page:#eaf2f8;--surface:rgba(255,255,255,.82);--card:rgba(255,255,255,.88);--border:rgba(53,94,135,.28);--text:#172e43;--muted:#3b536b;--accent:#175f8d;--needs:#ad4354;--failed:#b42332;--working:#226e9e;--done:#227047;--waiting:#7252a0;--quiet:#546a7a;--popover:#f8fcff;--shadow:0 8px 26px rgba(43,82,122,.14)}
+[data-theme=breeze]{color-scheme:light;--bg:#cde8e0;--page:#ddf0e9;--surface:rgba(245,255,252,.82);--card:rgba(249,255,253,.88);--border:rgba(34,114,109,.3);--text:#163b3b;--muted:#315958;--accent:#116967;--needs:#ac4352;--failed:#b42332;--working:#1f6c94;--done:#186d4d;--waiting:#705595;--quiet:#506b69;--popover:#f2fcf8;--shadow:0 8px 26px rgba(18,94,91,.16)}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text)}button,select{font:inherit;color:var(--text);background:var(--popover);border:1px solid var(--border);border-radius:8px;padding:7px 10px}button{cursor:pointer}button:disabled{cursor:not-allowed;color:var(--muted);background:var(--surface)}button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.proposal{padding:12px 18px;background:var(--popover);border-bottom:1px solid var(--border)}.proposal strong{color:var(--needs)}.proposal p{margin:3px 0}.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:8px}.controls label{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.window{max-width:1440px;margin:18px auto;padding:0 18px 22px;position:relative;min-height:320px}.top{height:48px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border)}.tower{color:var(--accent);font-size:19px}.live{color:var(--muted)}.search-preview{margin-left:auto;color:var(--muted);font-size:12px}.board-title{display:flex;justify-content:space-between;align-items:center;margin:15px 0 10px}.board-title h1{font-size:24px;margin:0}.board-title span,.note{font-size:12px;color:var(--muted)}
+.groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-right:432px}.board-title{margin-right:432px}.group{min-width:0;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:var(--shadow)}.group h2{display:flex;gap:8px;align-items:center;font-size:19px;margin:0 0 10px}.count{margin-left:auto;font-size:12px;color:var(--muted)}.card{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card);margin:8px 0}.card h3{margin:0 0 6px;font-size:15px}.card p{margin:4px 0;color:var(--muted);font-size:15px}.status{font-weight:650}.status.working{color:var(--working)}.status.needs{color:var(--needs)}.status.failed{color:var(--failed)}.status.stopped{color:var(--failed)}.status.waiting{color:var(--waiting)}.status.unknown{color:var(--quiet)}.mark{font-size:15px}
+.drawer{position:absolute;z-index:5;inset:48px 0 0 auto;width:min(420px,calc(100% - 16px));display:flex;flex-direction:column;overflow:auto;padding:16px;background:var(--popover);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow)}.drawer-head{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border)}.drawer-head h2{font-size:19px;margin:0}.drawer-head button{margin-left:auto;padding:3px 9px}.sample-note{margin:12px 0;color:var(--muted);font-size:12px}.sample-badge{font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:12px;padding:2px 7px;white-space:nowrap}.event{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}.event strong{font-size:15px}.event time{font-size:12px;color:var(--muted)}.event .icon{color:var(--accent)}.event[data-tone=needs] .icon{color:var(--needs)}.event[data-tone=bad] .icon{color:var(--failed)}.event[data-tone=working] .icon{color:var(--working)}
+.toast{position:fixed;z-index:8;right:24px;bottom:24px;width:min(350px,calc(100% - 36px));padding:12px 14px;border:1px solid #b7c1cc;border-radius:8px;background:#f8fafc;color:#18212b;box-shadow:0 12px 30px rgba(0,0,0,.28)}.toast[data-tone=bad]{border-color:#b42332}.toast-label{display:block;color:#526171;font-size:12px;margin-bottom:4px}.toast strong{display:block;font-size:15px}.toast p{margin:3px 0 0;color:#3f4b58;font-size:12px}
+.legend{max-width:900px;margin:0 auto 24px;padding:0 18px;color:var(--muted);font-size:12px}.legend p{margin:6px 0}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}[hidden]{display:none!important}
+@media(max-width:1050px){.groups{grid-template-columns:1fr}.group[hidden]{display:none}.board-title,.groups{margin-right:432px}}
+@media(max-width:760px){.window{padding-inline:10px}.board-title,.groups{margin-right:0}.groups{grid-template-columns:1fr}.drawer{position:static;width:100%;max-height:300px;margin-top:12px}.toast{position:static;width:100%;margin-top:12px}.search-preview{display:none}}
+@media(max-width:560px){.window{margin-top:8px}.search-preview{display:none}.proposal{padding:10px}.controls{gap:7px}}
+@media(prefers-reduced-motion:no-preference){button{transition:background .12s,border-color .12s}}
+</style>
+</head>
+<body>
+<section class="proposal" aria-label="Mockup notice">
+<p><strong>Not built · Proposal for issue #19 · Synthetic examples only</strong></p>
+<p>This page does not connect to GitHub, read session data, send alerts or control sessions. Only verified GitHub-hosted tasks are in scope.</p>
+<div class="controls">
+<label>Example state <select id="scenario" aria-label="Choose example state">
+<option value="working">Working</option><option value="needs">Needs you: input requested</option><option value="stopped">Stopped, if authoritative evidence exists</option><option value="failed">Failed, if authoritative evidence exists</option><option value="background">Background command running</option><option value="waiting">Idle with open pull request</option><option value="unknown">Status not confirmed: stale or unmatched</option>
+</select></label>
+<label>Theme <select id="theme" aria-label="Choose theme"><option value="dark">Dark</option><option value="light">Light</option><option value="breeze">Cool Breeze</option></select></label>
+<button id="restart" type="button">Simulate reconnect</button>
+<button id="transition" type="button">Simulate newly observed transition</button>
+<span class="note">Remote alerts reuse the existing Needs you toggle and selected sound.</span>
+</div>
+</section>
+<main class="window">
+<header class="top"><svg class="tower" aria-hidden="true" viewBox="0 0 32 32" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m3 9 13-5 13 5-4 9H7zM3 9l13 4 13-4M16 13v5m-6-7 2 7m10-7-2 7M12 18l-2 10h12l-2-10M8 28h16"/></svg><span class="live">Sample board</span><span class="search-preview" aria-hidden="true">Search is available in the live board</span><button id="drawer-toggle" type="button" aria-controls="notification-drawer" aria-expanded="true">Notifications · preview</button></header>
+<div class="board-title"><h1>Sessions</h1><span>Sample.Workshop · 3 shown</span></div>
+<section class="groups" aria-label="Board status groups">
+<section class="group" id="primary-group"><h2><span id="group-mark" class="mark">●</span><span id="group-name" aria-live="polite" aria-atomic="true">Working</span><span class="count" id="group-count" aria-live="polite">1</span></h2>
+<article class="card" id="session-card"><h3>Kit · update release notes</h3><p class="status working" id="card-status" role="status" aria-live="polite" aria-atomic="true">Working</p><p id="card-evidence">GitHub task matched to this session · in_progress</p><p id="card-extra">PR #4821 · open</p></article></section>
+<section class="group" id="waiting-group"><h2><span class="mark" style="color:var(--waiting)">●</span>Waiting on others <span class="count" id="waiting-count">1</span></h2>
+<article class="card"><h3>Kit · review-ready fix</h3><p class="status waiting">Waiting on others</p><p>PR #4817 · open, not draft</p><p>Task is confirmed idle; no higher-priority state</p></article></section>
+<section class="group"><h2><span class="mark" style="color:var(--quiet)">●</span>Quiet <span class="count">1</span></h2>
+<article class="card"><h3>Kit · local workspace notes</h3><p class="status">Quiet</p><p>Sample local session · no recent work</p></article></section>
+</section>
+<aside class="drawer" id="notification-drawer" aria-labelledby="history-title">
+<header class="drawer-head"><h2 id="history-title">Notifications</h2><span class="sample-badge">Sample history</span><button type="button" id="drawer-close" aria-label="Close Notifications preview">×</button></header>
+<p class="sample-note" id="history-note">Fictional examples only. A real feed would keep only transitions observed after monitoring begins; startup or reconnect adds no event.</p>
+<div id="events" aria-live="polite" aria-relevant="additions">
+<div class="event" data-tone="needs"><span class="icon" aria-hidden="true">●</span><strong>Kit · Input requested · sample transition</strong><time>Sample · 2 min</time></div>
+<div class="event" data-tone="bad"><span class="icon" aria-hidden="true">●</span><strong>Kit · Stopped · sample transition</strong><time>Sample · 8 min</time></div>
+</div>
+</aside>
+<aside class="toast" id="toast" hidden role="status" aria-live="polite" aria-atomic="true"><span class="toast-label">Simulated Windows alert · sample only</span><strong id="toast-title"></strong><p id="toast-copy"></p></aside>
+</main>
+<footer class="legend"><p><strong>Scope:</strong> This proposal shows only current status signals and observed status transitions. No question text, permissions, plan details, conversation history, model or cost is shown.</p><p><strong>Evidence rule:</strong> `idle`, an inaccessible task, stale data or a closed connection does not mean Stopped or Failed. A status remains unconfirmed unless a fresh, exact-match source establishes it.</p><p id="restart-note" role="status" aria-live="polite"></p></footer>
+<script>
+const cases={
+ working:{lane:"Working",tone:"working",evidence:"GitHub task · exact Copilot session ID match · in_progress",group:"Working",alert:false,record:true,extra:"PR #4821 · open"},
+ needs:{lane:"Needs you · Input requested",tone:"needs",evidence:"GitHub task · exact session ID match · waiting_for_user",group:"Needs you",alert:true,record:true,alertTitle:"Input requested",alertCopy:"Kit · GitHub reports that user input is needed.",extra:"Request type and contents are not shown"},
+ stopped:{lane:"Stopped · evidence required",tone:"stopped",evidence:"Exact session match · supported source confirms stop",group:"Stopped",alert:true,record:true,alertTitle:"Session stopped",alertCopy:"Kit · stop reported by a supported source.",extra:"Idle alone is not proof of a stop"},
+ failed:{lane:"Failed · evidence required",tone:"failed",evidence:"Exact session match · supported source confirms failure",group:"Failed",alert:true,record:true,alertTitle:"Session failed",alertCopy:"Kit · failure reported by a supported source.",extra:"Missing data is not a failure"},
+ background:{lane:"Working",tone:"working",evidence:"Background command active · exact session match · separate evidence required",group:"Working",alert:false,record:true,extra:"Do not mark Finished while confirmed work continues"},
+ waiting:{lane:"Waiting on others",tone:"waiting",evidence:"GitHub task · exact session ID match · idle; no higher-priority state",group:"Waiting on others",alert:false,record:true,extra:"PR #4821 · open, not draft"},
+ unknown:{lane:"Status not confirmed",tone:"unknown",evidence:"No exact session match, or task state is stale or inaccessible",group:"Status not confirmed",alert:false,record:false,extra:"PR facts do not confirm agent activity"}
+};
+const $=id=>document.getElementById(id);
+ function selectCase(key){const c=cases[key],card=$("session-card"),waiting=$("waiting-group");$("group-name").textContent=c.group;$("group-count").textContent="1";$("waiting-count").textContent=key==="waiting"?"2":"1";$("primary-group").hidden=key==="waiting";if(key==="waiting"){waiting.append(card)}else $("primary-group").append(card);$("card-status").textContent=c.lane;$("card-status").className=`status ${c.tone}`;$("card-evidence").textContent=c.evidence;$("card-extra").textContent=c.extra;$("group-mark").style.color=`var(--${c.tone==="stopped"||c.tone==="failed"?"failed":c.tone})`;$("transition").disabled=!c.record;$("toast").hidden=true;$("restart-note").textContent=key==="unknown"?"Unknown states are not added to history.":""}
+$("scenario").addEventListener("change",e=>selectCase(e.target.value));
+$("theme").addEventListener("change",e=>document.documentElement.dataset.theme=e.target.value);
+ $("restart").addEventListener("click",()=>{$("restart-note").textContent="Reconnected in this example. The current state remains visible; no history entry or alert was replayed.";});
+ $("drawer-toggle").addEventListener("click",()=>{const open=$("notification-drawer").hidden;$("notification-drawer").hidden=!open;$("drawer-toggle").setAttribute("aria-expanded",String(open));if(open)$("drawer-close").focus()});
+ $("drawer-close").addEventListener("click",()=>{$("notification-drawer").hidden=true;$("drawer-toggle").setAttribute("aria-expanded","false");$("drawer-toggle").focus()});
+ $("transition").addEventListener("click",()=>{const c=cases[$("scenario").value];if(!c.record)return;const row=document.createElement("div");row.className="event";row.dataset.tone=c.tone==="needs"?"needs":c.tone==="failed"||c.tone==="stopped"?"bad":c.tone;const icon=document.createElement("span");icon.className="icon";icon.setAttribute("aria-hidden","true");icon.textContent="●";const label=document.createElement("strong");label.textContent=`Kit · ${c.group} · simulated transition`;const time=document.createElement("time");time.textContent="Just now";row.append(icon,label,time);$("events").prepend(row);$("restart-note").textContent="A new transition was added to the sample history.";if(c.alert){$("toast-title").textContent=c.alertTitle;$("toast-copy").textContent=c.alertCopy;$("toast").dataset.tone=c.tone==="needs"?"needs":"bad";$("toast").hidden=false}else $("toast").hidden=true});
+ const params=new URLSearchParams(location.search),requestedTheme=params.get("theme"),requestedState=params.get("state"),showAlert=params.get("alert")==="1";
+if(["dark","light","breeze"].includes(requestedTheme)){$("theme").value=requestedTheme;document.documentElement.dataset.theme=requestedTheme}
+if(Object.hasOwn(cases,requestedState)){$("scenario").value=requestedState;selectCase(requestedState)}
+ if(showAlert&&cases[requestedState]?.alert)$("transition").click();
+</script>
+</body>
+</html>

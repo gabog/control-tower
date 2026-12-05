@@ -16,6 +16,7 @@ Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues
 | [Refresh timing](refresh-timing.md) | Update frequency and last check | Implemented |
 | [Board updates](board-updates.md) | Live hover summary and Board updates panel | Built |
 | [Local performance measurements](performance.md) | Local resource and timing history, About controls, privacy and baseline evidence | Built |
+| [GitHub-hosted remote session status](remote-session-status.md) | Exact task matching, status precedence, transition history and alerts | Proposal for review in [issue #19](https://github.com/gabog/control-tower/issues/19); not approved, no version assigned |
 | [Review process](review-process.md) | How a design change gets approved | In use |
 
 All samples live in [assets](assets/). The HTML samples are self-contained mockups that open in any browser; the PNG and GIF files are screenshots and recordings of them.
@@ -31,6 +32,12 @@ The readable plan embeds these examples and links to the standalone pages. They 
 - Item 8: [Recognizing an existing extended local folder path](assets/item-8-extended-folder-path.html).
 - Item 9: [Status order and timing settings](assets/item-9-status-and-timings.html).
 - Item 10: [Performance measurements in About](assets/item-10-performance-about.html).
+
+## Proposals under review
+
+These mockups belong to open issues. They are not approved and are not assigned to a version; the version is whatever the merge build calculates when the work ships.
+
+- [GitHub-hosted remote session status](assets/remote-session-status.html) for [issue #19](https://github.com/gabog/control-tower/issues/19). Synthetic data only; not built.
 
 ## Earlier approved mockups
 
