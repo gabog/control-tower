@@ -16,6 +16,8 @@ Each pull request into `main` closes one issue, sometimes more. Each merge build
 
 Each merge, including documentation-only changes, starts a Windows build. Successful builds appear on [Releases](https://github.com/gabog/control-tower/releases) as **pre-releases** with a Setup.exe and portable ZIP. A pre-release is a development build, not a claim that the app is ready for public use. GitHub writes each pre-release's notes, listing the pull requests merged since the previous release; each pull request names the issues it closes.
 
+Publication creates a draft through the GitHub API and reads it by the returned release ID, without waiting for the release list to include it. The helper checks ownership and source, uploads and verifies both files, then publishes. A normal merge needs no manual rerun.
+
 PR checks build and open the actual ZIP using the existing synthetic Windows pilot, then check installer installation and removal. They never publish. A manual **Actions > Build Windows > Run workflow** also builds without publishing and keeps its files on the run page for one day.
 
 ## Versions stay at 0 for now
@@ -60,7 +62,6 @@ The same procedure works for later minors. Release branches are maintenance line
 |---|---|
 | Tests, packaging or startup fails | Read the failing step. Retry a transient failure; fix code through another PR. Nothing is published by a failed build job. |
 | Upload or publication fails | Rerun the release job while its one-day artifacts exist. A matching automation-owned draft can resume. If artifacts expired, rerun all jobs at that same commit. |
-| Publication fails with "Created draft vX was not returned by GitHub" | A known problem ([#25](https://github.com/gabog/control-tower/issues/25)). Select **Re-run failed jobs** within one day; the rerun finds the draft and publishes it. |
 | Same version already published | The helper verifies the source tag and both assets. A valid retry does not replace binaries or change release status. |
 | Cleanup fails | Correct the permission/service problem, then retry. Existing good downloads are not overwritten. |
 | Tag names a different commit, or an old release was pruned | Stop. Do not move/delete the tag or change an old release. Inspect the history and resolve through a new version or correction PR. |

@@ -112,11 +112,15 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
     }
     if (tagExists) await verifyTag();
     if (!release) {
-        await gh(["release", "create", tag, "--repo", repo, "--draft", "--prerelease", "--latest=false",
-            "--target", sha, "--title", `Control Tower ${version}`, "--generate-notes",
-            "--notes", `${marker}\n\nSource commit: \`${sha}\`\n`]);
-        release = (await list("releases")).find(item => item.tag_name === tag);
-        if (!release) throw new Error(`Created draft ${tag} was not returned by GitHub; retry to recover it.`);
+        release = JSON.parse(await gh(["api", `${root}/releases`, "--method", "POST",
+            "--raw-field", `tag_name=${tag}`, "--raw-field", `target_commitish=${sha}`,
+            "--raw-field", `name=Control Tower ${version}`,
+            "--raw-field", `body=${marker}\n\nSource commit: \`${sha}\`\n`,
+            "--field", "draft=true", "--field", "prerelease=true",
+            "--raw-field", "make_latest=false", "--field", "generate_release_notes=true"]));
+        if (!Number.isSafeInteger(release?.id) || release.id <= 0) {
+            throw new Error(`Created draft ${tag} has no valid release ID; retry to recover it.`);
+        }
     }
     checkOwnership(release);
     let published = false;
