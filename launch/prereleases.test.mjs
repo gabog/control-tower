@@ -30,6 +30,10 @@ function build(version, overrides = {}) {
     };
 }
 
+function operation(args) {
+    return args[0] === "api" && args.includes("POST") ? "create" : args[1];
+}
+
 function github(initial = [], options = {}) {
     const releases = structuredClone(initial);
     const tags = new Map(releases.filter(item => !item.draft).map(item => [item.tag_name, { type: "commit", sha }]));
@@ -65,6 +69,29 @@ function github(initial = [], options = {}) {
             assert.ok(object, `Unexpected annotation ${endpoint}`);
             return JSON.stringify({ object });
         }
+        if (args[0] === "api" && endpoint === "releases" && method === "POST") {
+            const fields = Object.fromEntries(args.flatMap((arg, index) => {
+                if (arg !== "--field" && arg !== "--raw-field") return [];
+                const value = args[index + 1];
+                const separator = value.indexOf("=");
+                return [[value.slice(0, separator), value.slice(separator + 1)]];
+            }));
+            assert.equal(fields.target_commitish, sha);
+            assert.equal(fields.name, `Control Tower ${fields.tag_name.slice(1)}`);
+            for (const field of ["draft", "prerelease", "generate_release_notes"]) {
+                assert.ok(args.includes(`${field}=true`));
+                assert.equal(args[args.indexOf(`${field}=true`) - 1], "--field");
+            }
+            assert.ok(args.includes("make_latest=false"));
+            assert.equal(args[args.indexOf("make_latest=false") - 1], "--raw-field");
+            assert.equal(releases.find(item => item.tag_name === fields.tag_name), undefined);
+            const release = build(fields.tag_name.slice(1), {
+                id: 1000 + releases.length, draft: true, assets: [],
+                body: fields.body, target_commitish: fields.target_commitish
+            });
+            releases.push(release);
+            return JSON.stringify(release);
+        }
         if (args[0] === "api" && endpoint.startsWith("releases/")) {
             const index = releases.findIndex(item => String(item.id) === endpoint.slice("releases/".length));
             assert.notEqual(index, -1, `Missing release ${endpoint}`);
@@ -79,20 +106,7 @@ function github(initial = [], options = {}) {
         const version = tag.slice(1);
         let release = releases.find(item => item.tag_name === tag);
         assert.equal(args[args.indexOf("--repo") + 1], repo);
-        if (args[1] === "create") {
-            assert.equal(release, undefined);
-            assert.ok(args.includes("--draft"));
-            assert.ok(args.includes("--prerelease"));
-            assert.ok(args.includes("--latest=false"));
-            assert.ok(args.includes("--generate-notes"));
-            assert.equal(args[args.indexOf("--target") + 1], sha);
-            release = build(version, {
-                draft: true, assets: [],
-                body: args[args.indexOf("--notes") + 1],
-                target_commitish: args[args.indexOf("--target") + 1]
-            });
-            releases.push(release);
-        } else if (args[1] === "upload") {
+        if (args[1] === "upload") {
             assert.equal(release.draft, true, "Published assets must never be replaced");
             assert.ok(args.includes("--clobber"));
             const paths = args.filter(arg => arg.endsWith(".exe") || arg.endsWith(".zip"));
@@ -130,11 +144,49 @@ test("publishes both exact artifacts as a non-latest pre-release at the full mer
     f.env.GITHUB_SHA = sha.toUpperCase();
     const fake = github();
     assert.deepEqual(await f.publish(fake), { tag: "v0.1.10", published: true, deleted: [] });
-    assert.deepEqual(fake.mutations.map(args => args[1]), ["create", "upload", "edit"]);
+    assert.deepEqual(fake.mutations.map(operation), ["create", "upload", "edit"]);
     assert.match(fake.releases[0].body, new RegExp(sha));
     assert.ok(fake.releases[0].body.includes(marker));
     const upload = fake.mutations[1];
     for (const name of names("0.1.10")) assert.ok(upload.includes(join(f.directory, name)));
+});
+
+test("retains the published build when a stale release list omits it", async t => {
+    const f = await fixture(t);
+    let publishedStaleReads = 0;
+    const fake = github([build("0.1.8"), build("0.1.9")], { before: ({ endpoint, releases }) => {
+        if (endpoint === "releases?per_page=100" && releases.some(item =>
+            item.tag_name === "v0.1.10")) {
+            publishedStaleReads++;
+            return JSON.stringify([releases.filter(item => item.tag_name !== "v0.1.10")]);
+        }
+    } });
+    assert.deepEqual(await f.publish(fake), { tag: "v0.1.10", published: true, deleted: ["v0.1.8"] });
+    assert.equal(publishedStaleReads, 1, "The retention list must remain stale after publication");
+    assert.deepEqual(fake.releases.map(item => item.tag_name).sort(), ["v0.1.10", "v0.1.9"]);
+});
+
+test("checks ownership and source of the create response and re-reads the draft by ID", async t => {
+    const f = await fixture(t);
+    for (const change of [
+        { tag_name: "v0.1.11" }, { body: "Manual release" },
+        { body: `${marker}\nSource commit: \`${otherSha}\`` },
+        { target_commitish: otherSha }, { prerelease: false }
+    ]) {
+        const fake = github([], { before: ({ args }) => args.includes("POST")
+            ? JSON.stringify(build("0.1.10", { id: 1000, draft: true, ...change })) : undefined });
+        await assert.rejects(f.publish(fake), /not this automation|different source commit|exact source SHA/);
+        assert.equal(fake.mutations.length, 1, "An invalid create response must not trigger upload or cleanup");
+    }
+    let fail = true;
+    const fake = github([], { before: ({ endpoint }) => {
+        if (fail && endpoint === "releases/1000") throw new Error("draft read failed");
+    } });
+    await assert.rejects(f.publish(fake), /draft read failed/);
+    assert.equal(fake.mutations.length, 1);
+    fail = false;
+    assert.deepEqual(await f.publish(fake), { tag: "v0.1.10", published: true, deleted: [] });
+    assert.equal(fake.mutations.filter(args => args.includes("POST")).length, 1, "Retry must resume, not recreate");
 });
 
 test("publishes the explicitly supplied version without automatically bumping its major", async t => {
@@ -144,7 +196,7 @@ test("publishes the explicitly supplied version without automatically bumping it
         assert.deepEqual(await f.publish(fake), { tag: `v${version}`, published: true, deleted: [] });
         assert.equal(fake.releases[0].tag_name, `v${version}`);
         assert.deepEqual(fake.releases[0].assets.map(asset => asset.name), names(version));
-        assert.ok(fake.mutations[0].includes(`Control Tower ${version}`));
+        assert.ok(fake.mutations[0].includes(`name=Control Tower ${version}`));
     }
 });
 
@@ -345,7 +397,8 @@ test("create, upload or publication errors never trigger retention", async t => 
     const f = await fixture(t);
     for (const operation of ["create", "upload", "edit"]) {
         const fake = github([build("0.1.7"), build("0.1.8"), build("0.1.9")], { before: ({ args }) => {
-            if (args[0] === "release" && args[1] === operation) throw new Error(`${operation} failed`);
+            if ((args[0] === "release" && args[1] === operation)
+                || (operation === "create" && args.includes("POST"))) throw new Error(`${operation} failed`);
         } });
         await assert.rejects(f.publish(fake), new RegExp(`${operation} failed`));
         assert.equal(fake.mutations.filter(args => args.includes("DELETE")).length, 0);
@@ -356,13 +409,16 @@ test("create, upload or publication errors never trigger retention", async t => 
 
 test("a successful CLI exit is insufficient when the draft or complete uploaded assets are absent", async t => {
     const f = await fixture(t);
-    const missingDraft = github([], { before: ({ args }) => args[0] === "release" && args[1] === "create" ? "" : undefined });
-    await assert.rejects(f.publish(missingDraft), /Created draft.*not returned/);
+    for (const response of ["", "not json", "null", "{}", '{"id":0}', '{"id":"1000"}']) {
+        const missingDraft = github([], { before: ({ args }) => args.includes("POST") ? response : undefined });
+        await assert.rejects(f.publish(missingDraft), /JSON|Created draft.*valid release ID/);
+        assert.equal(missingDraft.mutations.length, 1);
+    }
     const incomplete = github([build("0.1.1"), build("0.1.2"), build("0.1.3")], {
         before: ({ args }) => args[0] === "release" && args[1] === "upload" ? "" : undefined
     });
     await assert.rejects(f.publish(incomplete), /incomplete uploads/);
-    assert.deepEqual(incomplete.mutations.map(args => args[1]), ["create", "upload"]);
+    assert.deepEqual(incomplete.mutations.map(operation), ["create", "upload"]);
     const stillDraft = github([], { before: ({ args }) => args[0] === "release" && args[1] === "edit" ? "" : undefined });
     await assert.rejects(f.publish(stillDraft), /not published with both complete assets/);
 });
