@@ -129,5 +129,5 @@ jobs:
           name: Control-Tower-${{ needs.build.outputs.version }}-Windows-x64.zip
           path: out
           skip-decompress: true
-      - name: Publish the pre-release and keep the newest two
+      - name: Publish the pre-release and prune old main builds
         run: node launch/prereleases.mjs

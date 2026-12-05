@@ -30,6 +30,13 @@ function build(version, overrides = {}) {
     };
 }
 
+function buildFromBranch(version, branch, overrides = {}) {
+    return build(version, {
+        body: `${marker}\n\nSource commit: \`${sha}\`\nSource branch: \`${branch}\`\n`,
+        ...overrides
+    });
+}
+
 function operation(args) {
     return args[0] === "api" && args.includes("POST") ? "create" : args[1];
 }
@@ -134,7 +141,7 @@ async function fixture(t, version = "0.1.10") {
     for (const name of names(version)) await writeFile(join(directory, name), "synthetic package");
     const env = {
         GITHUB_REPOSITORY: repo, GITHUB_SHA: sha, VERSION: version,
-        GH_TOKEN: "synthetic-token", ARTIFACT_DIR: directory
+        GH_TOKEN: "synthetic-token", GITHUB_REF: "refs/heads/main", ARTIFACT_DIR: directory
     };
     return { env, directory, publish: fake => publishPrerelease({ env, run: fake.run }) };
 }
@@ -200,7 +207,7 @@ test("publishes the explicitly supplied version without automatically bumping it
     }
 });
 
-test("keeps the highest two numeric versions globally, not the latest finish timestamps", async t => {
+test("keeps the highest two main versions, not the latest finish timestamps", async t => {
     const f = await fixture(t, "0.1.9");
     const fake = github([
         build("0.1.10", { published_at: "2026-01-01" }),
@@ -211,6 +218,44 @@ test("keeps the highest two numeric versions globally, not the latest finish tim
     assert.deepEqual(fake.releases.map(item => item.tag_name).sort(), ["v0.1.10", "v0.2.0"]);
     assert.ok(fake.tags.has("v0.1.9"), "An older build may prune itself, but never its tag");
     assert.ok(fake.tags.has("v0.1.8"));
+});
+
+test("keeps every release-branch pre-release while pruning main to its newest two", async t => {
+    const f = await fixture(t);
+    const fake = github([
+        build("0.1.7"), build("0.1.8"), build("0.1.9"),
+        buildFromBranch("1.0.1", "release/1.0"),
+        buildFromBranch("1.0.2", "release/1.0")
+    ]);
+
+    assert.deepEqual(await f.publish(fake), {
+        tag: "v0.1.10", published: true, deleted: ["v0.1.8", "v0.1.7"]
+    });
+    assert.deepEqual(fake.releases.map(item => item.tag_name).sort(), [
+        "v0.1.10", "v0.1.9", "v1.0.1", "v1.0.2"
+    ]);
+    assert.ok(fake.releases.find(item => item.tag_name === "v0.1.10").body.includes(
+        "Source branch: `main`"
+    ));
+});
+
+test("publishes release-branch provenance without pruning that release line", async t => {
+    const f = await fixture(t, "1.0.1");
+    f.env.GITHUB_REF = "refs/heads/release/1.0";
+    const fake = github([
+        build("0.1.7"), build("0.1.8"), build("0.1.9"),
+        buildFromBranch("1.0.0", "release/1.0")
+    ]);
+
+    assert.deepEqual(await f.publish(fake), {
+        tag: "v1.0.1", published: true, deleted: ["v0.1.7"]
+    });
+    assert.deepEqual(fake.releases.map(item => item.tag_name).sort(), [
+        "v0.1.8", "v0.1.9", "v1.0.0", "v1.0.1"
+    ]);
+    assert.ok(fake.releases.find(item => item.tag_name === "v1.0.1").body.includes(
+        "Source branch: `release/1.0`"
+    ));
 });
 
 test("pagination includes old releases and retained tags beyond the first page", async t => {
@@ -333,6 +378,9 @@ test("rejects missing or invalid required inputs before invoking gh", async t =>
         ["GITHUB_SHA", undefined, /GITHUB_SHA/],
         ["GITHUB_SHA", "abc123", /GITHUB_SHA/],
         ["GITHUB_SHA", "z".repeat(40), /GITHUB_SHA/],
+        ["GITHUB_REF", undefined, /GITHUB_REF/],
+        ["GITHUB_REF", "refs/heads/feature/test", /GITHUB_REF/],
+        ["GITHUB_REF", "refs/heads/release/1.0", /must match VERSION/],
         ["VERSION", undefined, /VERSION/],
         ["VERSION", "0.01.2", /strict X.Y.Z/],
         ["VERSION", "0.1.2-beta", /strict X.Y.Z/],

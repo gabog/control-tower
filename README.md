@@ -6,7 +6,7 @@ For a new checkout or session, start with the [contributor guide](AGENTS.md), [h
 
 ## Install a build
 
-Successful merge builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page as pre-releases. Only the two newest automated pre-releases are retained; official releases are kept. While the repository is private, only people with access to it can download them. Each pre-release's notes list the pull requests it adds.
+Successful merge builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page as pre-releases. Only the two newest automated `main` pre-releases are retained; automated builds from `release/*` branches stay until Gabo promotes or deletes them. Official releases are kept. While the repository is private, only people with access to it can download them. Each pre-release's notes list the pull requests it adds.
 
 - **Windows installer (recommended):** download `Control-Tower-<version>-Windows-x64-Setup.exe` and run it. It installs Control Tower for you only, without administrator rights, opens it, and adds it to the Start menu, the desktop and **Settings > Apps > Installed apps**. To upgrade, run a newer Setup.exe; it offers to close a running copy first and keeps your settings. Uninstalling from **Installed apps** also keeps Control Tower's settings.
 - **Windows portable ZIP:** extract the entire `Control-Tower-<version>-Windows-x64.zip`, then double-click `Control Tower.exe`. Keep the files beside it in the same folder.
@@ -85,7 +85,7 @@ Local rebuilds keep the committed starting version. `node launch/version.mjs` sh
 
 Every PR into `main` or a release branch runs **Windows test and package**: Node tests, the actual Windows build, a synthetic startup check of the portable ZIP, and installer installation/removal. Gabo reviews the green, up-to-date PR and uses **Squash and merge**. Sessions never merge or push directly to those branches, even though GitHub Free cannot enforce that lock.
 
-After each merge, **Build Windows** publishes both files as a pre-release and removes older automated pre-releases beyond the newest two. Official releases are untouched, and source tags remain. Temporary workflow copies expire after one day. **Run workflow** still makes an unpublished test build; there is no Publish checkbox.
+After each merge, **Build Windows** publishes both files as a pre-release. It retains only the two newest automated builds from `main`; builds from `release/*` branches remain until Gabo promotes or deletes them. Official releases are untouched, and source tags remain. Temporary workflow copies expire after one day. **Run workflow** still makes an unpublished test build; there is no Publish checkbox.
 
 Only Gabo promotes an official release or authorizes a release branch. The [release guide](docs/releasing.md#when-gabo-is-ready-for-an-official-release) explains the branch cut, the next minor reset and backport PRs. Builds remain unsigned, with no automatic updater or Mac release build.
 

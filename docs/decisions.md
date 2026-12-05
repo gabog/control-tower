@@ -853,6 +853,9 @@ Gabo accepted starting at 0.1.7. CI adds the number of subsequent first-parent c
 **Keep only two automated pre-releases; keep major 0 until public launch.** Decided 4 December 2026.
 Gabo said to keep the last two pre-release versions and remain on 0.x.x until he is ready to go public on 1.x.x. Cleanup keeps the two highest complete automated versions across branches, not the two most recently finished jobs, so an older delayed job cannot evict newer work. It removes release pages and binaries, never source tags, drafts, manual or official releases. Temporary Actions copies expire after one day; this does not guarantee staying inside the Free allowance. Major/minor changes and official promotions remain Gabo's decisions; changing repository visibility never bumps the major automatically.
 
+**Keep release-branch pre-releases until Gabo manages them.** Decided 5 December 2026.
+Issue [#30](https://github.com/gabog/control-tower/issues/30) changes cleanup to keep only the two highest automated pre-releases from `main`, while leaving every automated pre-release from `release/*` available until Gabo promotes or deletes it. Release metadata records the source branch so cleanup can apply the correct policy. This may accumulate assets across maintenance lines; Gabo owns their promotion and deletion. See [release rules](releasing.md#keep-two-main-pre-releases).
+
 **Cut maintenance branches from the shipped build, then advance main.** Approved 4 December 2026.
 When Gabo requests an official release, freeze merges, use the latest green build at main's tip, cut `release/<major>.<minor>` at that same commit, promote the tested download and merge a next-minor/reset-to-zero PR before resuming development. Fix on main first and use backport PRs. Never merge a maintenance branch back. The freeze avoids assigning the same version to different source on two lines. No official release, visibility change or maintenance branch is authorized now.
 
