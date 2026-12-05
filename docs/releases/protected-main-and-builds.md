@@ -1,6 +1,6 @@
-# Control Tower 0.1.7: PR-only work and automatic Windows builds
+# Control Tower: PR-only work and automatic Windows builds
 
-**Approved to implement on 4 December 2026. Implemented in [PR #17](https://github.com/gabog/control-tower/pull/17); Windows check passed. Not merged or published.**
+**Record.** Approved to implement on 4 December 2026 and merged in [PR #17](https://github.com/gabog/control-tower/pull/17) the same day. This plan records what was asked, decided and checked before the merge, and is not updated. Checks that could only happen after the merge are issues: [#25](https://github.com/gabog/control-tower/issues/25) (each merge so far needed a manual rerun to publish) and [#26](https://github.com/gabog/control-tower/issues/26) (only the two newest pre-releases are kept). The first merge build delivered the ZIP intact; [PR #22](https://github.com/gabog/control-tower/pull/22) has that check.
 
 Gabo chose to stay private on GitHub Free, follow PR-only rules through source instructions, keep the two newest pre-releases, and keep major version 0 until he explicitly authorizes the public `1.x.x` launch. He accepted the remaining examples, including starting at `0.1.7`, squash merging, updating branches before merge and keeping official releases separate.
 
@@ -10,8 +10,8 @@ For the short everyday explanation, read [Pull requests, builds and releases](..
 
 | Item | Type | Status |
 |---|---|---|
-| 1. Get a numbered Windows download after every PR merge | Release engineering | Implemented; Windows check passed |
-| 2. Keep the ZIP intact when publishing downloads | Bug | Implemented; live publication still to check |
+| 1. Get a numbered Windows download after every PR merge | Release engineering | Built |
+| 2. Keep the ZIP intact when publishing downloads | Bug | Built |
 
 Each item has exactly one type, using the definitions in the [0.1.6 plan](0.1.6.md#item-types).
 
@@ -57,8 +57,7 @@ Each item has exactly one type, using the definitions in the [0.1.6 plan](0.1.6.
 - First real GitHub Windows run and an unchanged retry failed at the native-window test's custom-sound selection, before packaging. That simulated test still called real PowerShell, with a 3-second limit, to check its fixture drive; with the new suites running in parallel it timed out. `main`'s unchanged workflow passed the same test on the same runner image, so the cause is this PR's extra test load. The test now mocks that OS response alongside the registry response, matching Node's `{ stdout, stderr }` promise shape (a first attempt returned a bare string and failed fast). The separate sound tests still exercise the real drive check. No application behavior changed.
 - Windows check passed on GitHub ([run 47363564744](https://github.com/gabog/control-tower/actions/runs/47363564744)): version `0.1.7` calculated from history; 377 of 377 tests passed; Setup.exe and the ZIP built; the packaged ZIP opened with synthetic sessions; Setup.exe installed and the uninstaller removed the app.
 - Every PR run so far waited for Gabo's approval on GitHub before starting (`action_required`).
-- Merge publication and raw ZIP transfer: pending until Gabo merges.
-- Real GitHub retention: pending until at least three successful pre-releases exist.
+- Checks after the merge: see the record note at the top of this plan.
 - Public release and release-branch operation: not performed; no authorization to release now.
 
 Earlier cloud-session research is unrelated and is excluded from this PR.

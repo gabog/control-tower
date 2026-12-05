@@ -107,7 +107,7 @@ The app was built with Electron 45.3.2, @electron/packager 20.3.0 and playwright
 ## Board groups and statuses
 
 **Group order.** Decided 23 November 2026; changed 24 November 2026 and 3 December 2026.
-The groups appear in this order: Pinned, Needs you, Ready to merge, Failed, Stopped, Working, Status not confirmed, Waiting on others, Finished, Quiet, Can be archived, then the hidden Snoozed and Dismissed groups. Ready to merge comes right after Needs you because action comes first and the group lasts after the session ends. In code, watch-sessions/cards.mjs decides the lanes in the order needs, failed, stopped, working, unknown, waiting, done, quiet, archive, and Ready to merge comes from readyPlacement in board/board-model.js. Gabo rejected Pinned before Needs you, a Ready to merge chip only, a Ready to merge group inside Needs you, and a ready lane inside cards.mjs. See [DESIGN.md](../DESIGN.md) and [session-transitions.md](ux/session-transitions.md).
+The groups appear in this order: Needs you, Ready to merge, Failed, Stopped, Pinned, Working, Finished, Waiting on others, Status not confirmed, Quiet, Can be archived, then the hidden Snoozed and Dismissed groups (the groups list in board/app.js). Ready to merge comes right after Needs you because action comes first and the group lasts after the session ends. A status is decided in a different order: watch-sessions/cards.mjs checks the lanes in the order needs, failed, stopped, working, unknown, waiting, done, quiet, archive, and Ready to merge comes from readyPlacement in board/board-model.js. Gabo rejected Pinned before Needs you, a Ready to merge chip only, a Ready to merge group inside Needs you, and a ready lane inside cards.mjs. See [DESIGN.md](../DESIGN.md) and [session-transitions.md](ux/session-transitions.md).
 
 **Failed means an error.** Decided 22 November 2026.
 A session goes to Failed only when its interruption reason is an error. Any other interruption makes it Stopped.
@@ -788,12 +788,6 @@ Two reviewers run the Impeccable design critique separately, and their findings 
 **Recent feedback apart from the backlog.** Decided 24 November 2026.
 Recent feedback is kept apart from the older backlog and is never added to the backlog silently. GitHub management and readiness to go public became backlog item 21 on 23 November 2026.
 
-**HTML plan.** Decided 25 November 2026.
-An HTML copy of the plan sits beside the Markdown plan and embeds the Live mockup. A portable copy with generic host names lives in the UX guide. Gabo rejected a plan kept only in a chat and a mockup in an opaque sandbox. See [0.1.6.html](releases/0.1.6.html).
-
-**Plan layout.** Decided 25 November 2026.
-The plan is a numbered list of items, each with Status, Why, Mock or code docs, and Done when, followed by Removed, Deferred and Later backlog. Gabo rejected tables. See the [0.1.6 plan](releases/0.1.6.md).
-
 **Item types.** Decided 30 November 2026.
 Plan items have seven types: new feature, improvement, bug, regression, design decision, test work and release engineering. A bug has a Cause field. Items have no priority, and titles are plain sentences of what the person sees. Gabo rejected investigation and instrumentation types, priorities and grouping by type.
 
@@ -806,8 +800,8 @@ Each item gets its own mockup that stands alone, uses the theme tokens and real 
 **Noun headings.** Decided 3 December 2026.
 Question-word labels in the documents were renamed to noun labels. The app label "How updates work" stays.
 
-**Plan status lines.** Decided 3 December 2026.
-Status lines say "merged into main on 3 December 2026, not released yet", and a dated note keeps the approval history. See the [0.1.6 plan](releases/0.1.6.md).
+**Issues are the plan; documents describe `main`.** Decided 4 December 2026.
+Gabo asked why a plan named specific versions and asked for a more durable way. Each pull request into `main` closes one issue, sometimes more; each merge becomes the next pre-release, and an official release contains every pull request merged since the previous official release. So work is planned in GitHub issues, each with one of the item types above, instead of a plan for each version. Documents describe what is on `main` and never say which version contains something, whether it is released or that a check is pending, because the next merge makes such lines wrong. GitHub keeps those facts on pull requests, tags and releases, and a check that can only happen after a merge becomes an issue. The plans already in `docs/releases/` are records and are not updated. Version numbers appear only as examples, as in [releasing](releasing.md). See [process](process.md#issues-plans-and-mockups). Rejected: correcting status lines after every merge, which went stale within a day ([issue 14](https://github.com/gabog/control-tower/issues/14)).
 
 **Branch names.** Decided 3 December 2026.
 Branches are named gabog/<topic>. See [AGENTS.md](../AGENTS.md).
@@ -820,6 +814,12 @@ Numbered build folders are not allowed. See [AGENTS.md](../AGENTS.md).
 **Items keep their numbers.** On 30 November 2026 items kept their original numbers. On 2 December 2026 they were renumbered.
 
 **Plan footer text.** The plan's footer status text was replaced by status lines on each item on 3 December 2026.
+
+**HTML plan.** From 25 November 2026 each version's plan had an HTML copy beside the Markdown handoff that embedded the Live mockup; a portable copy with generic host names lives in the UX guide. Gabo rejected a plan kept only in a chat and a mockup in an opaque sandbox. Issues replaced version plans on 4 December 2026. See [0.1.6.html](releases/0.1.6.html).
+
+**Plan layout.** From 25 November 2026 the plan was a numbered list of items, each with Status, Why, Mock or code docs, and Done when, followed by Removed, Deferred and Later backlog. Gabo rejected tables. Issues replaced version plans on 4 December 2026. See the [0.1.6 plan](releases/0.1.6.md).
+
+**Plan status lines.** On 3 December 2026 status lines said "merged into main on 3 December 2026, not released yet", with a dated note keeping the approval history. From 4 December 2026 every merge published a pre-release, so these lines went stale at once; documents stopped carrying release status that day.
 
 ### Rejected
 

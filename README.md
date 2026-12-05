@@ -2,11 +2,11 @@
 
 Control Tower is a desktop app for people working in several GitHub Copilot sessions at once. Open it separately from Copilot. It reads local records, shows outstanding questions at the top, and keeps a separate history of what happened while you were away.
 
-For a new checkout or session, start with the [contributor guide](AGENTS.md), [how we work](docs/process.md), [design decisions](docs/decisions.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Remaining work is tracked as [GitHub issues](https://github.com/gabog/control-tower/issues). The [0.1.7 plan](docs/releases/protected-main-and-builds.html) and [handoff](docs/releases/protected-main-and-builds.md) cover PR-only work and automatic Windows pre-releases. The app features built in 0.1.6 remain described in the [0.1.6 plan](docs/releases/0.1.6.html). **Major stays 0 until Gabo explicitly authorizes the public 1.x.x launch.**
+For a new checkout or session, start with the [contributor guide](AGENTS.md), [how we work](docs/process.md), [design decisions](docs/decisions.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Work is planned and tracked as [GitHub issues](https://github.com/gabog/control-tower/issues), and each pull request into `main` closes one or more of them. The plans in [docs/releases](docs/releases/) record earlier work, such as the [0.1.6 plan](docs/releases/0.1.6.html), and are not updated. **Major stays 0 until Gabo explicitly authorizes the public 1.x.x launch.**
 
 ## Install a build
 
-Successful merge builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page as pre-releases. Only the two newest automated pre-releases are retained; official releases are kept. While the repository is private, only people with access to it can download them. See the [rollout evidence](docs/releases/protected-main-and-builds.md#evidence-and-remaining-checks) for what has actually been published and checked.
+Successful merge builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page as pre-releases. Only the two newest automated pre-releases are retained; official releases are kept. While the repository is private, only people with access to it can download them. Each pre-release's notes list the pull requests it adds.
 
 - **Windows installer (recommended):** download `Control-Tower-<version>-Windows-x64-Setup.exe` and run it. It installs Control Tower for you only, without administrator rights, opens it, and adds it to the Start menu, the desktop and **Settings > Apps > Installed apps**. To upgrade, run a newer Setup.exe; it offers to close a running copy first and keeps your settings. Uninstalling from **Installed apps** also keeps Control Tower's settings.
 - **Windows portable ZIP:** extract the entire `Control-Tower-<version>-Windows-x64.zip`, then double-click `Control Tower.exe`. Keep the files beside it in the same folder.
@@ -44,7 +44,7 @@ Local histories come from `COPILOT_HOME` (normally `.copilot` in your home folde
 
 Preferences and locally remembered activity go in the app's own user-data directory, not in Copilot's home. `CONTROL_TOWER_USER_DATA` overrides that location for a test or a separate profile. There is no shared service or usage telemetry. The board listens only on `127.0.0.1`. Do not share its private address, app settings, history or real screenshots.
 
-Built for 0.1.6, not released: [local performance measurements](docs/releases/0.1.6.html#performance) record Control Tower's resource use and operation timings on this computer. About shows "Performance on this computer" for the current window state's last 5 minutes, with a "Record performance on this computer" switch (on by default; a saved off choice is kept), a report you review before saving it through the Save dialog, and a confirmed "Clear saved measurements". History is kept for at most 7 days and 10 MiB. No session text or private identifiers, automatic upload or external telemetry service is included. The [measurement contract](docs/ux/performance.md) defines the defaults, About behavior and evidence required before choosing later optimizations.
+[Local performance measurements](docs/releases/0.1.6.html#performance) record Control Tower's resource use and operation timings on this computer. About shows "Performance on this computer" for the current window state's last 5 minutes, with a "Record performance on this computer" switch (on by default; a saved off choice is kept), a report you review before saving it through the Save dialog, and a confirmed "Clear saved measurements". History is kept for at most 7 days and 10 MiB. No session text or private identifiers, automatic upload or external telemetry service is included. The [measurement contract](docs/ux/performance.md) defines the defaults, About behavior and evidence required before choosing later optimizations.
 
 Desktop deep links require the Copilot desktop app. Local folder actions use Windows Terminal or Terminal on Mac. Ordinary web links use your external browser. For an existing Windows Edge profile named `Default`, set `CONTROL_TOWER_EDGE_PATH` to the full path of the installed Edge executable. A branch link requires a known Git origin, a tracked branch and a remote check using the existing `gh` sign-in when clicked. Other GitHub Enterprise Server hosts can be allowed by setting `CONTROL_TOWER_GITHUB_HOST` to the exact hostname. No sign-in is started by the monitor.
 
@@ -75,7 +75,7 @@ The app icon uses the existing tower symbol. Its editable source and Windows, ma
 
 ## Versioning
 
-The first automatic merge build is **0.1.7**, then **0.1.8**, **0.1.9**, and so on. The workflow calculates the patch from the merged commit's history and stamps its temporary checkout; it never pushes version commits to `main`. Retrying a commit keeps its number. Do not manually raise the patch for an ordinary change.
+Each merge builds the next patch number, for example **0.1.8**, then **0.1.9**, and so on. The workflow calculates the patch from the merged commit's history and stamps its temporary checkout; it never pushes version commits to `main`. Retrying a commit keeps its number. Do not manually raise the patch for an ordinary change.
 
 Gabo owns major and minor. Major stays **0** for private development; the public launch will start his chosen **1.x.x** line, only when he explicitly requests it. Minor or major changes update both manifests in a PR using `npm version <chosen-version> --no-git-tag-version --ignore-scripts`.
 
@@ -89,4 +89,4 @@ After each merge, **Build Windows** publishes both files as a pre-release and re
 
 Only Gabo promotes an official release or authorizes a release branch. The [release guide](docs/releasing.md#when-gabo-is-ready-for-an-official-release) explains the branch cut, the next minor reset and backport PRs. Builds remain unsigned, with no automatic updater or Mac release build.
 
-Historical note: the first Publish run for 0.1.6, [run 47211985359](https://github.com/gabog/control-tower/actions/runs/47211985359), failed at ZIP transfer. This workflow preserves raw downloads with `skip-decompress: true`; the [0.1.7 handoff](docs/releases/protected-main-and-builds.md) records the remaining live check.
+The release job downloads the build's Setup.exe and ZIP unchanged (`skip-decompress: true`), so the published ZIP is the one the checks opened.
