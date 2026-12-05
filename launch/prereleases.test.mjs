@@ -151,17 +151,19 @@ test("publishes both exact artifacts as a non-latest pre-release at the full mer
     for (const name of names("0.1.10")) assert.ok(upload.includes(join(f.directory, name)));
 });
 
-test("publishes when the release list omits the newly created draft", async t => {
+test("retains the published build when a stale release list omits it", async t => {
     const f = await fixture(t);
-    let staleReads = 0;
-    const fake = github([], { before: ({ endpoint, releases }) => {
-        if (endpoint === "releases?per_page=100" && releases.some(item => item.draft)) {
-            staleReads++;
-            return "[[]]";
+    let publishedStaleReads = 0;
+    const fake = github([build("0.1.8"), build("0.1.9")], { before: ({ endpoint, releases }) => {
+        if (endpoint === "releases?per_page=100" && releases.some(item =>
+            item.tag_name === "v0.1.10" && !item.draft)) {
+            publishedStaleReads++;
+            return JSON.stringify([releases.filter(item => item.tag_name !== "v0.1.10")]);
         }
     } });
-    assert.deepEqual(await f.publish(fake), { tag: "v0.1.10", published: true, deleted: [] });
-    assert.equal(staleReads, 0, "The created draft must be read by ID, not rediscovered through the list");
+    assert.deepEqual(await f.publish(fake), { tag: "v0.1.10", published: true, deleted: ["v0.1.8"] });
+    assert.equal(publishedStaleReads, 1, "The retention list must remain stale after publication");
+    assert.deepEqual(fake.releases.map(item => item.tag_name).sort(), ["v0.1.10", "v0.1.9"]);
 });
 
 test("checks ownership and source of the create response and re-reads the draft by ID", async t => {
