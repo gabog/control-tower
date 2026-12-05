@@ -156,7 +156,7 @@ test("retains the published build when a stale release list omits it", async t =
     let publishedStaleReads = 0;
     const fake = github([build("0.1.8"), build("0.1.9")], { before: ({ endpoint, releases }) => {
         if (endpoint === "releases?per_page=100" && releases.some(item =>
-            item.tag_name === "v0.1.10" && !item.draft)) {
+            item.tag_name === "v0.1.10")) {
             publishedStaleReads++;
             return JSON.stringify([releases.filter(item => item.tag_name !== "v0.1.10")]);
         }
