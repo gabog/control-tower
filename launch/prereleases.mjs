@@ -144,7 +144,9 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
     if (release.draft || !completeAssets(release)) throw new Error(`Release ${tag} is not published with both complete assets.`);
     await verifyTag();
 
-    const obsolete = (await list("releases")).filter(retainedBuild).sort(newestFirst).slice(2);
+    const listedReleases = await list("releases");
+    if (!listedReleases.some(item => item.id === release.id)) listedReleases.push(release);
+    const obsolete = listedReleases.filter(retainedBuild).sort(newestFirst).slice(2);
     // Keep this run's release until other cleanup succeeds, so a failed cleanup can be retried.
     obsolete.sort((left, right) => Number(left.id === release.id) - Number(right.id === release.id));
     const deleted = [];
