@@ -32,11 +32,13 @@ The committed `package.json` and `package-lock.json` hold a **starting version**
 
 A retry of the same commit gets the same number. Failed builds can leave gaps in the downloadable versions; never reuse a number for different source code. Local `npm start` and ordinary `npm run package` keep the committed starting version. To see the calculated number, run `node launch/version.mjs` in a full checkout; do not commit a calculated patch bump. PR preview numbers are provisional until squash merge.
 
-## Keep two pre-releases
+## Keep two main pre-releases
 
-After a new build is completely uploaded and published, automation keeps the **two highest version numbers** among its completed pre-releases, across all release lines.
+After a new build is completely uploaded and published, automation keeps the **two highest version numbers** among completed automated pre-releases from `main`. Every completed automated pre-release from a `release/*` branch is excluded from cleanup and stays on Releases until Gabo promotes or deletes it.
 
-Example: after `0.1.9` publishes, retain `0.1.8` and `0.1.9`; remove the automated `0.1.7` release page and its binaries. Its Git tag remains, so we can still identify the source. A slower `0.1.7` build finishing later cannot replace a newer build.
+New releases record their source branch and carry the v2 ownership marker, which requires one exact branch line for publication, retries and cleanup. New `main` releases also carry the v1 marker so an older workflow finishing late or retrying still counts them toward its two-build limit. Maintenance releases carry only v2, so older publishers cannot delete them. The current publisher excludes missing, malformed, duplicate or conflicting branch metadata from cleanup and refuses to adopt it on retry. Only legacy v1-only releases with no branch line are treated as older `main` builds. Historical publishers do not validate branch metadata; they recognize v1, while the v2 marker alone protects maintenance downloads from them.
+
+Example: after `0.1.9` publishes from `main`, retain the two highest `main` builds, such as `0.1.8` and `0.1.9`; remove older `main` release pages and binaries, but keep every release-branch build regardless of its version. A slower `main` build finishing later cannot replace a newer build. Source tags remain, so we can still identify each source commit.
 
 Official releases, drafts and manually created releases are never pruned. A failed upload does not delete the previous good builds. Cleanup failures are reported as failed workflow jobs, not hidden. Promote a build before merging more work if it must be retained permanently.
 
@@ -52,7 +54,7 @@ For example, after the public-launch version PR produces a checked `1.0.0`:
 2. With Gabo's authorization, create `release/1.0` at that exact tagged commit. Creating the branch checks the package but does not publish a duplicate.
 3. Gabo promotes that existing pre-release to a normal release and marks it Latest. Automation never promotes or demotes an official release. Its automatic notes cover only the merges since the previous pre-release, so he edits the release, chooses the previous official release as **Previous tag** and selects **Generate release notes**. The notes then list every pull request since that release. The first official release has no previous one: he chooses the oldest tag and adds the work merged up to and including it, because the generated notes start after that tag.
 4. Merge a PR setting the manifests to `1.1.0` before any other development merges. Its build is `1.1.0`, then `1.1.1`. Resume normal work.
-5. If `1.0.0` needs a fix, fix it on `main` first, then cherry-pick the fix with `-x` onto a **topic branch based on `release/1.0`** and open a PR against `release/1.0`. Its description links the issue and the fix on `main` instead of closing the issue, because GitHub closes issues only from pull requests into `main` (see [process](process.md#issues-plans-and-mockups)). Do not copy the version-bump commit. Gabo squash-merges it; the branch builds `1.0.1`. He decides whether to promote it.
+5. If `1.0.0` needs a fix, fix it on `main` first, then cherry-pick the fix with `-x` onto a **topic branch based on `release/1.0`** and open a PR against `release/1.0`. Its description links the issue and the fix on `main` instead of closing the issue, because GitHub closes issues only from pull requests into `main` (see [process](process.md#issues-plans-and-mockups)). Do not copy the version-bump commit. Gabo squash-merges it; the branch builds `1.0.1`. That build remains available through later `main` merges until Gabo promotes or deletes it.
 
 The same procedure works for later minors. Release branches are maintenance lines, not feature branches, and are never merged back into `main`. Pausing merges during the cut prevents both lines allocating the same patch number. Choosing an older already-surpassed commit needs a separately agreed versioning plan.
 
