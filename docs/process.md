@@ -109,6 +109,8 @@ GitHub does not lock `main` for us yet: the repository is private on the Free pl
 
 ### Other rules
 
+- Source code and documentation use the [MIT license](../LICENSE), which permits reuse, modification and redistribution, including commercial use, while requiring the copyright and license notice to be kept. Dependencies keep their own licenses.
+- Only the repository owner, `gabog`, has write access, merges changes and publishes releases. Other people may fork the repository and propose changes through pull requests; reuse permission is not permission to change this repository.
 - Commits, pushes and anything that needs a sign-in each need Gabo's go-ahead. The approved workflow publishes development pre-releases after merges and keeps the newest two; only Gabo promotes an official release or authorizes a maintenance branch or public launch.
 - Branches are named `gabog/<topic>`, and he confirms the name first.
 - When a push is refused, merge the remote branch in. Never rebase or force-push a branch that has been pushed.
