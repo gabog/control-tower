@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { createSounds } from "./sounds.mjs";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
 
+// Fixtures can sit on a non-system drive, where the real check starts PowerShell with a 3-second limit.
+const fixedDrive = () => true;
+
 test("installed and picked sounds stay private, play once, and disclose missing files", async t => {
-    const root = await nativeFixture(t), sounds = createSounds(root, { LOCALAPPDATA: root, SystemRoot: root });
+    const root = await nativeFixture(t), sounds = createSounds(root, { LOCALAPPDATA: root, SystemRoot: root }, fixedDrive);
     const dir = join(root, "Programs", "GitHub Copilot", "sounds"), windows = join(root, "Media");
     await mkdir(dir, { recursive: true }); await mkdir(windows);
     const wav = Buffer.from("RIFF\0\0\0\0WAVEdata"), path = join(root, "Private ü.wav");
@@ -33,7 +36,7 @@ test("installed and picked sounds stay private, play once, and disclose missing 
 });
 
 test("picker rejects remote, disguised and oversized files without replacing a previous choice", async t => {
-    const root = await nativeFixture(t), sounds = createSounds(root, {}), good = join(root, "valid.ogg"), bad = join(root, "bad.wav");
+    const root = await nativeFixture(t), sounds = createSounds(root, {}, fixedDrive), good = join(root, "valid.ogg"), bad = join(root, "bad.wav");
     await writeFile(good, "OggS"); await writeFile(bad, "not a wave");
     await sounds.pick("finishedSound", () => good);
     await assert.rejects(createSounds(root, {}, () => false).pick("needsSound", () => good), /local WAV/);
