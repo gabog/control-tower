@@ -2,7 +2,7 @@
 
 ## The everyday routine
 
-**No direct commits or pushes to `main` or `release/*`.** GitHub Free does not enforce this for our private repository; these are instructions for every session, not a server-side lock.
+**No direct commits or pushes to `main` or `release/*`.** No GitHub branch protection enforces this yet; these are instructions for every session, not a server-side lock.
 
 Work on a topic branch, open a pull request, and wait for **Windows test and package** to pass. If the target branch moved, merge it into the topic branch and run the checks again. Gabo reads the diff and selects **Squash and merge**. Sessions never merge for him. See [the full process](process.md#main-is-locked-every-change-is-a-pull-request).
 
@@ -34,7 +34,9 @@ A retry of the same commit gets the same number. Failed builds can leave gaps in
 
 ## Keep two main pre-releases
 
-After a new build is completely uploaded and published, automation keeps the **two highest version numbers** among completed automated pre-releases from `main`. Every completed automated pre-release from a `release/*` branch is excluded from cleanup and stays on Releases until Gabo promotes or deletes it. New releases use a distinct ownership marker and record their source branch; missing or ambiguous branch information excludes them from cleanup. The marker also prevents older workflow reruns from pruning those releases. Legacy automated pre-releases with the previous marker and no branch line were published from `main`.
+After a new build is completely uploaded and published, automation keeps the **two highest version numbers** among completed automated pre-releases from `main`. Every completed automated pre-release from a `release/*` branch is excluded from cleanup and stays on Releases until Gabo promotes or deletes it.
+
+New releases record their source branch and carry the v2 ownership marker, which requires one exact branch line for publication, retries and cleanup. New `main` releases also carry the v1 marker so an older workflow finishing late or retrying still counts them toward its two-build limit. Maintenance releases carry only v2, so older publishers cannot delete them. The current publisher excludes missing, malformed, duplicate or conflicting branch metadata from cleanup and refuses to adopt it on retry. Only legacy v1-only releases with no branch line are treated as older `main` builds. Historical publishers do not validate branch metadata; they recognize v1, while the v2 marker alone protects maintenance downloads from them.
 
 Example: after `0.1.9` publishes from `main`, retain the two highest `main` builds, such as `0.1.8` and `0.1.9`; remove older `main` release pages and binaries, but keep every release-branch build regardless of its version. A slower `main` build finishing later cannot replace a newer build. Source tags remain, so we can still identify each source commit.
 

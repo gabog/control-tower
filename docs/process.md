@@ -95,7 +95,7 @@ Ordinary rebuilds keep their version; CI calculates a patch for each merged chan
 
 ### `main` is locked: every change is a pull request
 
-GitHub does not lock `main` for us yet: the repository is private on the Free plan, which has no branch protection. We work as if it were locked. Every session follows the rules below, including for a one-line or documents-only change and for `release/*` maintenance branches. Written instructions cannot prevent a manual or noncompliant push. If Gabo later chooses Pro or public visibility, configure and verify the corresponding GitHub rules separately; the change does not enable them automatically.
+GitHub does not lock `main` for us yet: the repository is public, which makes branch protection available on the Free plan, but none is configured. We work as if it were locked. Every session follows the rules below, including for a one-line or documents-only change and for `release/*` maintenance branches. Written instructions cannot prevent a manual or noncompliant push. Turning on GitHub's branch rules is a separate decision for Gabo; making the repository public did not turn them on.
 
 1. **Never commit on `main` and never push to `main` or `release/*`.** Not even a typo, and not even when Gabo's request sounds like "just put it in". Check with `git branch --show-current` before committing or pushing. If changes are already on a locked branch, get the topic name confirmed and use `git switch -c gabog/<topic>` before committing; preserve unrelated uncommitted files.
 2. **One topic, one branch, one pull request.** Start from current `main` (`git fetch origin`, then branch from `origin/main`). The branch is named `gabog/<topic>` and Gabo confirms the name first.
@@ -109,6 +109,8 @@ GitHub does not lock `main` for us yet: the repository is private on the Free pl
 
 ### Other rules
 
+- Source code and documentation use the [MIT license](../LICENSE), which permits reuse, modification and redistribution, including commercial use, while requiring the copyright and license notice to be kept. Dependencies keep their own licenses.
+- Only the repository owner, `gabog`, has write access, merges changes and publishes releases. Other people may fork the repository and propose changes through pull requests; reuse permission is not permission to change this repository.
 - Commits, pushes and anything that needs a sign-in each need Gabo's go-ahead. The approved workflow publishes development pre-releases after merges, keeps the two newest from `main`, and leaves `release/*` builds for Gabo to manage; only Gabo promotes an official release or authorizes a maintenance branch or public launch.
 - Branches are named `gabog/<topic>`, and he confirms the name first.
 - When a push is refused, merge the remote branch in. Never rebase or force-push a branch that has been pushed.

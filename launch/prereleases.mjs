@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 const execute = promisify(execFile);
 const legacyMarker = "<!-- control-tower:merge-build:v1 -->";
 const branchMarker = "<!-- control-tower:merge-build:v2 -->";
+const mainMarker = `${legacyMarker}\n${branchMarker}`;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 function artifactNames(version) {
@@ -23,7 +24,7 @@ function ownershipMarker(release) {
     if (typeof release.body !== "string") return null;
     const legacy = release.body.includes(legacyMarker);
     const current = release.body.includes(branchMarker);
-    return legacy === current ? null : current ? branchMarker : legacyMarker;
+    return current ? (legacy ? mainMarker : branchMarker) : legacy ? legacyMarker : null;
 }
 
 function retainedBuild(release) {
@@ -128,7 +129,7 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
         }
         const lines = sourceBranchLines(release);
         const legacyMain = currentMarker === legacyMarker && branch === "main" && lines.length === 0;
-        if ((currentMarker === legacyMarker && branch !== "main")
+        if ((currentMarker !== branchMarker && branch !== "main")
             || (!legacyMain && (lines.length !== 1 || lines[0] !== `Source branch: \`${branch}\``))) {
             throw new Error(`Release ${tag} records a different source branch.`);
         }
@@ -150,11 +151,12 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
     }
     if (tagExists) await verifyTag();
     if (!release) {
-        expectedMarker = branchMarker;
+        // Older publishers count v1; v2 still requires explicit branch metadata here.
+        expectedMarker = branch === "main" ? mainMarker : branchMarker;
         release = JSON.parse(await gh(["api", `${root}/releases`, "--method", "POST",
             "--raw-field", `tag_name=${tag}`, "--raw-field", `target_commitish=${sha}`,
             "--raw-field", `name=Control Tower ${version}`,
-            "--raw-field", `body=${branchMarker}\n\nSource commit: \`${sha}\`\nSource branch: \`${branch}\`\n`,
+            "--raw-field", `body=${expectedMarker}\n\nSource commit: \`${sha}\`\nSource branch: \`${branch}\`\n`,
             "--field", "draft=true", "--field", "prerelease=true",
             "--raw-field", "make_latest=false", "--field", "generate_release_notes=true"]));
         if (!Number.isSafeInteger(release?.id) || release.id <= 0) {
