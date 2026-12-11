@@ -17,4 +17,4 @@ Paths that pointed into a session's own folder now read `<session folder>`, sess
 
 Two approved mockups from the same review are in the UX assets: [Ready to merge and refresh timing](../ux/assets/ready-to-merge-and-refresh-2026-11-24.html) and [bell marks](../ux/assets/bell-marks.html).
 
-Some pictures inside the two HTML pages show the name of a real work repository on sample cards. Replace or remove those pictures before the repository is made public.
+The publication cleanup on 9 December 2026 replaced internal project names in these documents and embedded pictures with fictional labels. The pinned-card animation now uses the existing synthetic version from the UX assets, with the same dimensions, frame count and timing. The static pictures keep their layout and all pixels outside the repository-name labels.

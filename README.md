@@ -4,6 +4,12 @@ Control Tower is a desktop app for people working in several GitHub Copilot sess
 
 For a new checkout or session, start with the [contributor guide](AGENTS.md), [how we work](docs/process.md), [design decisions](docs/decisions.md), [product requirements](PRODUCT.md), [architecture](ARCHITECTURE.md) and [board design](DESIGN.md). Work is planned and tracked as [GitHub issues](https://github.com/gabog/control-tower/issues), and each pull request into `main` closes one or more of them. The plans in [docs/releases](docs/releases/) record earlier work, such as the [0.1.6 plan](docs/releases/0.1.6.html), and are not updated. **Major stays 0 until Gabo explicitly authorizes the public 1.x.x launch.**
 
+## License and contributions
+
+Control Tower's source code and documentation use the [MIT license](LICENSE). You may use, modify and redistribute them, including commercially, provided you retain the copyright and license notice. Dependencies keep their own licenses.
+
+Repository access is separate from the license. Only the owner, `gabog`, has write access and decides which changes are merged and which releases are published. Others may work in their own forks and propose changes through pull requests; opening a pull request does not grant write access or guarantee acceptance. The package's `private: true` setting prevents accidental publication to npm, not public access on GitHub.
+
 ## Install a build
 
 Successful merge builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page as pre-releases. Only the two newest automated pre-releases are retained; official releases are kept. While the repository is private, only people with access to it can download them. Each pre-release's notes list the pull requests it adds.

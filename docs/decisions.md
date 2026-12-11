@@ -27,6 +27,9 @@ Features must not depend on Gabo's own machine, accounts or habits. For example,
 **The repository will become public.** Decided 23 November 2026.
 Gabo plans to make the repository public one day. Documents, tests and samples therefore hold no personal data, private paths or internal project names.
 
+**Reuse is allowed; repository changes remain the owner's decision.** Decided 5 December 2026.
+Gabo chose to allow others to reuse the code while keeping repository write access for himself. He approved preparing the MIT license, which permits commercial use, modification and redistribution with the copyright and license notice retained. Dependencies keep their own licenses. Forks and proposed pull requests do not grant write access. Preparing this license does not authorize a commit, push or change to repository visibility. See [README.md](../README.md#license-and-contributions) and [the license](../LICENSE).
+
 **A Mac version goes to the backlog.** Decided 24 November 2026.
 Windows comes first. A Mac version is in the later backlog of the [0.1.6 plan](releases/0.1.6.md), and the release builds cover Windows only (25 November 2026), because there is no Mac to test on.
 
