@@ -89,7 +89,7 @@ Local rebuilds keep the committed starting version. `node launch/version.mjs` sh
 
 ## Publishing a Windows release
 
-Every PR into `main` or a release branch runs **Windows test and package**: Node tests, the actual Windows build, a synthetic startup check of the portable ZIP, and installer installation/removal. Gabo reviews the green, up-to-date PR and uses **Squash and merge**. Sessions never merge or push directly to those branches, even though no GitHub branch protection enforces that lock yet.
+Every PR into `main` or a release branch runs **Windows test and package**: Node tests, the actual Windows build, a synthetic startup check of the portable ZIP, and installer installation/removal. Gabo reviews the green, up-to-date PR and uses **Squash and merge**. Sessions never merge or push directly to those branches. GitHub refuses direct pushes to `main`; release branches are not protected yet.
 
 After each merge, **Build Windows** publishes both files as a pre-release and removes older automated pre-releases beyond the newest two. Official releases are untouched, and source tags remain. Temporary workflow copies expire after one day. **Run workflow** still makes an unpublished test build; there is no Publish checkbox.
 

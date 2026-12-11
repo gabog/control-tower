@@ -2,7 +2,7 @@
 
 ## The everyday routine
 
-**No direct commits or pushes to `main` or `release/*`.** No GitHub branch protection enforces this yet; these are instructions for every session, not a server-side lock.
+**No direct commits or pushes to `main` or `release/*`.** GitHub refuses direct pushes to `main`. `release/*` is not protected yet, so for it these are instructions every session follows.
 
 Work on a topic branch, open a pull request, and wait for **Windows test and package** to pass. If the target branch moved, merge it into the topic branch and run the checks again. Gabo reads the diff and selects **Squash and merge**. Sessions never merge for him. See [the full process](process.md#main-is-locked-every-change-is-a-pull-request).
 
