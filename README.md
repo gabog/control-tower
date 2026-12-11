@@ -12,7 +12,7 @@ Repository access is separate from the license. Only the owner, `gabog`, has wri
 
 ## Install a build
 
-Successful merge builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page as pre-releases. Only the two newest automated pre-releases are retained; official releases are kept. While the repository is private, only people with access to it can download them. Each pre-release's notes list the pull requests it adds.
+Successful merge builds appear on the repository's [Releases](https://github.com/gabog/control-tower/releases) page as pre-releases. Only the two newest automated pre-releases are retained; official releases are kept. Anyone can download them. Each pre-release's notes list the pull requests it adds.
 
 - **Windows installer (recommended):** download `Control-Tower-<version>-Windows-x64-Setup.exe` and run it. It installs Control Tower for you only, without administrator rights, opens it, and adds it to the Start menu, the desktop and **Settings > Apps > Installed apps**. To upgrade, run a newer Setup.exe; it offers to close a running copy first and keeps your settings. Uninstalling from **Installed apps** also keeps Control Tower's settings.
 - **Windows portable ZIP:** extract the entire `Control-Tower-<version>-Windows-x64.zip`, then double-click `Control Tower.exe`. Keep the files beside it in the same folder.
@@ -83,13 +83,13 @@ The app icon uses the existing tower symbol. Its editable source and Windows, ma
 
 Each merge builds the next patch number, for example **0.1.8**, then **0.1.9**, and so on. The workflow calculates the patch from the merged commit's history and stamps its temporary checkout; it never pushes version commits to `main`. Retrying a commit keeps its number. Do not manually raise the patch for an ordinary change.
 
-Gabo owns major and minor. Major stays **0** for private development; the public launch will start his chosen **1.x.x** line, only when he explicitly requests it. Minor or major changes update both manifests in a PR using `npm version <chosen-version> --no-git-tag-version --ignore-scripts`.
+Gabo owns major and minor. Major stays **0** until he explicitly requests his chosen **1.x.x** line. Minor or major changes update both manifests in a PR using `npm version <chosen-version> --no-git-tag-version --ignore-scripts`.
 
 Local rebuilds keep the committed starting version. `node launch/version.mjs` shows the history-derived number in a full checkout. About, native metadata and download names all use the stamped manifest version in CI. `CONTROL_TOWER_ARCH` may select `x64` or `arm64`; building for a processor is not testing on it. See [version examples and retries](docs/releasing.md).
 
 ## Publishing a Windows release
 
-Every PR into `main` or a release branch runs **Windows test and package**: Node tests, the actual Windows build, a synthetic startup check of the portable ZIP, and installer installation/removal. Gabo reviews the green, up-to-date PR and uses **Squash and merge**. Sessions never merge or push directly to those branches, even though GitHub Free cannot enforce that lock.
+Every PR into `main` or a release branch runs **Windows test and package**: Node tests, the actual Windows build, a synthetic startup check of the portable ZIP, and installer installation/removal. Gabo reviews the green, up-to-date PR and uses **Squash and merge**. Sessions never merge or push directly to those branches, even though no GitHub branch protection enforces that lock yet.
 
 After each merge, **Build Windows** publishes both files as a pre-release and removes older automated pre-releases beyond the newest two. Official releases are untouched, and source tags remain. Temporary workflow copies expire after one day. **Run workflow** still makes an unpublished test build; there is no Publish checkbox.
 
