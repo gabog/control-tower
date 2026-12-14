@@ -1,6 +1,7 @@
 // Research only. Runs the real Copilot CLI (offline, scripted fake model, isolated home) through a permission
-// request, a plan approval, a stop and a failure, then replays the exact events.jsonl it wrote through Control
-// Tower's reader. Linux only (the plan dialog needs `script` to give the CLI a terminal) and needs `copilot` on PATH.
+// request, a plan approval, a stop and a failure, then replays the events.jsonl it wrote through Control Tower's
+// reader, in order and unchanged except that each timestamp is replaced by the replay time. Linux only (the plan
+// dialog needs `script` to give the CLI a terminal) and needs `copilot` on PATH.
 // Nothing outside temporary folders is read or written, and no real session or profile is touched.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -125,7 +126,8 @@ async function acpScenario(model, marker, { policy = "allow", allowAll = false, 
       result.marks.pending = (await readEvents(home)).events.length;
       result.notes.options = message.params.options.map(o => o.kind);
       result.notes.toolKind = message.params.toolCall.kind;
-      if (policy === "stop") { send({ method: "session/cancel", params: { sessionId: session.sessionId } }); await sleep(60000); }
+      // The protocol requires a client that stops a turn to answer each waiting permission request with "cancelled".
+      if (policy === "stop") { send({ method: "session/cancel", params: { sessionId: session.sessionId } }); return { outcome: { outcome: "cancelled" } }; }
       const wanted = policy === "reject" ? "reject_once" : "allow_once";
       return { outcome: { outcome: "selected", optionId: message.params.options.find(o => o.kind === wanted).optionId } };
     };
@@ -143,6 +145,9 @@ async function acpScenario(model, marker, { policy = "allow", allowAll = false, 
     result.notes.stopReason = finished?.stopReason ?? `error ${error?.code}`;
     await sleep(1000);
     const { id, events } = await readEvents(home);
+    // A run that never reached its situation (no shell tool, or a prompt error without session.error) is not evidence.
+    const required = { permission: "permission.requested", failure: "session.error" }[marker];
+    if (required && !events.some(e => e.type === required)) throw new Error(`The runtime never wrote ${required}`);
     return { ...result, id, events, marks: { ...result.marks, final: events.length } };
   } finally {
     done = true;

@@ -12,8 +12,10 @@ const select = `{state, id, sessions:[.sessions[]? | {id, task_id, state,
   modelPresent:((.model|type)=="string" and (.model|length)>0),
   usagePresent:(.usage.amount|type=="number"), usageUnit:.usage.type}]}`;
 // Use the saved github.com account: an inherited token could pick another account, and GH_DEBUG could print fields --jq drops.
+// Windows matches variable names in any case, so Gh_Token counts as GH_TOKEN.
+const blocked = new Set(["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_DEBUG"]);
 const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" };
-for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_DEBUG"]) delete env[key];
+for (const key of Object.keys(env)) if (blocked.has(key.toUpperCase())) delete env[key];
 const data = JSON.parse(execFileSync("gh", ["api", "--hostname", "github.com", "--method", "GET",
   "-H", "X-GitHub-Api-Version: 2026-03-10", `agents/repos/${repo}/tasks/${task}`, "--jq", select],
 { encoding: "utf8", timeout: 15000, env }));
