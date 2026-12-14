@@ -25,7 +25,10 @@ The board first ran as a canvas inside the Copilot app. Gabo chose to make it a 
 Features must not depend on Gabo's own machine, accounts or habits. For example, Ready to merge finds "your" pull requests from the account signed in to the repository host, not from a configured user name.
 
 **The repository will become public.** Decided 23 November 2026.
-Gabo plans to make the repository public one day. Documents, tests and samples therefore hold no personal data, private paths or internal project names.
+Gabo plans to make the repository public one day. Documents, tests and samples therefore hold no personal data, private paths or internal project names. It became public on 11 December 2026, after its history was rewritten to remove a work email address and internal project names. Workflow runs from outside contributors wait for Gabo's approval.
+
+**Reuse is allowed; repository changes remain the owner's decision.** Decided 5 December 2026.
+Gabo chose to allow others to reuse the code while keeping repository write access for himself. He approved preparing the MIT license, which permits commercial use, modification and redistribution with the copyright and license notice retained. Dependencies keep their own licenses. Forks and proposed pull requests do not grant write access. Preparing this license does not authorize a commit, push or change to repository visibility. See [README.md](../README.md#license-and-contributions) and [the license](../LICENSE).
 
 **A Mac version goes to the backlog.** Decided 24 November 2026.
 Windows comes first. A Mac version is in the later backlog of the [0.1.6 plan](releases/0.1.6.md), and the release builds cover Windows only (25 November 2026), because there is no Mac to test on.
@@ -846,6 +849,9 @@ A Publish workflow replaced releases created from tags on 3 December. The merge-
 
 **`main` changes only through pull requests, written down because GitHub cannot enforce it yet.** Decided 4 December 2026.
 Until then Gabo pushed straight to `main`. He wants the habit in place before contributors arrive, without upgrading to Pro. Every session treats `main` and maintenance branches as locked; only Gabo squash-merges their PRs after the current Windows check passes. The [process](process.md#main-is-locked-every-change-is-a-pull-request) and [AGENTS.md](../AGENTS.md) carry the rules. Written instructions do not technically prevent a direct push. GitHub does not let an author approve their own PR, so Gabo reads and merges rather than self-approves. Rejected for now: upgrading, making the repository public and requiring an approval a sole maintainer cannot supply.
+
+**GitHub locks `main`.** Decided 11 December 2026.
+After the repository became public, Gabo asked for GitHub to enforce the pull-request rule. Branch protection on `main` refuses direct pushes, force pushes and deletion, requires a pull request whose Windows check passed on a branch that includes the latest `main`, requires linear history and applies to administrators, because sessions push with Gabo's own account. No approval is required, because Gabo cannot approve his own pull requests. `release/*` branches are not protected yet.
 
 **A deterministic patch and a Windows pre-release after each merge.** Approved to implement 4 December 2026.
 Gabo accepted starting at 0.1.7. CI adds the number of subsequent first-parent commits to the last explicitly changed manifest version, then stamps only the runner's manifests. PRs are squash-merged, so one merged change adds one patch. Retries reuse their version. Rejected: direct bot bumps (break PR-only), a bump PR after every merge (extra work and conflicts), workflow run numbers (do not represent merges or reset by minor), and allocating from the latest tag (races). Windows PR checks test and package without publication; only trusted push jobs publish. See [releasing](releasing.md).

@@ -7,7 +7,7 @@
   "description": "A local attention board for Copilot sessions",
   "type": "module",
   "main": "launch/main.mjs",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "start": "electron .",
     "test": "node --test \"watch-sessions/**/*.test.mjs\" \"open-session/**/*.test.mjs\" \"launch/**/*.test.mjs\" \"board/**/*.test.mjs\"",
