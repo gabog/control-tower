@@ -73,8 +73,9 @@ async function readEvents(home) {
     return { id, events: raw.split("\n").filter(Boolean).map(line => JSON.parse(line)) };
   } catch { return { id: null, events: [] }; }
 }
-async function until(home, test, what, ms = 20000) {
+async function until(home, test, what, ms = 20000, stopped = () => false) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+    if (stopped()) return null;
     const { events } = await readEvents(home);
     if (test(events)) return events;
   }
@@ -88,9 +89,20 @@ async function acpScenario(model, marker, { policy = "allow", allowAll = false, 
   await mkdir(join(home, "work"));
   const child = spawn("copilot", ["--acp", "--stdio", ...quiet], { cwd: join(home, "work"), env: runtimeEnv(home, model.port), stdio: ["pipe", "pipe", "ignore"] });
   const pending = new Map();
-  let buffer = "", nextId = 0, onRequest = async () => ({});
+  const result = { notes: {}, marks: {} };
+  let buffer = "", nextId = 0, onRequest = async () => ({}), done = false, watcher = null;
+  // A runtime that exits or never replies fails the scenario instead of holding the probe open.
+  const failPending = error => { for (const waiter of pending.values()) waiter.reject(error); pending.clear(); };
+  child.once("error", failPending);
+  child.once("exit", (code, signal) => failPending(new Error(`Copilot exited (${signal ?? code}) before replying`)));
+  child.stdin.on("error", failPending);
   const send = message => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-  const call = (method, params) => new Promise(resolve => { const id = ++nextId; pending.set(id, resolve); send({ id, method, params }); });
+  const call = (method, params, ms = 120000) => new Promise((resolve, reject) => {
+    const id = ++nextId;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`No reply to ${method} within ${ms / 1000} seconds`)); }, ms);
+    pending.set(id, { resolve: message => { clearTimeout(timer); resolve(message); }, reject: error => { clearTimeout(timer); reject(error); } });
+    send({ id, method, params });
+  });
   child.stdout.on("data", chunk => {
     buffer += chunk;
     for (let i; (i = buffer.indexOf("\n")) >= 0;) {
@@ -100,10 +112,9 @@ async function acpScenario(model, marker, { policy = "allow", allowAll = false, 
         Promise.resolve(onRequest(message)).then(result => send({ id: message.id, result }),
           error => { result.notes.callbackError = error.message; send({ id: message.id, result: { outcome: { outcome: "cancelled" } } }); });
       }
-      else if (pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
+      else if (pending.has(message.id)) { pending.get(message.id).resolve(message); pending.delete(message.id); }
     }
   });
-  const result = { notes: {}, marks: {} };
   try {
     await call("initialize", { protocolVersion: 1, clientCapabilities: {} });
     const { result: session } = await call("session/new", { cwd: join(home, "work"), mcpServers: [] });
@@ -118,19 +129,26 @@ async function acpScenario(model, marker, { policy = "allow", allowAll = false, 
       const wanted = policy === "reject" ? "reject_once" : "allow_once";
       return { outcome: { outcome: "selected", optionId: message.params.options.find(o => o.kind === wanted).optionId } };
     };
-    if (stopWhenToolRuns) {
-      until(home, has("tool.execution_start"), "a running tool").then(async () => {
-        await sleep(1500);
-        result.marks.pending = (await readEvents(home)).events.length;
-        send({ method: "session/cancel", params: { sessionId: session.sessionId } });
-      });
-    }
-    const { result: finished, error } = await call("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text: `Probe [[scenario:${marker}]]` }] });
+    // Awaited with the prompt, so a command that never starts fails this scenario rather than crashing a later one.
+    watcher = stopWhenToolRuns ? until(home, has("tool.execution_start"), "a running tool", 20000, () => done).then(async started => {
+      if (!started) return;
+      await sleep(1500);
+      if (done) return;
+      result.marks.pending = (await readEvents(home)).events.length;
+      send({ method: "session/cancel", params: { sessionId: session.sessionId } });
+    }) : null;
+    const [{ result: finished, error }] = await Promise.all([
+      call("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text: `Probe [[scenario:${marker}]]` }] }), watcher]);
+    if (result.notes.callbackError) throw new Error(`The permission answer failed: ${result.notes.callbackError}`);
     result.notes.stopReason = finished?.stopReason ?? `error ${error?.code}`;
     await sleep(1000);
     const { id, events } = await readEvents(home);
     return { ...result, id, events, marks: { ...result.marks, final: events.length } };
-  } finally { child.kill(); }
+  } finally {
+    done = true;
+    child.kill();
+    await watcher?.catch(() => {});
+  }
 }
 
 // The terminal UI, because plan approval is not offered through the protocol above.
@@ -257,6 +275,7 @@ try {
   }
   console.log(`\ntools offered to the model in the last run: ${model.calls.tools.join(", ")}`);
   console.log(failures.length ? `Scenarios that failed: ${failures.join("; ")}` : "All scenarios ran.");
+  if (failures.length) process.exitCode = 1;
 } finally {
   model.stop();
   for (const dir of temporary) await rm(dir, { recursive: true, force: true });

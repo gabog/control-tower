@@ -1,6 +1,6 @@
 # Local and cloud session parity: feasibility investigation
 
-**Status:** Research, not an approved design or implementation commitment. Its GitHub-hosted status findings feed [issue 19](https://github.com/gabog/control-tower/issues/19); other computers and hosts remain in [issue 12](https://github.com/gabog/control-tower/issues/12).
+**Status:** Research, not an approved design or implementation commitment. Its GitHub-hosted status findings feed [issue 19](https://github.com/gabog/control-tower/issues/19). Sessions on other computers and hosts have no open issue; [issue 12](https://github.com/gabog/control-tower/issues/12), closed as not planned, listed them as a deferred idea.
 
 **Date:** 4 December 2026. **Application baseline:** 0.1.6, commit `630f59a9effb6f7a2b40c92fc6a6753eb1abdbd4`.
 
@@ -68,7 +68,7 @@ The local column describes the existing Windows-oriented product plus its isolat
 | Unanswered question and choices | Yes when recorded | No current-request state | A mirror alone still suppresses the remote question. Need current request identity and resolution events. [P1-B] |
 | Pending tool permission | Yes, kind/tool summary | No current-request state | Not every permission payload is displayed locally either. Needs authoritative pending/answered state. A real runtime's log gave Needs you and cleared on Allow, Deny and Stop. [S2, S7, P1-B, P7] |
 | Pending plan approval and summary | Yes when recorded | No current-request state | Requires producer mapping: reviewed AHP core has no dedicated plan discriminator. Locally the runtime logs only the `exit_plan_mode` tool call, with no `permission.*` event, and the reader shows Needs you. [S7, P1-B, E8, P7] |
-| Failed state and error summary | Yes from matching event/desktop evidence | No confirmed failure state | A host connection failure is not an agent failure. Locally the log alone gives Quiet; Failed needs the app's error flag, which was assumed, not observed. [S2, P1-B, P7] |
+| Failed state and error summary | Yes from matching event/desktop evidence | No confirmed failure state | A host connection failure is not an agent failure. In P7's provider error, with a healthy matching app row, the log alone gives Quiet and Failed needs the app's error flag, which was assumed, not observed. Without a healthy matching app row, a logged error gives Failed unless a turn is still running; an unsuccessful `session.task_complete` gives Failed either way. [S2, P1-B, P7] |
 | Paused/interrupted/stopped | Yes with recorded interruption | No confirmed stopped state | `is_running:false`, disconnected and dormant must not be conflated. Locally the log alone gives Quiet; Stopped needs the app's interruption flag, which was assumed, not observed. [S2, P1-B, P3, P7] |
 | Finished retention, measured from turn completion | Yes; default 24 hours | No | Remote completion events are not currently eligible for Finished. A completed turn is not proof the task is done. [S2, S5, P1-B] |
 | Waiting on others / PR author and reviewer actions | Yes when facts establish it | Can read PR facts; does not classify the remote session as Waiting or Needs you | A PR can be waiting for review while the agent is still working. [S2, S8] |
@@ -234,11 +234,11 @@ This is the investigation's **existing cloud session**, not a mock. No direct co
 3. This was an ordinary process on the Linux host, not a tool injected into an agent. The same [standalone probe](cloud-session-task-probe.mjs) can be run with Node and an already-authorized `gh` on Windows. The desktop's own credential, native package and session-tree response time were **not** tested here. Substituting someone else's token is not a test of the desktop's permissions.
 
 ```shell
-gh api --hostname github.com --method GET -H "X-GitHub-Api-Version: 2026-03-10" "agents/repos/OWNER/REPO/tasks?per_page=100&is_archived=false" --jq ".tasks[] | {id,state,session_count}"
+env -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN -u GH_DEBUG gh api --hostname github.com --method GET -H "X-GitHub-Api-Version: 2026-03-10" "agents/repos/OWNER/REPO/tasks?per_page=100&is_archived=false" --jq ".tasks[] | {id,state,session_count}"
 node docs/research/cloud-session-task-probe.mjs OWNER/REPO VERIFIED_TASK_UUID APP_SESSION_UUID
 ```
 
-In the example above replace the uppercase placeholders with verified values. Follow pagination for a larger repository. The second command made one GET, exited 0 and printed this same projection for both sessions:
+In the example above replace the uppercase placeholders with verified values. Follow pagination for a larger repository. `env -u` removes inherited token overrides, so `gh` uses its saved account, and `GH_DEBUG`, which would print the whole response, including fields `--jq` drops; the probe removes the same variables. In PowerShell, remove them first with `Remove-Item Env:GH_TOKEN, Env:GITHUB_TOKEN, Env:GH_ENTERPRISE_TOKEN, Env:GITHUB_ENTERPRISE_TOKEN, Env:GH_DEBUG -ErrorAction SilentlyContinue`. The second command made one GET, exited 0 and printed this same projection for both sessions:
 
 ```json
 {"exactSessionMatch":true,"taskState":"in_progress","sessionState":"in_progress","modelPresent":false,"usagePresent":false,"usageUnit":null}
@@ -307,7 +307,7 @@ The Copilot app refused to create a local child session from this remote session
 What this shows, and what it does not:
 
 - **Requests work from the log alone.** Permission and plan requests become Needs you while they wait, alert once, and clear on Allow, Deny, Stop or Esc.
-- **Stopped and Failed cannot come from the log alone.** An `abort` or `session.error` leaves the card Quiet; Control Tower needs the app row's `was_interrupted` and `interruption_reason`. The probe sets those as the repository's own tests do. Whether the real app writes them when someone presses Stop or a provider fails was **not verified**. Stopped and Failed are silent by design ([PRODUCT.md](../../PRODUCT.md)).
+- **In these runs, Stopped and Failed needed the app's record.** With the healthy app row the probe provides, an `abort` or `session.error` leaves the card Quiet; Control Tower needs the row's `was_interrupted` and `interruption_reason` (`cards.mjs:122-138`). The probe sets those as the repository's own tests do. Whether the real app writes them when someone presses Stop or a provider fails was **not verified**. Stopped always needs that record. Failed does not: without a healthy matching app row, a logged error gives Failed unless a turn is still running, and an unsuccessful `session.task_complete` gives Failed either way (`cards.mjs:121-122`, `events.mjs:293-295`). Stopped and Failed are silent by design ([PRODUCT.md](../../PRODUCT.md)).
 - **Observed inconsistency, not filed.** For a turn that was denied, stopped, cancelled or failed, `abort` clears the card's Finished state (`events.mjs:227`) but not the Finished notification recorded at `assistant.turn_end` (`events.mjs:147-157`). The board says Quiet while the notification list says Finished, and an alert fires if Finished alerts are on and the app row records no interruption.
 - An interrupted tool leaves a `tool.execution_start` with no completion. It did not keep the card Working.
 - The reader's background-command tracking only recognizes PowerShell tool names, so this Linux `bash` run does not test the Windows path.
@@ -387,7 +387,7 @@ This is a research-derived minimum, not a settled API design:
 
 1. **Task-backed status is feasible now.** For a Windows check, use a synthetic task's verified ID and the existing desktop account; run the P4 probe before/during/after work and compare to the tree. Capture only the state and exact-match result. Do not label other remote machines from that finding.
 2. **Rich details have a separate dependency.** From an authorized standalone client, discover the typed event reader on the read-only service. If available, do G3-G7 on disposable data; if absent, status can still work. Do not replace missing events with a guessed cost or inferred answer.
-3. Keep an unlinked, stale or inaccessible record distinguishable from a verified idle session. Only consider a host collector as a separate opt-in project for deployments lacking a task route. Existing [issue 12](https://github.com/gabog/control-tower/issues/12) already mentions sessions from other machines. No feature or issue is authorized by this report.
+3. Keep an unlinked, stale or inaccessible record distinguishable from a verified idle session. Only consider a host collector as a separate opt-in project for deployments lacking a task route. [Issue 12](https://github.com/gabog/control-tower/issues/12), closed as not planned, listed sessions from other machines as a deferred idea. No feature or issue is authorized by this report.
 
 ## Implementation evidence map
 

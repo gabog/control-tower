@@ -11,9 +11,12 @@ if (!/^[\w.-]+\/[\w.-]+$/.test(repo || "") || repo.split("/").some(part => /^\.+
 const select = `{state, id, sessions:[.sessions[]? | {id, task_id, state,
   modelPresent:((.model|type)=="string" and (.model|length)>0),
   usagePresent:(.usage.amount|type=="number"), usageUnit:.usage.type}]}`;
+// Use the saved github.com account: an inherited token could pick another account, and GH_DEBUG could print fields --jq drops.
+const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" };
+for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_DEBUG"]) delete env[key];
 const data = JSON.parse(execFileSync("gh", ["api", "--hostname", "github.com", "--method", "GET",
   "-H", "X-GitHub-Api-Version: 2026-03-10", `agents/repos/${repo}/tasks/${task}`, "--jq", select],
-{ encoding: "utf8", timeout: 15000, env: { ...process.env, GH_PROMPT_DISABLED: "1" } }));
+{ encoding: "utf8", timeout: 15000, env }));
 const matches = data.sessions.filter(s => s.id === active && s.task_id === data.id);
 if (data.id !== task || matches.length !== 1) throw new Error("No unique matching session under this task; do not attach its data to this card.");
 const { state, modelPresent, usagePresent, usageUnit } = matches[0];
