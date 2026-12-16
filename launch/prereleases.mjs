@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
-const marker = "<!-- control-tower:merge-build:v1 -->";
+const legacyMarker = "<!-- control-tower:merge-build:v1 -->";
+const branchMarker = "<!-- control-tower:merge-build:v2 -->";
+const mainMarker = `${legacyMarker}\n${branchMarker}`;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 function artifactNames(version) {
@@ -18,14 +20,39 @@ function completeAssets(release) {
             && Number.isSafeInteger(asset.size) && asset.size > 0));
 }
 
-function owned(release) {
-    return typeof release.body === "string" && release.body.includes(marker);
+function ownershipMarker(release) {
+    if (typeof release.body !== "string") return null;
+    const legacy = release.body.includes(legacyMarker);
+    const current = release.body.includes(branchMarker);
+    return current ? (legacy ? mainMarker : branchMarker) : legacy ? legacyMarker : null;
 }
 
 function retainedBuild(release) {
-    return release.draft === false && release.prerelease === true && owned(release)
+    return release.draft === false && release.prerelease === true && ownershipMarker(release)
         && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(release.tag_name)
         && completeAssets(release);
+}
+
+function sourceBranchLines(release) {
+    return release.body.split(/\r?\n/).filter(line => /^Source branch\b/i.test(line));
+}
+
+function retainedMainBuild(release) {
+    if (!retainedBuild(release)) return false;
+    const lines = sourceBranchLines(release);
+    return (ownershipMarker(release) === legacyMarker && lines.length === 0)
+        || (lines.length === 1 && lines[0] === "Source branch: `main`");
+}
+
+function sourceBranch(ref, version) {
+    if (ref === "refs/heads/main") return "main";
+    const match = /^refs\/heads\/release\/(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(ref ?? "");
+    if (!match) throw new Error("GITHUB_REF must identify refs/heads/main or refs/heads/release/X.Y.");
+    const releaseLine = `${match[1]}.${match[2]}`;
+    if (version.split(".").slice(0, 2).join(".") !== releaseLine) {
+        throw new Error(`Release branch release/${releaseLine} must match VERSION major and minor.`);
+    }
+    return `release/${releaseLine}`;
 }
 
 function newestFirst(left, right) {
@@ -44,12 +71,13 @@ async function runGh(args, { env }) {
 
 // Trusted, serialized release job only; see docs/releasing.md. run returns gh's stdout.
 export async function publishPrerelease({ env = process.env, run = runGh } = {}) {
-    const { GITHUB_REPOSITORY: repo, GITHUB_SHA: source, VERSION: version, GH_TOKEN: token } = env;
+    const { GITHUB_REPOSITORY: repo, GITHUB_SHA: source, GITHUB_REF: ref, VERSION: version, GH_TOKEN: token } = env;
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") || repo.split("/").some(part => part === "." || part === "..")) {
         throw new Error("GITHUB_REPOSITORY must be owner/repository.");
     }
     if (!/^[a-fA-F0-9]{40}$/.test(source ?? "")) throw new Error("GITHUB_SHA must be a full 40-character commit SHA.");
     if (!versionPattern.test(version ?? "")) throw new Error("VERSION must be strict X.Y.Z without leading zeroes.");
+    const branch = sourceBranch(ref, version);
     if (typeof token !== "string" || !token.trim()) throw new Error("GH_TOKEN is required.");
     const sha = source.toLowerCase();
     const tag = `v${version}`;
@@ -89,10 +117,21 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
             throw new Error(`Tag ${tag} does not point to source commit ${sha}; tags are never moved.`);
         }
     };
+    let expectedMarker;
     const checkOwnership = release => {
-        if (release.tag_name !== tag || !owned(release)) throw new Error(`Release ${tag} is not this automation's release.`);
+        const currentMarker = ownershipMarker(release);
+        if (release.tag_name !== tag || !currentMarker || (expectedMarker && currentMarker !== expectedMarker)) {
+            throw new Error(`Release ${tag} is not this automation's release.`);
+        }
+        expectedMarker = currentMarker;
         if (!release.body.split(/\r?\n/).includes(`Source commit: \`${sha}\``)) {
             throw new Error(`Release ${tag} records a different source commit.`);
+        }
+        const lines = sourceBranchLines(release);
+        const legacyMain = currentMarker === legacyMarker && branch === "main" && lines.length === 0;
+        if ((currentMarker !== branchMarker && branch !== "main")
+            || (!legacyMain && (lines.length !== 1 || lines[0] !== `Source branch: \`${branch}\``))) {
+            throw new Error(`Release ${tag} records a different source branch.`);
         }
         if (release.draft && (release.prerelease !== true || release.target_commitish?.toLowerCase() !== sha)) {
             throw new Error(`Draft ${tag} must be a pre-release targeting the exact source SHA.`);
@@ -112,10 +151,12 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
     }
     if (tagExists) await verifyTag();
     if (!release) {
+        // Older publishers count v1; v2 still requires explicit branch metadata here.
+        expectedMarker = branch === "main" ? mainMarker : branchMarker;
         release = JSON.parse(await gh(["api", `${root}/releases`, "--method", "POST",
             "--raw-field", `tag_name=${tag}`, "--raw-field", `target_commitish=${sha}`,
             "--raw-field", `name=Control Tower ${version}`,
-            "--raw-field", `body=${marker}\n\nSource commit: \`${sha}\`\n`,
+            "--raw-field", `body=${expectedMarker}\n\nSource commit: \`${sha}\`\nSource branch: \`${branch}\`\n`,
             "--field", "draft=true", "--field", "prerelease=true",
             "--raw-field", "make_latest=false", "--field", "generate_release_notes=true"]));
         if (!Number.isSafeInteger(release?.id) || release.id <= 0) {
@@ -146,14 +187,14 @@ export async function publishPrerelease({ env = process.env, run = runGh } = {})
 
     const listedReleases = await list("releases");
     if (!listedReleases.some(item => item.id === release.id)) listedReleases.push(release);
-    const obsolete = listedReleases.filter(retainedBuild).sort(newestFirst).slice(2);
+    const obsolete = listedReleases.filter(retainedMainBuild).sort(newestFirst).slice(2);
     // Keep this run's release until other cleanup succeeds, so a failed cleanup can be retried.
     obsolete.sort((left, right) => Number(left.id === release.id) - Number(right.id === release.id));
     const deleted = [];
     for (const candidate of obsolete) {
         const current = await read(`releases/${candidate.id}`);
         // Gabo may have promoted a release since the list was read. Never delete that release.
-        if (current.id !== candidate.id || current.tag_name !== candidate.tag_name || !retainedBuild(current)) continue;
+        if (current.id !== candidate.id || current.tag_name !== candidate.tag_name || !retainedMainBuild(current)) continue;
         await gh(["api", `${root}/releases/${current.id}`, "--method", "DELETE"]);
         deleted.push(current.tag_name);
     }
