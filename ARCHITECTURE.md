@@ -38,6 +38,7 @@ The reader records `sessionRead` as `{ attemptAt, successAt, failure }` (`watch-
 
 ### Reading sessions
 
+- **Remote/cloud feasibility:** [the parity investigation](docs/research/cloud-session-parity.md) documents a read-only GitHub task lookup that matched real app sessions and observed Working to idle, a priced cloud call checked against host records, and the remaining Windows, history and notification checks. This is research, not a shipped connector.
 - **No AI calls.** Every status comes from local records. Nothing calls a model or spends AI credits.
 - **Status sources.** Session events (`assistant.turn_end`, `session.idle`, `session.task_complete`, requests and answers) decide most states. The desktop database adds `is_running`, `was_interrupted` and `interruption_reason` (`stores.mjs`), which `cards.mjs` uses to tell a session that stopped after an error from one that was stopped. The [card transition rules](docs/ux/session-transitions.md) map every status the Copilot app shows.
 - **Which sessions show.** A session shows when the Copilot app lists it: not archived, and either it has a workspace or it is a chat or agent session (`stores.mjs`). Copilot CLI sessions show too when that switch is on. When the desktop database cannot be read, nothing is hidden. [docs/decisions.md](docs/decisions.md) explains why.
