@@ -813,7 +813,7 @@ async function run(mode, root, out) {
   const report = { ok: false, mode, checks: [], themes: {}, skipped: ["external destinations, clipboard contents other than the Board updates copy check, sign-in and native notification delivery"] };
   const file = ["hidden","restored","exit"].includes(mode) ? mode : "renderer";
   const save = () => writeFile(join(out, `${file}.json`), JSON.stringify(report, null, 2) + "\n");
-  let browser, pilotPage, stage = "profile";
+  let browser, pilotPage, verified = false, stage = "profile";
   try {
     check(resolve(process.env.CONTROL_TOWER_USER_DATA || "") === join(root, "profile") &&
       resolve(process.env.COPILOT_HOME || "") === join(root, "home") &&
@@ -842,8 +842,11 @@ async function run(mode, root, out) {
     }
     // The exit stage follows the release checks in the same app, whose Inbox keeps the fixture's CLI notifications.
     check(await identity(page, records, mode === "exit" ? extra : []), "Board did not match all synthetic titles and IDs");
+    verified = true;
     report.checks.push({ label: `${records.length} unique known sessions and no unknown activity IDs`, ok: true });
     if (mode === "verify") {
+      stage = "board verification";
+      check(process.env.PILOT_FAIL_CHECK !== "1", "Intentional verification failure");
       // Match the blank window's requested outer size for the idle comparison.
       const session = await page.context().newCDPSession(page);
       try {
@@ -881,11 +884,6 @@ async function run(mode, root, out) {
       await el.waitFor();
       check(await el.innerText() === "Pilot live request minimized?", "Restored board did not catch up");
     }
-    if (["verify","search","restored","exit"].includes(mode)) {
-      const saved = await page.evaluate(async () => (await fetch("api/preferences",{method:"POST",
-        headers:{"Content-Type":"application/json","X-Monitor-Request":"1"},body:JSON.stringify({quitOnClose:true})})).json());
-      check(saved.preferences?.quitOnClose === true,"Could not select normal exit for the isolated pilot");
-    }
     report.checks.push({ label: "No uncaught renderer exceptions after connection", ok: errors.length === 0, count: errors.length });
     report.ok = report.checks.every(c => c.ok);
   } catch (e) {
@@ -901,8 +899,23 @@ async function run(mode, root, out) {
       })).catch(() => null);
       report.rendererErrors = (await pilotPage.pageErrors()).map(error => [error.name, error.stack?.match(/app\.js:(\d+):(\d+)/)?.slice(1)]);
     }
-  } finally { await browser?.close(); await save(); }
-  // Ordinary failed checks are reported after Python sends native Close. A failed identity check aborts immediately.
+  } finally {
+    // Successful release and interact runs still need the window for the next stage.
+    if (verified && mode !== "hidden" && (report.error || ["verify", "search", "restored", "exit"].includes(mode))) {
+      try {
+        const saved = await pilotPage.evaluate(async () => (await fetch("api/preferences", { method: "POST",
+          headers: { "Content-Type": "application/json", "X-Monitor-Request": "1" }, body: JSON.stringify({ quitOnClose: true }) })).json());
+        check(saved.preferences?.quitOnClose === true, "Could not select normal exit for the isolated pilot");
+        report.quitOnClose = true;
+      } catch (error) {
+        report.ok = false;
+        report.closeError = `Could not select normal exit for the isolated pilot: ${error.name}`;
+        report.error ??= report.closeError;
+      }
+    }
+    await browser?.close();
+    await save();
+  }
   if (report.error) process.exitCode = 1;
 }
 

@@ -1,12 +1,44 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { createSounds } from "./sounds.mjs";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
 
 // Fixtures can sit on a non-system drive, where the real check starts PowerShell with a 3-second limit.
 const fixedDrive = () => true;
+
+test("the Windows picker checks non-system drives and rejects a network drive", { skip: process.platform !== "win32" }, async t => {
+    const root = await nativeFixture(t), path = join(root, "tone.ogg"), drive = path.slice(0, 2).toUpperCase();
+    await writeFile(path, "OggS");
+    const sounds = createSounds(root, {}), system = process.env.SystemDrive, original = childProcess.execFile;
+    let type = "Fixed";
+    const calls = [];
+    t.after(() => {
+        if (system === undefined) delete process.env.SystemDrive;
+        else process.env.SystemDrive = system;
+        childProcess.execFile = original;
+        syncBuiltinESMExports();
+    });
+    childProcess.execFile = () => assert.fail("Expected an asynchronous drive check");
+    childProcess.execFile[promisify.custom] = async (exe, args) => {
+        calls.push(args.at(-1));
+        return { stdout: `${type}\r\n`, stderr: "" };
+    };
+    syncBuiltinESMExports();
+    process.env.SystemDrive = drive === "C:" ? "D:" : "C:";
+    const pick = () => sounds.pick("needsSound", () => path);
+    assert.equal(await pick(), true);
+    type = "Network";
+    await assert.rejects(pick(), /local WAV/);
+    assert.deepEqual(calls, Array(2).fill(`([IO.DriveInfo]::new('${drive}')).DriveType.ToString()`));
+    process.env.SystemDrive = drive;
+    assert.equal(await pick(), true);
+    assert.equal(calls.length, 2);
+});
 
 test("installed and picked sounds stay private, play once, and disclose missing files", async t => {
     const root = await nativeFixture(t), sounds = createSounds(root, { LOCALAPPDATA: root, SystemRoot: root }, fixedDrive);

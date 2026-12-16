@@ -1,4 +1,4 @@
-// Drives one disposable Control Tower profile for the 0.1.6 item 10 baseline. Run only by baseline.py, which owns
+// Drives one disposable profile for the performance baseline (docs/ux/performance.md). Only baseline.py owns
 // the process tree, the loopback debug port and the synthetic fixture. Writes aggregate timings only, never content.
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -141,34 +141,46 @@ async function repeatOnly(page, result, blocks) {
   await cdp.detach();
 }
 
-let browser;
+async function setQuitOnClose(page, enabled) {
+  const saved = await post(page, "preferences", { quitOnClose: enabled });
+  if (saved.preferences?.quitOnClose !== enabled) throw new Error("Could not save the pilot's quit-on-close setting");
+  return enabled;
+}
+
+let browser, page, readyToClose = false;
+const result = { mode, ok: false };
 try {
   const records = JSON.parse(await readFile(join(root, "pilot-fixture.json"), "utf8")).records;
   browser = await chromium.connectOverCDP(await endpoint(), { timeout: 15000, noDefaults: true, artifactsDir: join(root, "temp") });
-  const page = browser.contexts().flatMap(c => c.pages()).find(p => p.url().startsWith("http://127.0.0.1"));
+  page = browser.contexts().flatMap(c => c.pages()).find(p => p.url().startsWith("http://127.0.0.1"));
   if (!page) throw new Error("No loopback board page");
   page.setDefaultTimeout(15000);
-  const result = { mode, ok: false };
   if (mode === "prepare") {
     await ready(page, records.length);
     const saved = await post(page, "preferences", { recordPerformance: arg5 === "on", quitOnClose: true });
     result.recordPerformance = saved.preferences?.recordPerformance; result.quitOnClose = saved.preferences?.quitOnClose;
   } else if (mode === "active") {
     result.readyEpochMs = await ready(page, records.length);
+    readyToClose = true;
     result.recordPerformance = (await page.evaluate(() => fetch("api/board").then(r => r.json()))).preferences?.recordPerformance !== false;
     await active(page, records, result);
-    result.quitOnClose = (await post(page, "preferences", { quitOnClose: false })).preferences?.quitOnClose;
+    result.quitOnClose = await setQuitOnClose(page, false);
   } else if (mode === "repeat") {
     await ready(page, records.length);
     result.recordPerformance = (await page.evaluate(() => fetch("api/board").then(r => r.json()))).preferences?.recordPerformance !== false;
     await repeatOnly(page, result, Number(arg5) || 3);
   } else if (mode === "exit") {
+    result.quitOnClose = await setQuitOnClose(page, true);
     result.summary = await page.evaluate(async () => { const r = await fetch("api/performance"); return r.ok ? r.json() : null; }).catch(() => null);
-    result.quitOnClose = (await post(page, "preferences", { quitOnClose: true })).preferences?.quitOnClose;
   } else throw new Error("Unknown mode");
   result.ok = true;
   await writeFile(out, JSON.stringify(result, null, 1));
 } catch (e) {
-  await writeFile(out, JSON.stringify({ mode, ok: false, error: `${e.name}: ${String(e.message).replace(/[A-Za-z]:\\[^\s"']+/g, "[path]").slice(0, 400)}` }));
+  const failure = { mode, ok: false, error: `${e.name}: ${String(e.message).replace(/[A-Za-z]:\\[^\s"']+/g, "[path]").slice(0, 400)}` };
+  if (readyToClose) {
+    try { failure.quitOnClose = await setQuitOnClose(page, true); }
+    catch (error) { failure.closeError = `Could not select normal exit: ${error.name}`; }
+  } else if (result.quitOnClose) failure.quitOnClose = true;
+  await writeFile(out, JSON.stringify(failure));
   process.exitCode = 1;
 } finally { await browser?.close().catch(() => {}); }

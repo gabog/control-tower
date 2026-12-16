@@ -8,6 +8,11 @@ import { createSounds } from "./sounds.mjs";
 import { noticeMedia, systemDark } from "./notice-media.mjs";
 import { createSampler, startSampling, threadLoad } from "./performance.mjs";
 
+// The console that launched the app can close while the board is still running.
+for (const stream of [process.stdout, process.stderr]) {
+    stream.on("error", error => { if (error.code !== "EPIPE") throw error; });
+}
+
 // Main owns the only process-resource sampler and the native Save dialog for performance reports (docs/ux/performance.md).
 // The worker is a thread of this process, so its load is part of main's processor total, never another process.
 const entered = performance.now();
@@ -234,7 +239,8 @@ function createWindow(theme) {
     win.webContents.on("did-finish-load", () => { if (pageLoaded) return; pageLoaded = true; stage("startup.board"); usable(); });
     for (const name of ["focus", "blur", "minimize", "restore", "hide", "show"]) win.on(name, changed);
     if (windows) {
-        saveBounds = trackWindow(dataDir, win);
+        const { width, height } = win.getBounds();
+        saveBounds = trackWindow(dataDir, win, { width: width - state.bounds.width, height: height - state.bounds.height });
         if (state.maximized) win.maximize();
         tray = new Tray(icon);
         tray.setToolTip("Control Tower");

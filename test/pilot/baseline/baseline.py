@@ -1,4 +1,4 @@
-"""Run the 0.1.6 item 10 baseline: three paired on/off trials and a blank Electron reference on one synthetic workload.
+"""Compare recording on and off with a blank Electron reference on one synthetic workload (docs/ux/performance.md).
 
 Every arm uses a fresh disposable profile under the scratch folder. Nothing here reads or changes real session data.
 Usage: python -B baseline.py --out <raw dir> --scratch <scratch dir> [--quick]
@@ -172,7 +172,7 @@ class Run:
         except OSError:
             pass
 
-    def drive(self, mode, root, env, extra=()):
+    def drive(self, mode, root, env, extra=(), *, job=None):
         out = root / f"drive-{mode}.json"
         node = shutil.which("node")
         envd = dict(env, BASELINE_QUICK="1" if self.args.quick else "0")
@@ -180,7 +180,15 @@ class Run:
                            cwd=REPO, env=envd, timeout=900, capture_output=True)
         result = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {"ok": False, "error": f"exit {p.returncode}"}
         if not result.get("ok"):
-            raise RuntimeError(f"drive {mode} failed: {result.get('error')}")
+            reason = f"drive {mode} failed: {result.get('error')}"
+            if job and result.get("quitOnClose"):
+                try:
+                    reason += f"; native Close took {job.close_window()} ms"
+                except (RuntimeError, OSError) as exc:
+                    reason += f"; native Close failed: {exc}"
+            elif result.get("closeError"):
+                reason += f"; {result['closeError']}"
+            raise RuntimeError(reason)
         return result
 
     def sample(self, job, state, holder=None, refocus=None):
@@ -280,7 +288,7 @@ class Run:
                 job.wait_loopback(port)
                 env["PILOT_VERIFIED_DEBUG_PORT"] = str(port)
                 connect = time.time()
-                act = self.drive("active", root, env)
+                act = self.drive("active", root, env, job=job)
                 ready = act.pop("readyEpochMs") / 1000
                 # The driver can only see readiness after it connects, so this is an upper bound when it was already ready.
                 result["startup"].update(boardReadySeconds=ready - t0, boardReadyIsUpperBound=ready - connect < .3,
@@ -311,7 +319,7 @@ class Run:
                     while other.counters()["active"] and time.monotonic() < until:
                         time.sleep(.1)
                 job.wait_window()
-                result["exit"] = self.drive("exit", root, env)
+                result["exit"] = self.drive("exit", root, env, job=job)
                 result["summary"] = result["exit"].pop("summary", None)
             result["closeMilliseconds"] = job.close_window()
         perf = root / "profile" / "performance"

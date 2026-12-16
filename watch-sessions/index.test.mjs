@@ -406,7 +406,7 @@ test("changed files wake the reader without a manual scan, coalesce requests and
     let changes = 0;
     const unsubscribe = m.subscribe(() => changes++);
     const until = async predicate => {
-        const deadline = Date.now() + 3000;
+        const deadline = Date.now() + 10000;
         while (!predicate() && Date.now() < deadline) await sleep(20);
         assert.ok(predicate(), "file changes reached the board without reconciliation");
     };

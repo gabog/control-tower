@@ -13,12 +13,17 @@ python -B test\pilot\pilot.py ui --out $out --scratch $scratch
 python -B test\pilot\pilot.py search --out $out --scratch $scratch
 python -B test\pilot\pilot.py release --out $out --scratch $scratch
 python -B test\pilot\pilot.py app --out $out --scratch $scratch
+python -B test\pilot\pilot.py failed-close --out $out --scratch $scratch
 python -B test\pilot\pilot.py compare --blank "$out\<blank-run>\measurement.json" --app "$out\<app-run>\measurement.json"
 ```
 
 `ui` and `app` accept a packaged build using `--exe`, or an integrated Windows archive using `--zip`. The latter records the archive and application bundle SHA-256 hashes, launches the executable from a fresh extraction, and removes it after the run. Omit both options to launch the repository through its installed Electron. The blank run uses an Electron runtime executable, not the packaged application. For a short wiring check, use `app --seconds 3 --warmup 1`; the comparison refuses these short runs. Node test discovery does not start benchmarks.
 
 `search` runs only the search interactions on the same isolated fixture. It checks case-insensitive titles, older messages in two sessions, dated excerpts, card fields, combined filters, shortcut focus, scope controls and Go to a session. Its screenshots show generated text only.
+
+After checking the board's synthetic identities, the driver sets quit-on-close for the final native Close even if a check throws. The failed check stays in the report alongside `closeMilliseconds` or a separate `closeError`. A window that still exists but is hidden in the notification area is different from an exit that leaves processes behind after the window is destroyed. A failed identity check never changes settings. After timing stops, the pilot retries profile removal for up to five seconds if Windows still holds a file open. A remaining cleanup error fails the run.
+
+`failed-close` runs the same board verification as `app` but makes one check fail immediately after the identity check. It passes only if the pilot reports that exact failure, native Close ends the entire process tree in under 1,000 ms and it stays empty for five seconds. The Windows pull request check runs this separately on the portable ZIP using `--zip` and a fresh profile. The original error is in `renderer.json` and `measurement.json` records it as `expectedError` alongside the close time.
 
 `release` checks the three themes, the 450 px layout, Notifications, timing, removable filters, saved pin order, keyboard copy, search and card movement in a real window. It also checks that cards show only the request kind, the stop reason and Last updated; that Details links stay inside their cards at 981 px and 450 px in each theme; that the session listed twice keeps its card, opens only Details, and is named in About with the database version; each Visual effects choice with Windows reducing motion and not; the Reduced highlight; and the Copilot CLI and Copilot app session switches with their tags. It measures board script coverage separately from Node coverage. Native Close must hide the default window without exiting. Opening a second copy must bring back that same window. The pilot then sets quit-on-close only in its disposable profile and checks for a clean exit. Use `--exe` or `--zip` to run these checks on the actual Windows package.
 

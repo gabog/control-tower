@@ -192,13 +192,18 @@ class WindowJob:
         if not hwnd:
             raise RuntimeError("No owned window to close")
         _check(post(hwnd, 0x10, 0, 0))  # WM_CLOSE, not app.quit() or process termination
+        return hwnd
 
     def close_window(self):
         """Send the normal native Close message and wait for every descendant to exit."""
-        self.request_close()
+        hwnd = self.request_close()
         start = time.monotonic()
         while time.monotonic() - start < 15:
             if not self.counters()["active"]:
                 return round((time.monotonic() - start) * 1000)
             time.sleep(.1)
+        # A destroyed window can also disappear while Electron is still exiting.
+        pid = w.DWORD()
+        if window_pid(hwnd, c.byref(pid)) and pid.value == self.pid and not visible(hwnd):
+            raise RuntimeError("Close hid the pilot window to the notification area; check quit-on-close")
         raise TimeoutError("Native Close left pilot processes running after 15 seconds")

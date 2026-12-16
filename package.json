@@ -10,7 +10,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node --test \"watch-sessions/**/*.test.mjs\" \"open-session/**/*.test.mjs\" \"launch/**/*.test.mjs\" \"board/**/*.test.mjs\"",
+    "test": "node test/run.mjs",
     "package": "node launch/package.mjs"
   },
   "devDependencies": {
