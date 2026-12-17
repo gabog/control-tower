@@ -242,10 +242,10 @@ class WindowJob:
 
     def close_window(self):
         """Return unrounded milliseconds from native Close until every pilot process exits."""
-        with self._children as cleanup:
+        with self._children:
             try:
                 handles = self._stop_tracking()
-                self._retain_children(handles, cleanup)
+                self._retain_children(handles, self.process_ids())
             finally:
                 # A tracking error invalidates the measurement, not the request to quit.
                 hwnd, start = self.request_close()
@@ -257,12 +257,15 @@ class WindowJob:
                 counts = self.counters()
                 expected = counts["totalProcesses"]
                 if expected > len(handles):
-                    self._retain_children(handles, cleanup)
-                    if expected > len(handles):
-                        raise RuntimeError("Could not verify every pilot process during Close")
+                    self._retain_children(handles, self.process_ids())
                 if not counts["active"]:
+                    # A short-lived child may be known only by a queued notification.
+                    if expected > len(handles) and remaining() and self._wait_for_change(handles, 0):
+                        continue
+                    if expected != len(handles):
+                        raise RuntimeError("Could not verify every pilot process during Close")
                     # Windows can remove a child from the job before its last thread finishes.
-                    if all(_winapi.WaitForSingleObject(h, remaining()) == _winapi.WAIT_OBJECT_0 for h in handles.values()):
+                    if all(_winapi.WaitForSingleObject(h, remaining()) == _winapi.WAIT_OBJECT_0 for h in handles.values() if h is not None):
                         elapsed = (time.perf_counter_ns() - start) / 1_000_000
                         if elapsed < 15_000:
                             return elapsed
@@ -270,7 +273,7 @@ class WindowJob:
                 wait = min(10, remaining())
                 if not wait:
                     break
-                self._wait_for_change(wait)
+                self._wait_for_change(handles, wait)
         # A destroyed window can also disappear while Electron is still exiting.
         pid = w.DWORD()
         if window_pid(hwnd, c.byref(pid)) and pid.value == self.pid and not visible(hwnd):
@@ -281,8 +284,8 @@ class WindowJob:
         # A child can leave the job before Close while its last thread is still running.
         handles = {self.pid: self.process}
         while not self._stop.is_set():
-            self._wait_for_change(50)
-            self._retain_children(handles, self._children)
+            self._wait_for_change(handles, 50)
+            self._retain_children(handles, self.process_ids())
         return handles
 
     def _stop_tracking(self):
@@ -292,19 +295,31 @@ class WindowJob:
         if self._tracking is not None:
             return self._tracking.result()
 
-    def _wait_for_change(self, milliseconds):
+    def _wait_for_change(self, handles, milliseconds):
         # Job notifications can be lost. Recheck after any event or a short timeout.
         message, key, data = w.DWORD(), size(), ptr()
         if not get_completion(self.port, c.byref(message), c.byref(key), c.byref(data), milliseconds):
             if c.get_last_error() != _winapi.WAIT_TIMEOUT:
                 raise c.WinError(c.get_last_error())
+            return False
+        # New process, exit and abnormal exit identify a process. None proves its last thread has finished.
+        if key.value == self.job and message.value in (6, 7, 8) and data.value:
+            self._retain_children(handles, (data.value,))
+        return True
 
-    def _retain_children(self, handles, cleanup):
-        for pid in self.process_ids():
+    def _retain_children(self, handles, pids):
+        for pid in pids:
             if pid in handles:
                 continue
-            handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE | 0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-            cleanup.callback(_winapi.CloseHandle, handle)
+            try:
+                handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE | 0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            except OSError as exc:
+                if exc.winerror != 87 or not pid or pid in self.process_ids():
+                    raise
+                # ERROR_INVALID_PARAMETER for a vanished job PID: no process object remains to wait on.
+                handles[pid] = None
+                continue
+            self._children.callback(_winapi.CloseHandle, handle)
             member = w.BOOL()
             _check(in_job(handle, self.job, c.byref(member)))
             if not member.value:
