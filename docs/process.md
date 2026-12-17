@@ -61,7 +61,12 @@ Run the Impeccable design skill's critique on every change to the screen, withou
 ## Testing
 
 - `npm test` runs the Node test suites locally and in the Windows workflow. [The runner](../test/run.mjs) discovers the same files for both, runs the ordinary tests in parallel, then runs files that start processes or exercise file notifications one at a time. Add new process-heavy files to its serial set. Test the part you changed first, for example `node --test "launch/**/*.test.mjs"`.
-- Before a change is pushed, every touched file needs at least 80% line coverage and the overall number must not drop. Read the number for each file, not only the total.
+- Before a change is pushed, every touched file needs at least 80% line coverage and the overall number must not drop. Read the number for each file, not only the total. `npm test -- --experimental-test-coverage` prints a separate report for each group. For one combined Node report, run this in PowerShell from the package root before and after the change:
+
+  ```powershell
+  node --test --experimental-test-coverage --test-concurrency=1 "board\**\*.test.mjs" "launch\**\*.test.mjs" "open-session\**\*.test.mjs" "watch-sessions\**\*.test.mjs"
+  ```
+
 - Prove the tests are real: break the code on purpose, one behavior at a time, and check that the right test fails. Make each break inside a try and finally block that puts the file back, and confirm by file hash that every file was restored. Record each break with the test that caught it.
 - Tests write to the folder named by the `CONTROL_TOWER_TEST_SCRATCH` environment variable, or to `watch-sessions/.test-work` when it is not set. The app refuses a settings folder inside Copilot's own data folder, so a scratch folder there makes tests fail.
 - Window, data and timing checks use the [synthetic pilot](../test/pilot/README.md) with made-up sessions, never a real profile.
