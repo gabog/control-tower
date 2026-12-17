@@ -70,3 +70,21 @@ Only the current check result counts as ready. A pull request that is being chec
 Alerts and sounds offers 1, 3, 7 or 30 days of read notifications, defaulting to 7. Unread notifications never expire for age. Visible and hidden history share a fixed maximum of 1,000: discard the oldest read items first, then the oldest unread only if necessary. Every retained visible notification remains reachable. Reading a request does not answer it or change its session's state.
 
 **Reason:** Gabo approved a time-based history setting with unread age protection and a fixed safety cap. Notifications uses browser-managed offscreen rendering so a longer retained list does not require drawing every event when the drawer opens.
+
+## Sound previews
+
+**Status:** Built. **Decided:** 17 December 2026.
+
+Keep the two Play buttons independent. The line below them reports the latest action: opening Board menu, choosing a sound or pressing Play. If an earlier request for sound choices finishes after Play, update both lists but keep the Play result. If that request fails, keep the result too. Reopening the menu or choosing a sound can show a new list notice.
+
+**Reason:** Reading installed sounds can take longer than a preview. A late notice used to hide whether the sound played, no sound was selected or playback failed.
+
+The sample shows the same line at five different times, not five lines at once.
+
+![Alerts and sounds in Light, Dark and Cool Breeze, with list notices, no sound, playback failure and success](assets/sound-preview.png)
+
+### Review record
+
+**17 December 2026, proposed.** Reviewer A scored the design 33/40 and recommended keeping the existing controls and messages, including when two previews finish out of order. Reviewer B found only the three pinned-card borders required by [Board and Notifications](../../DESIGN.md#board-and-notifications), outside this menu. Gabo approved fixing the message order and the pilot together, keeping the wording, layout and playback unchanged.
+
+**17 December 2026, finished.** Reviewer A scored the source app 35/40 and found no new design issues. Reviewer B found only the same three borders. No visual changes were needed. All 15 menu images matched the reference pixel for pixel. With the list delayed, each Play result stayed visible in all three themes. The check also covered reversed preview replies, a late save, a list error, keyboard activation and focus returning to Board menu after Escape.

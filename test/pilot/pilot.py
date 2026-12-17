@@ -71,6 +71,15 @@ def _sample(job, state, seconds, status):
             "childrenOneCorePercent": job_pct-main_pct, "raw": points}
 
 
+def _check_closed(job, out, report):
+    sample = _sample(job, "closed", 5, out / "status.json")
+    if sample["combinedOneCorePercent"] or sample["mainOneCorePercent"]:
+        # The two counters are read separately. A late update can give a negative child CPU time.
+        report["measurements"]["closed"] = {"seconds": sample["seconds"], "raw": sample["raw"]}
+        raise RuntimeError("CPU counters changed after native Close; see the raw closed sample")
+    report["measurements"]["closed"] = sample
+
+
 def _board_script(root, out, env, mode, job, report):
     node = shutil.which("node")
     if not node:
@@ -108,7 +117,7 @@ def _check_failed_close(root, out, env, job, report):
         raise RuntimeError(report.get("closeError", "The failed check did not trigger native Close"))
     elapsed = report["closeMilliseconds"]
     print(f"{report['expectedError']}; native Close took {elapsed} ms", flush=True)
-    report["measurements"]["closed"] = _sample(job, "closed", 5, out / "status.json")
+    _check_closed(job, out, report)
     if elapsed >= 1000:
         raise RuntimeError(f"Native Close after a failed check took {elapsed} ms; expected under 1000 ms")
 
@@ -210,13 +219,12 @@ def _run(args, out, root, report):
                 second_args = [exe, *(flag for flag in flags if not flag.startswith("--remote-debugging-")), *app]
                 with WindowJob(second_args, env, REPO) as second:
                     start = time.monotonic()
-                    while second.counters()["active"] and time.monotonic() - start < 8:
+                    while (remaining := second.counters()["active"]) and time.monotonic() - start < 8:
                         time.sleep(.1)
-                    job.wait_window()
-                    same = second.counters()["active"] == 0 and job.window() == original and bool(original)
+                    # Waiting for the original window must not give the second copy extra time to exit.
+                    same = job.wait_window() == original
                     report["secondLaunch"] = {"sameWindow": same, "seconds": time.monotonic()-start,
-                                              "secondTreeRemaining": second.counters()["active"]}
-                    checks_ok = same and checks_ok
+                                              "secondTreeRemaining": remaining}
                 if args.mode == "release":
                     checks_ok = _board_script(root, out, env, "exit", job, report) and checks_ok
         if args.mode in ("blank", "app"):
@@ -227,10 +235,15 @@ def _run(args, out, root, report):
                 report["measurements"][state] = _sample(job, state, args.seconds, out / "status.json")
                 _save(out / "measurement.json", report)
         report["closeMilliseconds"] = job.close_window()
-        report["measurements"]["closed"] = _sample(job, "closed", 5, out / "status.json")
+        _check_closed(job, out, report)
         report["closedNormally"] = True
         if not checks_ok:
             raise RuntimeError("One or more renderer checks failed; see renderer.json")
+        launch = report.get("secondLaunch")
+        if launch and launch["secondTreeRemaining"]:
+            raise RuntimeError("The second launch left processes running after 8 seconds")
+        if launch and not launch["sameWindow"]:
+            raise RuntimeError("The second launch did not restore the original window")
 
 
 def _compare(args):

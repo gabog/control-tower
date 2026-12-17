@@ -10,6 +10,7 @@ Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues
 |---|---|---|
 | [Themes](themes.md) | Light, Dark and Cool Breeze | Built |
 | [Cards](cards.md) | Card grid, status line, session icons and ready pull requests | Implemented |
+| [Alerts and sounds](cards.md#sound-previews) | Play feedback, [review record](cards.md#review-record) and [notification history](cards.md#notification-history) | Built |
 | [Pinned cards](pinned.md) | Pinned layout, tooltips and state-change highlight | Implemented |
 | [Moving sessions between groups](session-transitions.md) | Work statuses, [timing settings](session-transitions.md#session-timing-settings), pin and hide rules, PR reviews, diagrams and examples | All rules approved 2 December 2026; Built |
 | [Motion](motion.md) | Card glide, lift and land, Visual effects | Implemented |

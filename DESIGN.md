@@ -49,6 +49,8 @@ Built from the [Board updates contract](docs/ux/board-updates.md) and its [appro
 
 Settings keeps the same size and position across all six sections. The largest section sets the height up to the available window height. Only the selected section scrolls; the title, close button and category list stay in place.
 
+In [Alerts and sounds](docs/ux/cards.md#sound-previews), both Play buttons share one status line. Show the result of the latest action, not the last reply to arrive. A late list still fills both sound choices without replacing a newer Play result.
+
 Notifications lets Chromium skip rendering offscreen event contents, remembering each rendered height. Events remain in the document for keyboard access and search; the board cards are not height-estimated or virtualized.
 
 Use the shared outline icons in `board/app.js`: a 24-unit grid rendered at 16px, smaller inside PR pills. Pair states with words, not color alone. Icon-only controls have accessible names; tooltips give the action and, when needed, an explanation on a second line. Retain visible keyboard focus, Ctrl/Cmd+F for board search and Ctrl/Cmd+K for **Go to a session**. Details and Notifications use native nonmodal popovers with the existing drawer backdrop and geometry, Escape, light dismissal and focus return. They do not make the entire board inert on opening. Settings and Go to remain modal dialogs.

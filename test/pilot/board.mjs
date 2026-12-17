@@ -30,10 +30,11 @@ async function identity(page, records, extra = []) {
     if (location.protocol !== "http:" || location.hostname !== "127.0.0.1" || !/^\/[a-f0-9]{64}\/$/.test(location.pathname)) return false;
     const board = await (await fetch("api/board")).json();
     const known = new Map([...rows, ...extra].map(r => [r.id, r.title]));
+    const matches = (id, title) => known.has(id) && known.get(id) === title;
     const ids = new Set(board.cards?.map(c => c.id));
     return Array.isArray(board.cards) && ids.size === board.cards.length && rows.every(r => ids.has(r.id)) &&
-      board.cards.every(c => known.get(c.id) === c.name) &&
-      (board.inbox?.items ?? []).every(e => known.get(e.id) === e.title);
+      board.cards.every(c => matches(c.id, c.name)) &&
+      (board.inbox?.items ?? []).every(e => matches(e.id, e.title));
   }, { rows: records, extra });
 }
 
@@ -252,7 +253,7 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     }
   }
   try {
-    await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report});
+    await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report,collect});
     await page.reload({waitUntil:"domcontentloaded"});
     await loc("#list-needs .card").first().waitFor();
     await scrollChecks({page,cdp,records,shot,check,report});
@@ -813,7 +814,7 @@ async function run(mode, root, out) {
   const report = { ok: false, mode, checks: [], themes: {}, skipped: ["external destinations, clipboard contents other than the Board updates copy check, sign-in and native notification delivery"] };
   const file = ["hidden","restored","exit"].includes(mode) ? mode : "renderer";
   const save = () => writeFile(join(out, `${file}.json`), JSON.stringify(report, null, 2) + "\n");
-  let browser, pilotPage, verified = false, stage = "profile";
+  let browser, pilotPage, verifyForClose, stage = "profile";
   try {
     check(resolve(process.env.CONTROL_TOWER_USER_DATA || "") === join(root, "profile") &&
       resolve(process.env.COPILOT_HOME || "") === join(root, "home") &&
@@ -842,7 +843,7 @@ async function run(mode, root, out) {
     }
     // The exit stage follows the release checks in the same app, whose Inbox keeps the fixture's CLI notifications.
     check(await identity(page, records, mode === "exit" ? extra : []), "Board did not match all synthetic titles and IDs");
-    verified = true;
+    verifyForClose = () => identity(page, records, ["release", "exit"].includes(mode) ? extra : []);
     report.checks.push({ label: `${records.length} unique known sessions and no unknown activity IDs`, ok: true });
     if (mode === "verify") {
       stage = "board verification";
@@ -901,15 +902,18 @@ async function run(mode, root, out) {
     }
   } finally {
     // Successful release and interact runs still need the window for the next stage.
-    if (verified && mode !== "hidden" && (report.error || ["verify", "search", "restored", "exit"].includes(mode))) {
+    if (verifyForClose && mode !== "hidden" && (report.error || ["verify", "search", "restored", "exit"].includes(mode))) {
+      let action = "verify board identities before changing quit-on-close";
       try {
+        check(await verifyForClose(), "Quit-on-close not changed: board identities do not match the fixture");
+        action = "select normal exit for the isolated pilot";
         const saved = await pilotPage.evaluate(async () => (await fetch("api/preferences", { method: "POST",
           headers: { "Content-Type": "application/json", "X-Monitor-Request": "1" }, body: JSON.stringify({ quitOnClose: true }) })).json());
-        check(saved.preferences?.quitOnClose === true, "Could not select normal exit for the isolated pilot");
+        check(saved.preferences?.quitOnClose === true, `Could not ${action}`);
         report.quitOnClose = true;
       } catch (error) {
         report.ok = false;
-        report.closeError = `Could not select normal exit for the isolated pilot: ${error.name}`;
+        report.closeError = error instanceof PilotCheck ? error.message : `Could not ${action}: ${error.name}`;
         report.error ??= report.closeError;
       }
     }

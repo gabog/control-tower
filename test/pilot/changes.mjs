@@ -35,7 +35,7 @@ async function settingsSizes(page,cdp,check,report,shot) {
 }
 
 // Feed the real packaged renderer a known board. No host account, sign-in or navigation is needed.
-export async function changedScreens({page,cdp,records,shot,rawShot,check,report}) {
+export async function changedScreens({page,cdp,records,shot,rawShot,check,report,collect}) {
   const base = await page.evaluate(async()=> (await fetch("api/board")).json());
   const row = i=>records[i].id, find = i=>base.cards.find(c=>c.id===row(i)), now=Date.now();
   const linked=row(10), urgent=row(0), projects=[{id:row(30),name:"Project 10"},{id:row(31),name:"Project 2"}];
@@ -243,11 +243,25 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     await loc("#notificationDays").selectOption("7");
     await shot("notification-retention");
     finding(11,(await loc("#alerts-page").innerText()).includes("Needs you alerts")&&(await loc("#alerts-page").innerText()).includes("Finished turn alerts")&&await loc('[aria-label="Play Needs you sound"]').count()===1&&await loc('[aria-label="Play Finished sound"]').count()===1,"Needs-you and Finished alerts, sound lists and Play controls have separate names.");
+    await escape();
     for (const [key,label] of [["needsSound","No sound is selected."],["finishedSound","The selected sound could not be played. Choose another sound."],["finishedSound","Playing the selected sound."]]) {
-      await click(`[data-preview="${key}"]`);await page.waitForFunction(t=>document.querySelector("#sound-note").textContent===t,label);
+      await page.waitForFunction(()=>!document.querySelector("#settings").open && document.activeElement.id==="settings-button");
+      const list=Promise.withResolvers(), value=`windows:Chime${previews.length+1}.wav`;
+      await page.route("**/api/sounds",async r=>r.fulfill({json:await list.promise}),{times:1});
+      try {
+        await Promise.all([page.waitForRequest("**/api/sounds"),click("#settings-button")]);
+        await click("[data-category=alerts-page]");
+        await click(`[data-preview="${key}"]`);await page.waitForFunction(t=>document.querySelector("#sound-note").textContent===t,label);
+      } finally {
+        list.resolve({choices:[{value:"none",label:"None"},{value,label:value}],note:"If a sound is unavailable, Windows plays its default sound."});
+      }
+      // A different choice each time proves that both lists updated after Play.
+      await page.waitForFunction(v=>["needsSound","finishedSound"].every(id=>[...document.getElementById(id).options].some(o=>o.value===v)),value);
+      check(await loc("#sound-note").textContent()===label,`A late sound list replaced the Play result: ${label}`);
+      await escape();
     }
     check(previews.every(p=>Object.keys(p).join()==="key") && previews.map(p=>p.key).join()==="needsSound,finishedSound,finishedSound","Sound preview sent a file instead of the selected setting");
-    await escape();
+    report.checks.push({label:"Both sound lists updated without replacing any of the three Play results",ok:true});
     for (const width of [981,450]) {
       await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:660,deviceScaleFactor:1,mobile:false});
       await page.waitForFunction(w=>innerWidth===w,width);
@@ -352,6 +366,8 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     finding(20,await loc(".tower").evaluate(n=>n.getAttribute("aria-hidden")==="true"&&!n.closest("button,a"))&&await loc("#about").count()===1,"Tower remains decorative as approved; About remains in Board menu.");
     // Screenshots are allowed only when every fixture session is on the board, so restore the cards the sort check removed.
     base.cards=allCards;
+    // Board updates opens a fresh page. Count the interactions on this one before Chromium discards it.
+    await collect();
     await updateStates({page,cdp,base,pulls:originalPulls.items,refresh,update,check,report,shot,rawShot});
     report.checks.push({label:"Injected board: confirmed and unconfirmed pulls, host notice, ancestry and location filters, safe activity, themes at 981 and 450px, pinned Full, Reduced and one-time replay",ok:true});
   } catch (error) {

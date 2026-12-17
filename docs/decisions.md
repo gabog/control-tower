@@ -375,6 +375,9 @@ Needs you alerts are on and Finished alerts are off by default, because the Copi
 **Sounds.** Decided 23 November 2026.
 A sound can be one of the Copilot app's installed sounds, played from the Copilot folder and never copied, a Windows Media sound, a file the user picks, or None. When a file is missing, a Windows sound plays. Custom files come only through the native file picker. Mapped network drives and links are refused, and the drive type is checked without passing the path to a command, because a drive letter does not prove a file is local. Gabo rejected shipping copies of the sounds, starting a media program, and treating every drive as local. Settings preview each sound (24 November 2026). See [README.md](../README.md) and [PRODUCT.md](../PRODUCT.md).
 
+**Sound preview messages.** Decided 17 December 2026.
+An older request for installed sounds could overwrite the result of Play. The [shared message](ux/cards.md#sound-previews) follows the latest user action. Keep filling both lists rather than discarding the choices or making people wait to press Play.
+
 **Native notices.** Decided 23 November 2026.
 Windows notices are silent and the app plays one chosen sound per new event, so sounds never double. Choosing and playing alerts go through private app routes that expose only the installed choices or the native picker, and an alert opens a session only through a checked action. The board needs no file access. Gabo rejected two sounds and passing paths from the window. See [ARCHITECTURE.md](../ARCHITECTURE.md).
 

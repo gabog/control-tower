@@ -89,11 +89,11 @@ class _Status(c.Structure):
 
 def job_memory(job):
     """Sum private bytes and working sets over the job's live processes. Resident sums may double-count shared pages."""
-    buf = (c.c_size_t * 130)()
-    if not wj.query(job.job, 3, c.byref(buf), c.sizeof(buf), None):
+    try:
+        ids = job.process_ids()
+    except OSError:
         return None
-    # Two DWORD counts share the first 8-byte slot; the process IDs follow as ULONG_PTR values.
-    ids, private, ws, missing = list(buf[1:1 + int(buf[0] >> 32)]), 0, 0, 0
+    private, ws, missing = 0, 0, 0
     for pid in ids:
         h = OPEN(0x1000, False, pid)
         m = _Mem(); m.cb = c.sizeof(m)
@@ -288,7 +288,8 @@ class Run:
                 job.wait_loopback(port)
                 env["PILOT_VERIFIED_DEBUG_PORT"] = str(port)
                 connect = time.time()
-                act = self.drive("active", root, env, job=job)
+                prepared = ["quit-on-close"] if result["prepare"].get("quitOnClose") is True else []
+                act = self.drive("active", root, env, prepared, job=job)
                 ready = act.pop("readyEpochMs") / 1000
                 # The driver can only see readiness after it connects, so this is an upper bound when it was already ready.
                 result["startup"].update(boardReadySeconds=ready - t0, boardReadyIsUpperBound=ready - connect < .3,

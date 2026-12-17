@@ -1,6 +1,7 @@
 """Own one Windows process tree and measure it without sampling unrelated processes."""
 
 import _winapi
+from contextlib import ExitStack
 import ctypes as c
 from ctypes import wintypes as w
 import re
@@ -22,7 +23,10 @@ ptr, size, i64 = c.c_void_p, c.c_size_t, c.c_int64
 create = _api(k, "CreateJobObjectW", w.HANDLE, ptr, w.LPCWSTR)
 configure = _api(k, "SetInformationJobObject", w.BOOL, w.HANDLE, c.c_int, ptr, w.DWORD)
 assign = _api(k, "AssignProcessToJobObject", w.BOOL, w.HANDLE, w.HANDLE)
+in_job = _api(k, "IsProcessInJob", w.BOOL, w.HANDLE, w.HANDLE, c.POINTER(w.BOOL))
 query = _api(k, "QueryInformationJobObject", w.BOOL, w.HANDLE, c.c_int, ptr, w.DWORD, ptr)
+create_port = _api(k, "CreateIoCompletionPort", w.HANDLE, w.HANDLE, w.HANDLE, size, w.DWORD)
+get_completion = _api(k, "GetQueuedCompletionStatus", w.BOOL, w.HANDLE, ptr, ptr, ptr, w.DWORD)
 resume = _api(k, "ResumeThread", w.DWORD, w.HANDLE)
 proc_times = _api(k, "GetProcessTimes", w.BOOL, w.HANDLE, ptr, ptr, ptr, ptr)
 
@@ -68,6 +72,10 @@ class _Limits(c.Structure):
     _fields_ = [("basic", _BasicLimits), ("io", c.c_uint64 * 6), ("memory", size * 4)]
 
 
+class _CompletionPort(c.Structure):
+    _fields_ = [("key", ptr), ("port", w.HANDLE)]
+
+
 class _Accounting(c.Structure):
     _fields_ = [("user", i64), ("kernel", i64), ("periodUser", i64), ("periodKernel", i64),
                 ("faults", w.DWORD), ("processes", w.DWORD), ("active", w.DWORD), ("terminated", w.DWORD)]
@@ -84,7 +92,7 @@ class WindowJob:
 
     def __init__(self, args, env, cwd):
         self.args, self.env, self.cwd = list(map(str, args)), env, cwd
-        self.job = self.process = None
+        self.job = self.process = self.port = None
 
     def __enter__(self):
         self.job = _check(create(None, None))
@@ -92,6 +100,9 @@ class WindowJob:
             limits = _Limits()
             limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             _check(configure(self.job, 9, c.byref(limits), c.sizeof(limits)))
+            self.port = _check(create_port(-1, None, 0, 1))
+            events = _CompletionPort(self.job, self.port)
+            _check(configure(self.job, 7, c.byref(events), c.sizeof(events)))  # JobObjectAssociateCompletionPortInformation
             self.process, thread, self.pid, _ = _winapi.CreateProcess(
                 self.args[0], subprocess.list2cmdline(self.args), None, None, False,
                 0x4, self.env, str(self.cwd), subprocess.STARTUPINFO())  # CREATE_SUSPENDED
@@ -112,6 +123,8 @@ class WindowJob:
     def __exit__(self, *_):
         if self.job:
             _winapi.CloseHandle(self.job)
+        if self.port:
+            _winapi.CloseHandle(self.port)
         if self.process:
             _winapi.WaitForSingleObject(self.process, 5000)
             _winapi.CloseHandle(self.process)
@@ -124,6 +137,21 @@ class WindowJob:
         _check(proc_times(self.process, *(c.byref(x) for x in (created, exited, kernel, user))))
         return {"jobTicks": a.kernel + a.user, "mainTicks": kernel.value + user.value,
                 "active": a.active, "totalProcesses": a.processes}
+
+    def process_ids(self):
+        """Return the complete list of process IDs currently in this job."""
+        capacity = 16
+        for _ in range(4):
+            # JobObjectBasicProcessIdList starts with two DWORD counts, then pointer-sized IDs.
+            buf = c.create_string_buffer(8 + capacity * c.sizeof(size))
+            ok = query(self.job, 3, buf, len(buf), None)
+            if not ok and c.get_last_error() != _winapi.ERROR_MORE_DATA:
+                raise c.WinError(c.get_last_error())
+            assigned, count = struct.unpack_from("=II", buf)
+            if ok and count == assigned:
+                return struct.unpack_from(f"{count}P", buf, 8)
+            capacity = max(assigned, capacity * 2)
+        raise RuntimeError("Could not read the complete pilot process list")
 
     def wait_loopback(self, port):
         """Verify the new listener belongs to this process before allowing automation to attach."""
@@ -187,23 +215,62 @@ class WindowJob:
         self.wait_window()
 
     def request_close(self):
-        """Send Close to this job's visible application window."""
+        """Send Close and return the owned window and the time the request started."""
         hwnd = self.window()
         if not hwnd:
             raise RuntimeError("No owned window to close")
+        start = time.perf_counter_ns()
         _check(post(hwnd, 0x10, 0, 0))  # WM_CLOSE, not app.quit() or process termination
-        return hwnd
+        return hwnd, start
 
     def close_window(self):
-        """Send the normal native Close message and wait for every descendant to exit."""
-        hwnd = self.request_close()
-        start = time.monotonic()
-        while time.monotonic() - start < 15:
-            if not self.counters()["active"]:
-                return round((time.monotonic() - start) * 1000)
-            time.sleep(.1)
+        """Return unrounded milliseconds from native Close until every pilot process exits."""
+        message, key, data = w.DWORD(), size(), ptr()
+        with ExitStack() as cleanup:
+            handles = {self.pid: self.process}
+            before = self.counters()
+            earlier_exits = before["totalProcesses"] - before["active"]
+            self._retain_children(handles, cleanup)
+            hwnd, start = self.request_close()
+
+            def remaining():
+                return max(0, 15_000 - (time.perf_counter_ns() - start) // 1_000_000)
+
+            while True:
+                counts = self.counters()
+                expected = counts["totalProcesses"] - earlier_exits
+                if expected > len(handles):
+                    self._retain_children(handles, cleanup)
+                    if expected > len(handles):
+                        raise RuntimeError("Could not verify every pilot process during Close")
+                if not counts["active"]:
+                    # Windows can remove a child from the job before its last thread finishes.
+                    if all(_winapi.WaitForSingleObject(h, remaining()) == _winapi.WAIT_OBJECT_0 for h in handles.values()):
+                        elapsed = (time.perf_counter_ns() - start) / 1_000_000
+                        if elapsed < 15_000:
+                            return elapsed
+                    break
+                # Job notifications can be lost. Recheck after any event or a short timeout.
+                wait = min(10, remaining())
+                if not wait:
+                    break
+                if not get_completion(self.port, c.byref(message), c.byref(key), c.byref(data), wait):
+                    if c.get_last_error() != _winapi.WAIT_TIMEOUT:
+                        raise c.WinError(c.get_last_error())
         # A destroyed window can also disappear while Electron is still exiting.
         pid = w.DWORD()
         if window_pid(hwnd, c.byref(pid)) and pid.value == self.pid and not visible(hwnd):
             raise RuntimeError("Close hid the pilot window to the notification area; check quit-on-close")
         raise TimeoutError("Native Close left pilot processes running after 15 seconds")
+
+    def _retain_children(self, handles, cleanup):
+        for pid in self.process_ids():
+            if pid in handles:
+                continue
+            handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE | 0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            cleanup.callback(_winapi.CloseHandle, handle)
+            member = w.BOOL()
+            _check(in_job(handle, self.job, c.byref(member)))
+            if not member.value:
+                raise RuntimeError("Process ID no longer belongs to the pilot job")
+            handles[pid] = handle

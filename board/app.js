@@ -1162,7 +1162,8 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     });
   }
   $("activity-button").onclick = event => { show($("activity"), event.currentTarget); if (state.board) renderActivity(); };
-  $("settings-button").onclick = event => { show($("settings"), event.currentTarget); renderSettings(); void loadSounds(); aboutPoll(); };
+  let soundAction = 0;
+  $("settings-button").onclick = event => { show($("settings"), event.currentTarget); renderSettings(); void loadSounds(++soundAction); aboutPoll(); };
   $("filter-options").addEventListener("toggle", event => attr($("choose-filters"), "aria-expanded", event.newState === "open"));
   function filtersChanged() { draw(); saveView(); }
   for (const [kind,list,selected] of [["location","locations","locations"],["project","projects","projects"]]) $(list).onchange = e => {
@@ -1330,7 +1331,11 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     finally { for (const entry of rowNodes.values()) { entry.signature = null; entry.custom = false; visible(entry.input, false); }
       pending.delete("timing-defaults"); $("timing-defaults").disabled = false; scheduleDraw(); }
   };
-  async function loadSounds() {
+  // A late list still fills both selectors, but only the latest action can change their shared message.
+  function soundNote(action, message) {
+    if (action === soundAction) text($("sound-note"), message);
+  }
+  async function loadSounds(action) {
     try {
       const {choices,note} = await post("sounds");
       for (const key of ["needsSound","finishedSound"]) {
@@ -1340,19 +1345,23 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         $(key).replaceChildren(...values.map(c => element("option",{value:c.value},c.label)), element("option",{value:"pick"},"Choose a sound file…"));
         $(key).value = selected;
       }
-      text($("sound-note"),note || "A missing sound uses a Windows sound instead.");
-    } catch { text($("sound-note"),"Sound choices could not be read. Reopen the menu to try again."); }
+      soundNote(action, note || "A missing sound uses a Windows sound instead.");
+    } catch { soundNote(action, "Sound choices could not be read. Reopen the menu to try again."); }
   }
   for (const key of ["needsSound","finishedSound"]) $(key).onchange = async e => {
+    const action = ++soundAction;
     if (e.target.value === "pick") {
       try { await post("sound/pick",{key}); } catch { notify("Could not select the sound file."); }
     } else await setPref(key,e.target.value);
-    await loadSounds();
+    await loadSounds(action);
   };
   for (const button of document.querySelectorAll("[data-preview]")) button.onclick = async () => {
+    const action = ++soundAction;
     button.disabled = true;
-    try { const result = await post("sound/preview",{key:button.dataset.preview}); text($("sound-note"),result.played ? "Playing the selected sound." : "No sound is selected."); }
-    catch { text($("sound-note"),"The selected sound could not be played. Choose another sound."); }
+    try {
+      const result = await post("sound/preview",{key:button.dataset.preview});
+      soundNote(action, result.played ? "Playing the selected sound." : "No sound is selected.");
+    } catch { soundNote(action, "The selected sound could not be played. Choose another sound."); }
     finally {button.disabled = false;}
   };
   document.querySelectorAll(".windows-only").forEach(node => visible(node, /win/i.test(navigator.userAgentData?.platform || navigator.platform)));

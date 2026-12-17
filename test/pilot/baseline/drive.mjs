@@ -149,6 +149,8 @@ async function setQuitOnClose(page, enabled) {
 
 let browser, page, readyToClose = false;
 const result = { mode, ok: false };
+// Until the board is ready, rely only on what prepare saved for this profile.
+if (mode === "active" && arg5 === "quit-on-close") result.quitOnClose = true;
 try {
   const records = JSON.parse(await readFile(join(root, "pilot-fixture.json"), "utf8")).records;
   browser = await chromium.connectOverCDP(await endpoint(), { timeout: 15000, noDefaults: true, artifactsDir: join(root, "temp") });
