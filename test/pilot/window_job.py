@@ -1,6 +1,7 @@
 """Own one Windows process tree and measure it without sampling unrelated processes."""
 
 import _winapi
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import ctypes as c
 from ctypes import wintypes as w
@@ -8,6 +9,8 @@ import re
 import socket
 import struct
 import subprocess
+import sys
+from threading import Event
 import time
 
 
@@ -93,6 +96,10 @@ class WindowJob:
     def __init__(self, args, env, cwd):
         self.args, self.env, self.cwd = list(map(str, args)), env, cwd
         self.job = self.process = self.port = None
+        self._children = ExitStack()
+        self._stop = Event()
+        self._reader = ThreadPoolExecutor(max_workers=1)
+        self._tracking = None
 
     def __enter__(self):
         self.job = _check(create(None, None))
@@ -108,6 +115,7 @@ class WindowJob:
                 0x4, self.env, str(self.cwd), subprocess.STARTUPINFO())  # CREATE_SUSPENDED
             try:
                 _check(assign(self.job, self.process))
+                self._tracking = self._reader.submit(self._track_children)
                 if resume(thread) == 0xffffffff:
                     raise c.WinError(c.get_last_error())
             except BaseException:
@@ -117,17 +125,26 @@ class WindowJob:
                 _winapi.CloseHandle(thread)
             return self
         except BaseException:
-            self.__exit__(None, None, None)
+            self.__exit__(*sys.exc_info())
             raise
 
-    def __exit__(self, *_):
-        if self.job:
-            _winapi.CloseHandle(self.job)
-        if self.port:
-            _winapi.CloseHandle(self.port)
-        if self.process:
-            _winapi.WaitForSingleObject(self.process, 5000)
-            _winapi.CloseHandle(self.process)
+    def __exit__(self, exc_type, exc, traceback):
+        try:
+            if not self._stop.is_set():
+                self._stop_tracking()
+        except (OSError, RuntimeError) as error:
+            if exc is None:
+                raise
+            print(f"Pilot process tracking also failed: {error}", file=sys.stderr)
+        finally:
+            self._children.close()
+            if self.job:
+                _winapi.CloseHandle(self.job)
+            if self.port:
+                _winapi.CloseHandle(self.port)
+            if self.process:
+                _winapi.WaitForSingleObject(self.process, 5000)
+                _winapi.CloseHandle(self.process)
 
     def counters(self):
         """Return cumulative CPU ticks (100 ns), including exited descendants."""
@@ -225,20 +242,20 @@ class WindowJob:
 
     def close_window(self):
         """Return unrounded milliseconds from native Close until every pilot process exits."""
-        message, key, data = w.DWORD(), size(), ptr()
-        with ExitStack() as cleanup:
-            handles = {self.pid: self.process}
-            before = self.counters()
-            earlier_exits = before["totalProcesses"] - before["active"]
-            self._retain_children(handles, cleanup)
-            hwnd, start = self.request_close()
+        with self._children as cleanup:
+            try:
+                handles = self._stop_tracking()
+                self._retain_children(handles, cleanup)
+            finally:
+                # A tracking error invalidates the measurement, not the request to quit.
+                hwnd, start = self.request_close()
 
             def remaining():
                 return max(0, 15_000 - (time.perf_counter_ns() - start) // 1_000_000)
 
             while True:
                 counts = self.counters()
-                expected = counts["totalProcesses"] - earlier_exits
+                expected = counts["totalProcesses"]
                 if expected > len(handles):
                     self._retain_children(handles, cleanup)
                     if expected > len(handles):
@@ -250,18 +267,37 @@ class WindowJob:
                         if elapsed < 15_000:
                             return elapsed
                     break
-                # Job notifications can be lost. Recheck after any event or a short timeout.
                 wait = min(10, remaining())
                 if not wait:
                     break
-                if not get_completion(self.port, c.byref(message), c.byref(key), c.byref(data), wait):
-                    if c.get_last_error() != _winapi.WAIT_TIMEOUT:
-                        raise c.WinError(c.get_last_error())
+                self._wait_for_change(wait)
         # A destroyed window can also disappear while Electron is still exiting.
         pid = w.DWORD()
         if window_pid(hwnd, c.byref(pid)) and pid.value == self.pid and not visible(hwnd):
             raise RuntimeError("Close hid the pilot window to the notification area; check quit-on-close")
         raise TimeoutError("Native Close left pilot processes running after 15 seconds")
+
+    def _track_children(self):
+        # A child can leave the job before Close while its last thread is still running.
+        handles = {self.pid: self.process}
+        while not self._stop.is_set():
+            self._wait_for_change(50)
+            self._retain_children(handles, self._children)
+        return handles
+
+    def _stop_tracking(self):
+        # Only one reader may consume job notifications. Hand the port to the Close timer.
+        self._stop.set()
+        self._reader.shutdown()
+        if self._tracking is not None:
+            return self._tracking.result()
+
+    def _wait_for_change(self, milliseconds):
+        # Job notifications can be lost. Recheck after any event or a short timeout.
+        message, key, data = w.DWORD(), size(), ptr()
+        if not get_completion(self.port, c.byref(message), c.byref(key), c.byref(data), milliseconds):
+            if c.get_last_error() != _winapi.WAIT_TIMEOUT:
+                raise c.WinError(c.get_last_error())
 
     def _retain_children(self, handles, cleanup):
         for pid in self.process_ids():

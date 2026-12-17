@@ -901,8 +901,10 @@ async function run(mode, root, out) {
       report.rendererErrors = (await pilotPage.pageErrors()).map(error => [error.name, error.stack?.match(/app\.js:(\d+):(\d+)/)?.slice(1)]);
     }
   } finally {
-    // Successful release and interact runs still need the window for the next stage.
-    if (verifyForClose && mode !== "hidden" && (report.error || ["verify", "search", "restored", "exit"].includes(mode))) {
+    const failed = report.checks.find(c => !c.ok);
+    if (failed) report.error = failed.error ? `${failed.label}: ${failed.error}` : `Failed check: ${failed.label}`;
+    // Successful release, interact and hidden checks still need the window for the next stage.
+    if (verifyForClose && (report.error || ["verify", "search", "restored", "exit"].includes(mode))) {
       let action = "verify board identities before changing quit-on-close";
       try {
         check(await verifyForClose(), "Quit-on-close not changed: board identities do not match the fixture");

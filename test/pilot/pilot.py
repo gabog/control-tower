@@ -29,6 +29,14 @@ def _save(path, value):
     tmp.replace(path)
 
 
+def _progress(path, value):
+    # Windows can refuse the replacement while a reader has status.json open.
+    try:
+        _save(path, value)
+    except OSError as exc:
+        print(f"Skipped status.json update: {exc.strerror}", file=sys.stderr)
+
+
 def _env(root):
     # Do not inherit credentials, alternate data locations, custom modules, proxies, or Electron switches.
     keep = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATH", "PATHEXT", "SYSTEMDRIVE",
@@ -58,8 +66,8 @@ def _sample(job, state, seconds, status):
             raise RuntimeError(f"Native window/process state changed during {state} sample")
         elapsed = time.monotonic() - start
         points.append({"seconds": elapsed, **counters})
-        _save(status, {"phase": state, "seconds": round(elapsed, 2), "targetSeconds": seconds,
-                       "timeUtc": datetime.now(timezone.utc).isoformat()})
+        _progress(status, {"phase": state, "seconds": round(elapsed, 2), "targetSeconds": seconds,
+                           "timeUtc": datetime.now(timezone.utc).isoformat()})
         if elapsed >= seconds:
             break
         time.sleep(min(5, seconds - elapsed))
@@ -87,10 +95,10 @@ def _board_script(root, out, env, mode, job, report):
     # The board updates checks visit every catalogue state in three themes and three window sizes, which takes several minutes.
     proc = subprocess.run([node, str(HERE / "board.mjs"), mode, str(root), str(out)],
                           cwd=REPO, env=env, timeout=1800, capture_output=True)
-    if proc.returncode and mode != "hidden":
-        path = out / (f"{mode}.json" if mode in ("restored", "exit") else "renderer.json")
-        result = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-        if result.get("quitOnClose"):
+    path = out / (f"{mode}.json" if mode in ("hidden", "restored", "exit") else "renderer.json")
+    result = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if proc.returncode or not result.get("ok"):
+        if result.get("quitOnClose") is True:
             try:
                 report["closeMilliseconds"] = job.close_window()
                 report["closedNormally"] = True
@@ -98,9 +106,8 @@ def _board_script(root, out, env, mode, job, report):
                 report["closeError"] = str(exc)
         elif result.get("closeError"):
             report["closeError"] = result["closeError"]
-        reason = result.get("error", f"exit {proc.returncode}")
+        reason = result.get("error") or (f"exit {proc.returncode}" if proc.returncode else "no successful check report")
         raise RuntimeError(f"Renderer {mode} failed: {reason}")
-    return proc.returncode == 0
 
 
 def _check_failed_close(root, out, env, job, report):
@@ -190,7 +197,6 @@ def _run(args, out, root, report):
                 report["appBundleSha256"] = hashlib.file_digest(f, "sha256").hexdigest()
     with WindowJob([exe, *flags, *app], env, REPO) as job:
         job.wait_window()
-        checks_ok = True
         if args.mode != "blank":
             job.wait_loopback(port)
             env["PILOT_VERIFIED_DEBUG_PORT"] = str(port)
@@ -198,14 +204,11 @@ def _run(args, out, root, report):
                 return _check_failed_close(root, out, env, job, report)
             # The worker exits (dropping its CDP connection) before collecting idle CPU.
             _board_script(root, out, env, {"app": "verify", "search": "search", "ui": "interact", "release": "release"}[args.mode], job, report)
-            checks_ok = json.loads((out / "renderer.json").read_text(encoding="utf-8"))["ok"]
             if args.mode == "ui":
                 job.minimize()
-                try:
-                    checks_ok = _board_script(root, out, env, "hidden", job, report) and checks_ok
-                finally:
-                    job.restore()
-                checks_ok = _board_script(root, out, env, "restored", job, report) and checks_ok
+                _board_script(root, out, env, "hidden", job, report)
+                job.restore()
+                _board_script(root, out, env, "restored", job, report)
             if args.mode in ("release", "ui"):
                 original = job.window()
                 if args.mode == "release":
@@ -226,7 +229,7 @@ def _run(args, out, root, report):
                     report["secondLaunch"] = {"sameWindow": same, "seconds": time.monotonic()-start,
                                               "secondTreeRemaining": remaining}
                 if args.mode == "release":
-                    checks_ok = _board_script(root, out, env, "exit", job, report) and checks_ok
+                    _board_script(root, out, env, "exit", job, report)
         if args.mode in ("blank", "app"):
             for state in ("visible", "minimized"):
                 if state == "minimized":
@@ -237,8 +240,6 @@ def _run(args, out, root, report):
         report["closeMilliseconds"] = job.close_window()
         _check_closed(job, out, report)
         report["closedNormally"] = True
-        if not checks_ok:
-            raise RuntimeError("One or more renderer checks failed; see renderer.json")
         launch = report.get("secondLaunch")
         if launch and launch["secondTreeRemaining"]:
             raise RuntimeError("The second launch left processes running after 8 seconds")
@@ -322,7 +323,7 @@ def main():
             except OSError as exc:
                 report.update(ok=False, cleanupError=str(exc))
         _save(out / "measurement.json", report)
-        _save(out / "status.json", {"phase": "finished" if report["ok"] else "failed"})
+        _progress(out / "status.json", {"phase": "finished" if report["ok"] else "failed"})
     print("ok" if report["ok"] else report, flush=True)
     return 0 if report["ok"] else 1
 
