@@ -91,7 +91,7 @@ def job_memory(job):
     """Sum private bytes and working sets over the job's live processes. Resident sums may double-count shared pages."""
     try:
         ids = job.process_ids()
-    except OSError:
+    except (OSError, wj.IncompleteProcessList):
         return None
     private, ws, missing = 0, 0, 0
     for pid in ids:

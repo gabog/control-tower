@@ -90,6 +90,10 @@ def _check(value):
     return value
 
 
+class IncompleteProcessList(RuntimeError):
+    """Windows did not return all process IDs before the deadline."""
+
+
 class WindowJob:
     """Keep the app and its descendants in a kill-on-close Windows job."""
 
@@ -101,6 +105,7 @@ class WindowJob:
         self._reader = ThreadPoolExecutor(max_workers=1)
         self._tracking = None
         self._exit_deadline = None
+        self._original_window = None
 
     def __enter__(self):
         self.job = _check(create(None, None))
@@ -171,7 +176,7 @@ class WindowJob:
             if ok and count == assigned:
                 return struct.unpack_from(f"{count}P", buf, 8)
             if time.perf_counter_ns() >= (self._exit_deadline or until):
-                raise RuntimeError("Could not read the complete pilot process list")
+                raise IncompleteProcessList("Could not read the complete pilot process list")
             if assigned > capacity:
                 capacity = assigned
                 buf = c.create_string_buffer(8 + capacity * c.sizeof(size))
@@ -190,15 +195,15 @@ class WindowJob:
             time.sleep(.1)
         raise TimeoutError("The launched process did not own the requested loopback debug port")
 
-    def window(self):
-        """Find this process's pilot window, allowing the unread count in the title."""
+    def window(self, *, for_close=False):
+        """Find the visible pilot window. Only Close may also find the hidden original."""
         found = []
 
         @enum_proc
         def visit(hwnd, _):
             pid = w.DWORD()
             window_pid(hwnd, c.byref(pid))
-            if pid.value == self.pid and visible(hwnd):
+            if pid.value == self.pid and (visible(hwnd) or (for_close and hwnd == self._original_window)):
                 title = c.create_unicode_buffer(256)
                 get_title(hwnd, title, len(title))
                 if re.fullmatch(r"(?:\(\d+\) )?Control Tower", title.value):
@@ -216,6 +221,8 @@ class WindowJob:
         while time.monotonic() < until:
             hwnd = self.window()
             if hwnd and not minimized(hwnd):
+                if self._original_window is None:
+                    self._original_window = hwnd
                 return hwnd
             if not self.counters()["active"]:
                 raise RuntimeError(f"App exited before window; code {_winapi.GetExitCodeProcess(self.process)}")
@@ -242,9 +249,11 @@ class WindowJob:
 
     def request_close(self):
         """Send Close and return the owned window and the time the request started."""
-        hwnd = self.window()
+        hwnd = self.window(for_close=True)
         if not hwnd:
             raise RuntimeError("No owned window to close")
+        if self._original_window is not None and hwnd != self._original_window:
+            raise RuntimeError("The original pilot window was replaced")
         start = time.perf_counter_ns()
         _check(post(hwnd, 0x10, 0, 0))  # WM_CLOSE, not app.quit() or process termination
         return hwnd, start
@@ -302,7 +311,7 @@ class WindowJob:
         # A destroyed window can also disappear while Electron is still exiting.
         pid = w.DWORD()
         if window_pid(hwnd, c.byref(pid)) and pid.value == self.pid and not visible(hwnd):
-            raise RuntimeError("Close hid the pilot window to the notification area; check quit-on-close")
+            raise RuntimeError("The pilot window is still hidden in the notification area; check quit-on-close")
         raise TimeoutError("Native Close left pilot processes running after 15 seconds")
 
     def _track_children(self):
