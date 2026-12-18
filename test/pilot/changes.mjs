@@ -118,6 +118,9 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
         const r=n.getBoundingClientRect();return [n.dataset.id || n.dataset.pull || n.dataset.group || n.id,r.x,r.y,r.width,r.height];
       }));
       base.readyPulls={items:structuredClone(originalPulls.items),notices:[]};base.pullStatus=structuredClone(originalStatus);await update();
+      // Opening Board updates moves the pointer off any raised card. Start with the same resting positions.
+      await page.mouse.move(2,2);
+      await page.waitForFunction(()=>!document.getAnimations().some(a=>a.effect?.target?.matches(".card")));
       const before=await positions(), buttonBefore=await loc("#connection").boundingBox();
       await shot(`pull-status-done-before-${width}`);
       for (const state of ["checking","done","failed","retry","done"]) {
