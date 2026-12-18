@@ -18,14 +18,16 @@ export function restoreWindow(dataDir, screen) {
     return { bounds: { width, height, ...position }, maximized: Boolean(valid && saved.maximized === true) };
 }
 
-/** Save only native geometry; never open the reader's history file on the window thread. */
-export function trackWindow(dataDir, win) {
+/** Save only native geometry, subtracting the frame growth measured before maximizing the window. */
+export function trackWindow(dataDir, win, grown) {
     const path = join(dataDir, "window.json");
     let timer, last;
     function save() {
         clearTimeout(timer);
         if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
-        const state = JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() });
+        const { x, y, width, height } = win.getNormalBounds();
+        const state = JSON.stringify({ x, y, width: Math.max(450, width - grown.width), height: Math.max(420, height - grown.height),
+            maximized: win.isMaximized() });
         if (state === last) return;
         const temp = `${path}.${randomUUID()}`;
         try { writeFileSync(temp, state, { mode: 0o600, flag: "wx" }); renameSync(temp, path); last = state; }

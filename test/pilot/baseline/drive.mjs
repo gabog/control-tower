@@ -1,10 +1,11 @@
-// Drives one disposable Control Tower profile for the 0.1.6 item 10 baseline. Run only by baseline.py, which owns
+// Drives one disposable profile for the performance baseline (docs/ux/performance.md). Only baseline.py owns
 // the process tree, the loopback debug port and the synthetic fixture. Writes aggregate timings only, never content.
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { appendFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { boardPage, endpoint, identity, pilotFixture } from "../board.mjs";
 
 const [mode, rootArg, outArg, repoArg, arg5] = process.argv.slice(2);
 const root = resolve(rootArg), out = resolve(outArg);
@@ -12,15 +13,6 @@ const { chromium } = createRequire(join(resolve(repoArg), "package.json"))("play
 const quick = process.env.BASELINE_QUICK === "1";
 const stats = v => { const s = [...v].sort((a, b) => a - b); const at = q => s[Math.min(s.length - 1, Math.max(0, Math.ceil(s.length * q) - 1))];
   return { n: s.length, mean: s.reduce((a, b) => a + b, 0) / (s.length || 1), p50: at(.5) ?? null, p95: at(.95) ?? null, max: s.at(-1) ?? null }; };
-
-async function endpoint() {
-  const port = process.env.PILOT_VERIFIED_DEBUG_PORT;
-  if (!/^\d{1,5}$/.test(port)) throw new Error("Missing verified loopback debug port");
-  const info = await (await fetch(`http://127.0.0.1:${port}/json/version`, { redirect: "error", signal: AbortSignal.timeout(5000) })).json();
-  const ws = new URL(info.webSocketDebuggerUrl);
-  if (ws.origin !== `ws://127.0.0.1:${port}`) throw new Error("Unexpected debugging endpoint");
-  return ws.href;
-}
 
 const post = (page, route, body) => page.evaluate(async ([route, body]) => (await fetch(`api/${route}`, { method: "POST",
   headers: { "Content-Type": "application/json", "X-Monitor-Request": "1" }, body: JSON.stringify(body) })).json(), [route, body]);
@@ -141,34 +133,66 @@ async function repeatOnly(page, result, blocks) {
   await cdp.detach();
 }
 
-let browser;
+let browser, page, records, verified = false;
+
+async function verifyBoard() {
+  // A failed read must not leave an earlier match in effect for cleanup.
+  verified = false;
+  verified = await identity(page, records);
+  if (!verified) throw new Error("Board identities do not match the fixture");
+}
+
+async function savePreferences(quitOnClose, other = {}) {
+  await verifyBoard();
+  const saved = await post(page, "preferences", { ...other, quitOnClose });
+  if (saved.preferences?.quitOnClose !== quitOnClose) throw new Error("Could not save the pilot's quit-on-close setting");
+  return saved.preferences;
+}
+
+const result = { mode, ok: false };
 try {
-  const records = JSON.parse(await readFile(join(root, "pilot-fixture.json"), "utf8")).records;
+  ({ records } = await pilotFixture(root));
   browser = await chromium.connectOverCDP(await endpoint(), { timeout: 15000, noDefaults: true, artifactsDir: join(root, "temp") });
-  const page = browser.contexts().flatMap(c => c.pages()).find(p => p.url().startsWith("http://127.0.0.1"));
-  if (!page) throw new Error("No loopback board page");
+  page = boardPage(browser);
   page.setDefaultTimeout(15000);
-  const result = { mode, ok: false };
   if (mode === "prepare") {
     await ready(page, records.length);
-    const saved = await post(page, "preferences", { recordPerformance: arg5 === "on", quitOnClose: true });
-    result.recordPerformance = saved.preferences?.recordPerformance; result.quitOnClose = saved.preferences?.quitOnClose;
+    const saved = await savePreferences(true, { recordPerformance: arg5 === "on" });
+    result.recordPerformance = saved.recordPerformance;
+    result.quitOnClose = saved.quitOnClose;
   } else if (mode === "active") {
-    result.readyEpochMs = await ready(page, records.length);
+    try {
+      result.readyEpochMs = await ready(page, records.length);
+    } catch (error) {
+      // Only a readiness timeout can use the setting confirmed during preparation of this profile.
+      if (error.name === "TimeoutError" && arg5 === "quit-on-close") result.quitOnClose = true;
+      throw error;
+    }
+    await verifyBoard();
     result.recordPerformance = (await page.evaluate(() => fetch("api/board").then(r => r.json()))).preferences?.recordPerformance !== false;
     await active(page, records, result);
-    result.quitOnClose = (await post(page, "preferences", { quitOnClose: false })).preferences?.quitOnClose;
+    result.quitOnClose = (await savePreferences(false)).quitOnClose;
   } else if (mode === "repeat") {
     await ready(page, records.length);
+    await verifyBoard();
     result.recordPerformance = (await page.evaluate(() => fetch("api/board").then(r => r.json()))).preferences?.recordPerformance !== false;
     await repeatOnly(page, result, Number(arg5) || 3);
   } else if (mode === "exit") {
-    result.summary = await page.evaluate(async () => { const r = await fetch("api/performance"); return r.ok ? r.json() : null; }).catch(() => null);
-    result.quitOnClose = (await post(page, "preferences", { quitOnClose: true })).preferences?.quitOnClose;
+    result.quitOnClose = (await savePreferences(true)).quitOnClose;
+    result.summary = await page.evaluate(async () => {
+      const response = await fetch("api/performance");
+      if (!response.ok) throw new Error(`Could not read performance summary: ${response.status}`);
+      return response.json();
+    });
   } else throw new Error("Unknown mode");
   result.ok = true;
   await writeFile(out, JSON.stringify(result, null, 1));
 } catch (e) {
-  await writeFile(out, JSON.stringify({ mode, ok: false, error: `${e.name}: ${String(e.message).replace(/[A-Za-z]:\\[^\s"']+/g, "[path]").slice(0, 400)}` }));
+  const failure = { mode, ok: false, error: `${e.name}: ${String(e.message).replace(/[A-Za-z]:\\[^\s"']+/g, "[path]").slice(0, 400)}` };
+  if (mode === "active" && verified) {
+    try { failure.quitOnClose = (await savePreferences(true)).quitOnClose; }
+    catch (error) { failure.closeError = `Could not select normal exit: ${error.name}`; }
+  } else if (result.quitOnClose === true) failure.quitOnClose = true;
+  await writeFile(out, JSON.stringify(failure));
   process.exitCode = 1;
 } finally { await browser?.close().catch(() => {}); }

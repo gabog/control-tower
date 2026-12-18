@@ -97,6 +97,8 @@ The app was built with Electron 45.3.2, @electron/packager 20.3.0 and playwright
 
 **Four-tiles icon.** The first icon was four tiles. On 22 November 2026 Gabo replaced it with the tower icon.
 
+**Console write errors.** The original workaround was to start the app detached with `Start-Process`. The app can outlive its console, so `launch/main.mjs` ignores EPIPE (a write to a closed pipe) on standard output and standard error. Other write errors still reach the normal error handler.
+
 ### Rejected
 
 **Rust or Tauri.** Rejected 22 November 2026, as described under "Electron, not Tauri".
@@ -104,8 +106,6 @@ The app was built with Electron 45.3.2, @electron/packager 20.3.0 and playwright
 **Header text.** Rejected 20 November 2026. The header shows only the icon.
 
 **Several copies running at once.** Rejected 21 November 2026.
-
-**A handler for console write errors.** Rejected 24 November 2026 for that release. When the app is started from a console, an unhandled EPIPE error (a write to a closed output) can appear. Adding a handler in launch/main.mjs was left out of the 0.1.2 work, and the workaround was to start the app with Start-Process. The problem is not fixed.
 
 ## Board groups and statuses
 
@@ -375,6 +375,9 @@ Needs you alerts are on and Finished alerts are off by default, because the Copi
 **Sounds.** Decided 23 November 2026.
 A sound can be one of the Copilot app's installed sounds, played from the Copilot folder and never copied, a Windows Media sound, a file the user picks, or None. When a file is missing, a Windows sound plays. Custom files come only through the native file picker. Mapped network drives and links are refused, and the drive type is checked without passing the path to a command, because a drive letter does not prove a file is local. Gabo rejected shipping copies of the sounds, starting a media program, and treating every drive as local. Settings preview each sound (24 November 2026). See [README.md](../README.md) and [PRODUCT.md](../PRODUCT.md).
 
+**Sound preview messages.** Decided 17 December 2026.
+An older request for installed sounds could overwrite the result of Play. The [shared message](ux/cards.md#sound-previews) follows the latest user action. Keep filling both lists rather than discarding the choices or making people wait to press Play.
+
 **Native notices.** Decided 23 November 2026.
 Windows notices are silent and the app plays one chosen sound per new event, so sounds never double. Choosing and playing alerts go through private app routes that expose only the installed choices or the native picker, and an alert opens a session only through a checked action. The board needs no file access. Gabo rejected two sounds and passing paths from the window. See [ARCHITECTURE.md](../ARCHITECTURE.md).
 
@@ -424,7 +427,7 @@ Settings is sized from all six sections placed in one CSS grid cell, with the in
 Settings are stored in Electron's per-user storage, not beside the program, with no cloud sync. Preferences extend the reader settings for each source and are validated. Window size and position are saved separately. Settings survive moving or updating the app, and the window's private address changes at every launch, so Gabo rejected portable or synced settings and browser local storage. See [ARCHITECTURE.md](../ARCHITECTURE.md) and [README.md](../README.md).
 
 **Window restore.** Decided 23 November 2026.
-The app saves and restores window size, position and maximized state in a small profile file, fits them to the work area, uses a default position when the saved one is off screen, and restores them before the board loads. Gabo rejected saving filters only and saving in the reader settings. See [ARCHITECTURE.md](../ARCHITECTURE.md).
+The app saves and restores window size, position and maximized state in a small profile file, fits them to the work area, uses a default position when the saved one is off screen, and restores them before the board loads. On scaled displays, Electron can add pixels to the requested window size. The app measures that difference before maximizing and subtracts it when saving so it does not accumulate across restarts. Gabo rejected saving filters only and saving in the reader settings. See [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 **First frame.** Decided 23 November 2026.
 The saved theme and close preference are loaded before the first scan so the first frame is correct. Node tests use a mocked Electron boundary instead of the live app. Reading on the main thread and starting the live app in tests were rejected.

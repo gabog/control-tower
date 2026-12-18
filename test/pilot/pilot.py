@@ -1,6 +1,7 @@
 """Run opt-in, offline Windows Electron pilot checks. See README.md for commands."""
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -27,6 +28,14 @@ def _save(path, value):
     tmp = path.with_suffix(".writing")
     tmp.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
+
+
+def _progress(path, value):
+    # Windows can refuse the replacement while a reader has status.json open.
+    try:
+        _save(path, value)
+    except OSError as exc:
+        print(f"Skipped status.json update: {exc.strerror}", file=sys.stderr)
 
 
 def _env(root):
@@ -58,8 +67,8 @@ def _sample(job, state, seconds, status):
             raise RuntimeError(f"Native window/process state changed during {state} sample")
         elapsed = time.monotonic() - start
         points.append({"seconds": elapsed, **counters})
-        _save(status, {"phase": state, "seconds": round(elapsed, 2), "targetSeconds": seconds,
-                       "timeUtc": datetime.now(timezone.utc).isoformat()})
+        _progress(status, {"phase": state, "seconds": round(elapsed, 2), "targetSeconds": seconds,
+                           "timeUtc": datetime.now(timezone.utc).isoformat()})
         if elapsed >= seconds:
             break
         time.sleep(min(5, seconds - elapsed))
@@ -71,16 +80,124 @@ def _sample(job, state, seconds, status):
             "childrenOneCorePercent": job_pct-main_pct, "raw": points}
 
 
-def _board_script(root, out, env, mode):
+def _check_closed(job, out, report):
+    sample = _sample(job, "closed", 5, out / "status.json")
+    if sample["combinedOneCorePercent"] or sample["mainOneCorePercent"]:
+        # The two counters are read separately. A late update can give a negative child CPU time.
+        report["measurements"]["closed"] = {"seconds": sample["seconds"], "raw": sample["raw"]}
+        raise RuntimeError("CPU counters changed after native Close; see the raw closed sample")
+    report["measurements"]["closed"] = sample
+
+
+def _close_window(job, out, report, *, sample):
+    try:
+        report["closeMilliseconds"] = job.close_window()
+        if sample:
+            _check_closed(job, out, report)
+        report["closedNormally"] = True
+    except (RuntimeError, OSError) as exc:
+        report["closeError"] = str(exc)
+
+
+@contextmanager
+def _record_exit_error(report):
+    try:
+        yield
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        # A failed driver can already have triggered a verified Close or reported why it could not.
+        if "closeMilliseconds" not in report:
+            report.setdefault("closeError", str(exc))
+        launch_error = report.get("secondLaunch", {}).get("error")
+        if launch_error:
+            raise RuntimeError(f"Second launch failed: {launch_error}; exit failed: {exc}") from exc
+        raise
+
+
+def _driver_report(path, mode, returncode):
+    result = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if not isinstance(result, dict):
+        raise ValueError(f"Invalid {mode} report: expected a JSON object")
+    if returncode or result.get("ok") is not True:
+        return result, result.get("error") or (f"exit {returncode}" if returncode else "no successful check report")
+    if mode == "exit" and result.get("quitOnClose") is not True:
+        return result, result.get("closeError") or "The driver did not confirm quit-on-close"
+    return result, None
+
+
+def _board_script(root, out, env, mode, job, report):
     node = shutil.which("node")
     if not node:
         raise RuntimeError("Node executable is missing")
     # The board updates checks visit every catalogue state in three themes and three window sizes, which takes several minutes.
     proc = subprocess.run([node, str(HERE / "board.mjs"), mode, str(root), str(out)],
                           cwd=REPO, env=env, timeout=1800, capture_output=True)
-    if proc.returncode and mode not in ("hidden", "restored"):
-        raise RuntimeError(f"Renderer {mode} failed (exit {proc.returncode}); see renderer results if present")
-    return proc.returncode == 0
+    path = out / (f"{mode}.json" if mode in ("hidden", "restored", "exit") else "renderer.json")
+    result, reason = _driver_report(path, mode, proc.returncode)
+    if reason:
+        if result.get("quitOnClose") is True:
+            _close_window(job, out, report, sample=mode == "exit")
+        elif result.get("closeError"):
+            report["closeError"] = result["closeError"]
+        raise RuntimeError(f"Renderer {mode} failed: {reason}")
+
+
+def _second_launch(job, original, args, env):
+    # A failure in the second job, including its cleanup, must not skip the original window's final Close.
+    launch = {}
+    start = time.monotonic()
+    try:
+        with WindowJob(args, env, REPO) as second:
+            try:
+                launch["exitMilliseconds"] = second.wait_for_exit()
+            except (RuntimeError, OSError) as exc:
+                launch["error"] = str(exc)
+            counts = second.counters()
+            launch.update(secondTreeRemaining=counts["active"], totalProcesses=counts["totalProcesses"])
+            if counts["active"]:
+                launch.setdefault("error", "The second launch left processes running after 8 seconds")
+    except (RuntimeError, OSError) as exc:
+        launch["cleanupError" if "error" in launch else "error"] = str(exc)
+    # Waiting for the original window must not give the second copy extra time to exit.
+    try:
+        launch["sameWindow"] = job.wait_window() == original
+        if not launch["sameWindow"]:
+            raise RuntimeError("The second launch did not restore the original window")
+    except (RuntimeError, OSError) as exc:
+        launch["restoreError" if "error" in launch else "error"] = str(exc)
+    launch["seconds"] = time.monotonic() - start
+    return launch
+
+
+def _check_failed_close(root, out, env, job, report):
+    """Require the original board failure and a normal exit of the entire Windows job."""
+    try:
+        _board_script(root, out, dict(env, PILOT_FAIL_CHECK="1"), "verify", job, report)
+    except RuntimeError as exc:
+        if str(exc) != "Renderer verify failed: board verification: Intentional verification failure":
+            raise
+        report["expectedError"] = str(exc)
+    else:
+        raise RuntimeError("The board did not report the intentional failure")
+    if not report.get("closedNormally"):
+        raise RuntimeError(report.get("closeError", "The failed check did not trigger native Close"))
+    elapsed = report["closeMilliseconds"]
+    print(f"{report['expectedError']}; native Close took {elapsed} ms", flush=True)
+    _check_closed(job, out, report)
+    if elapsed >= 1000:
+        raise RuntimeError(f"Native Close after a failed check took {elapsed} ms; expected under 1000 ms")
+
+
+def _remove_profile(root):
+    # Windows can briefly keep the extracted executable or a profile log open after the job ends.
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            shutil.rmtree(root)
+            return
+        except OSError as exc:
+            if exc.winerror not in (5, 32) or time.monotonic() >= deadline:
+                raise
+            time.sleep(.1)
 
 
 def _unpack(archive, root, report):
@@ -138,20 +255,18 @@ def _run(args, out, root, report):
                 report["appBundleSha256"] = hashlib.file_digest(f, "sha256").hexdigest()
     with WindowJob([exe, *flags, *app], env, REPO) as job:
         job.wait_window()
-        checks_ok = True
         if args.mode != "blank":
             job.wait_loopback(port)
             env["PILOT_VERIFIED_DEBUG_PORT"] = str(port)
+            if args.mode == "failed-close":
+                return _check_failed_close(root, out, env, job, report)
             # The worker exits (dropping its CDP connection) before collecting idle CPU.
-            _board_script(root, out, env, {"app": "verify", "search": "search", "ui": "interact", "release": "release"}[args.mode])
-            checks_ok = json.loads((out / "renderer.json").read_text(encoding="utf-8"))["ok"]
+            _board_script(root, out, env, {"app": "verify", "search": "search", "ui": "interact", "release": "release"}[args.mode], job, report)
             if args.mode == "ui":
                 job.minimize()
-                try:
-                    checks_ok = _board_script(root, out, env, "hidden") and checks_ok
-                finally:
-                    job.restore()
-                checks_ok = _board_script(root, out, env, "restored") and checks_ok
+                _board_script(root, out, env, "hidden", job, report)
+                job.restore()
+                _board_script(root, out, env, "restored", job, report)
             if args.mode in ("release", "ui"):
                 original = job.window()
                 if args.mode == "release":
@@ -163,17 +278,10 @@ def _run(args, out, root, report):
                         raise RuntimeError("Default Close did not hide the live pilot window")
                     report["closedToTray"] = True
                 second_args = [exe, *(flag for flag in flags if not flag.startswith("--remote-debugging-")), *app]
-                with WindowJob(second_args, env, REPO) as second:
-                    start = time.monotonic()
-                    while second.counters()["active"] and time.monotonic() - start < 8:
-                        time.sleep(.1)
-                    job.wait_window()
-                    same = second.counters()["active"] == 0 and job.window() == original and bool(original)
-                    report["secondLaunch"] = {"sameWindow": same, "seconds": time.monotonic()-start,
-                                              "secondTreeRemaining": second.counters()["active"]}
-                    checks_ok = same and checks_ok
+                report["secondLaunch"] = _second_launch(job, original, second_args, env)
                 if args.mode == "release":
-                    checks_ok = _board_script(root, out, env, "exit") and checks_ok
+                    with _record_exit_error(report):
+                        _board_script(root, out, env, "exit", job, report)
         if args.mode in ("blank", "app"):
             for state in ("visible", "minimized"):
                 if state == "minimized":
@@ -181,11 +289,12 @@ def _run(args, out, root, report):
                 time.sleep(args.warmup)
                 report["measurements"][state] = _sample(job, state, args.seconds, out / "status.json")
                 _save(out / "measurement.json", report)
-        report["closeMilliseconds"] = job.close_window()
-        report["measurements"]["closed"] = _sample(job, "closed", 5, out / "status.json")
-        report["closedNormally"] = True
-        if not checks_ok:
-            raise RuntimeError("One or more renderer checks failed; see renderer.json")
+        _close_window(job, out, report, sample=True)
+        launch = report.get("secondLaunch", {})
+        if "error" in launch:
+            raise RuntimeError(launch["error"])
+        if "closeError" in report:
+            raise RuntimeError(report["closeError"])
 
 
 def _compare(args):
@@ -222,15 +331,15 @@ def main():
     """Create one fresh bounded run, or compare two completed runs."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
-    for name in ("fixture", "blank", "ui", "search", "release", "app"):
+    for name in ("fixture", "blank", "ui", "search", "release", "app", "failed-close"):
         p = sub.add_parser(name)
         p.add_argument("--out", type=Path, required=True, help="Evidence directory outside the repository")
         p.add_argument("--scratch", type=Path, help="Parent for disposable profiles; default: evidence directory")
         p.add_argument("--seconds", choices=range(1, 301), type=int, default=300, metavar="1..300")
         p.add_argument("--warmup", choices=range(0, 61), type=int, default=15, metavar="0..60")
         target = p.add_mutually_exclusive_group()
-        target.add_argument("--exe", type=Path, help="Packaged app for ui/app; Electron runtime for blank")
-        if name in ("app", "ui", "release"):
+        target.add_argument("--exe", type=Path, help="Packaged app executable; Electron runtime for blank")
+        if name in ("app", "ui", "release", "failed-close"):
             target.add_argument("--zip", type=Path, help="Extract a local Windows ZIP into this run's scratch folder")
     compare = sub.add_parser("compare")
     compare.add_argument("--blank", type=Path, required=True)
@@ -260,11 +369,11 @@ def main():
     finally:
         if args.mode != "fixture" and root.exists():
             try:
-                shutil.rmtree(root)
+                _remove_profile(root)
             except OSError as exc:
                 report.update(ok=False, cleanupError=str(exc))
         _save(out / "measurement.json", report)
-        _save(out / "status.json", {"phase": "finished" if report["ok"] else "failed"})
+        _progress(out / "status.json", {"phase": "finished" if report["ok"] else "failed"})
     print("ok" if report["ok"] else report, flush=True)
     return 0 if report["ok"] else 1
 

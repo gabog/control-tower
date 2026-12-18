@@ -18,7 +18,7 @@ Each merge, including documentation-only changes, starts a Windows build. Succes
 
 Publication creates a draft through the GitHub API and reads it by the returned release ID, without waiting for the release list to include it. The helper checks ownership and source, uploads and verifies both files, then publishes. A normal merge needs no manual rerun.
 
-PR checks build and open the actual ZIP using the existing synthetic Windows pilot, then check installer installation and removal. They never publish. A manual **Actions > Build Windows > Run workflow** also builds without publishing and keeps its files on the run page for one day.
+PR checks build and open the actual ZIP using the [synthetic Windows pilot](../test/pilot/README.md). A second run deliberately fails a board check and verifies that the pilot reports it and the packaged app exits in under a second. The checks then verify installer installation and removal. They never publish. A manual **Actions > Build Windows > Run workflow** also builds without publishing and keeps its files on the run page for one day.
 
 ## Versions stay at 0 for now
 

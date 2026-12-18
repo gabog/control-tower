@@ -48,7 +48,8 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
             focus() { focused = true; focusCount++; this.emit("focus"); } show() { this.hidden = false; } hide() { this.hidden = true; focused = false; }
             setBackgroundColor() {} setTitleBarOverlay(overlay) { this.overlay = overlay; } maximize() { this.max = true; }
             isFullScreen() { return false; } isMaximized() { return !!this.max; }
-            getNormalBounds() { const { width, height, x, y } = this.options; return { width, height, x, y }; }
+            getBounds() { assert.ok(!this.max); return this.getNormalBounds(); }
+            getNormalBounds() { const { width, height, x, y } = this.options; return { width: width + 2, height: height + 4, x, y }; }
         },
         Menu: { setApplicationMenu: noop, buildFromTemplate: x => x }, dialog: { showErrorBox: (...args) => errors.push(args),
             showOpenDialog: async () => ({ canceled: !nextFile, filePaths: [nextFile] }), showSaveDialog: async (owner, options) => { saves.push(options); return saves.result; } }, clipboard: { writeText: value => { copied = value; } },
@@ -150,6 +151,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     hear({type:"previewSound", key:"finishedSound", sound:"custom", id:21});
     assert.match((await until(() => replies.shift())).error, /could not be played/);
     const close = event(); win.emit("close", close); assert.ok(close.prevented && win.hidden);
+    assert.deepEqual(JSON.parse(await readFile(join(dir, "window.json"), "utf8")), { width: 900, height: 650, x: 45, y: 55, maximized: true });
     hear({ ...alert, sound: "custom", key: "finishedSound" }); await until(() => fallback === 1);
     minimized = true; tray.emit("click"); assert.ok(focused && !win.hidden && !minimized);
     minimized = true; app.emit("second-instance"); assert.ok(focused && !minimized); assert.equal(focusCount, 3);

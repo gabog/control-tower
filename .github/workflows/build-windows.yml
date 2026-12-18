@@ -54,6 +54,14 @@ jobs:
         run: |
           python -B test/pilot/pilot.py app --out "$env:RUNNER_TEMP/ct-pilot" --scratch "$env:RUNNER_TEMP/ct-pilot-scratch" --zip "out/Control-Tower-$env:VERSION-Windows-x64.zip" --seconds 3 --warmup 1
           if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not pass the synthetic startup check.' }
+      - name: Check that the packaged app exits in under a second after a failed board check
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python -B test\pilot\pilot.py failed-close --out "$env:RUNNER_TEMP\ct-pilot" --scratch "$env:RUNNER_TEMP\ct-pilot-scratch" --zip "out\Control-Tower-$env:VERSION-Windows-x64.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'The packaged app failed the native Close check.' }
       - name: Check that Setup.exe installs and uninstalls
         shell: pwsh
         env:

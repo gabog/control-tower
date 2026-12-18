@@ -12,7 +12,20 @@ const p95 = values => [...values].sort((a, b) => a - b)[Math.ceil(values.length 
 const card = id => `.card[data-id="${id}"]`;
 const needs = id => `#list-needs ${card(id)}`;
 
-async function endpoint() {
+/** Read only the generated fixture for the profile this pilot launched. */
+export async function pilotFixture(root) {
+  check(resolve(process.env.CONTROL_TOWER_USER_DATA || "") === join(root, "profile") &&
+    resolve(process.env.COPILOT_HOME || "") === join(root, "home") &&
+    resolve(process.env.CONTROL_TOWER_DESKTOP_DB || "") === join(root, "desktop", "pilot.sqlite"), "Synthetic paths did not match");
+  const manifest = JSON.parse(await readFile(join(root, "pilot-fixture.json"), "utf8"));
+  const records = manifest.records;
+  check(manifest.schema === "control-tower-synthetic-v1" && Array.isArray(records) && records.length >= 200 &&
+    records.every(r => /^50f10000-0001-4000-8000-[0-9a-f]{12}$/.test(r.id) && typeof r.title === "string"), "Not a pilot fixture");
+  return manifest;
+}
+
+/** Return the browser endpoint on the port verified by the Windows pilot. */
+export async function endpoint() {
   const port = process.env.PILOT_VERIFIED_DEBUG_PORT;
   check(/^\d{1,5}$/.test(port) && +port > 0 && +port < 65536, "Missing verified loopback debug port");
   const info = await (await fetch(`http://127.0.0.1:${port}/json/version`, {
@@ -24,16 +37,24 @@ async function endpoint() {
   return ws.href;
 }
 
-// Every fixture record must be on the board; the fixture's Copilot CLI sessions may also be there, and nothing else may.
-async function identity(page, records, extra = []) {
+/** Select the one local board, ignoring the sound player's offline page. */
+export function boardPage(browser) {
+  const boards = browser.contexts().flatMap(c => c.pages()).filter(p => p.url() !== "about:blank");
+  check(boards.length === 1 && new URL(boards[0].url()).hostname === "127.0.0.1", "Expected one launched loopback board");
+  return boards[0];
+}
+
+/** Check every board record against the fixture, including any explicitly allowed CLI sessions. */
+export async function identity(page, records, extra = []) {
   return page.evaluate(async ({ rows, extra }) => {
     if (location.protocol !== "http:" || location.hostname !== "127.0.0.1" || !/^\/[a-f0-9]{64}\/$/.test(location.pathname)) return false;
     const board = await (await fetch("api/board")).json();
     const known = new Map([...rows, ...extra].map(r => [r.id, r.title]));
+    const matches = (id, title) => known.has(id) && known.get(id) === title;
     const ids = new Set(board.cards?.map(c => c.id));
     return Array.isArray(board.cards) && ids.size === board.cards.length && rows.every(r => ids.has(r.id)) &&
-      board.cards.every(c => known.get(c.id) === c.name) &&
-      (board.inbox?.items ?? []).every(e => known.get(e.id) === e.title);
+      board.cards.every(c => matches(c.id, c.name)) &&
+      (board.inbox?.items ?? []).every(e => matches(e.id, e.title));
   }, { rows: records, extra });
 }
 
@@ -252,7 +273,7 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     }
   }
   try {
-    await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report});
+    await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report,collect});
     await page.reload({waitUntil:"domcontentloaded"});
     await loc("#list-needs .card").first().waitFor();
     await scrollChecks({page,cdp,records,shot,check,report});
@@ -813,23 +834,13 @@ async function run(mode, root, out) {
   const report = { ok: false, mode, checks: [], themes: {}, skipped: ["external destinations, clipboard contents other than the Board updates copy check, sign-in and native notification delivery"] };
   const file = ["hidden","restored","exit"].includes(mode) ? mode : "renderer";
   const save = () => writeFile(join(out, `${file}.json`), JSON.stringify(report, null, 2) + "\n");
-  let browser, pilotPage, stage = "profile";
+  let browser, pilotPage, verifyForClose, stage = "profile";
   try {
-    check(resolve(process.env.CONTROL_TOWER_USER_DATA || "") === join(root, "profile") &&
-      resolve(process.env.COPILOT_HOME || "") === join(root, "home") &&
-      resolve(process.env.CONTROL_TOWER_DESKTOP_DB || "") === join(root, "desktop", "pilot.sqlite"), "Synthetic paths did not match");
-    const manifest = JSON.parse(await readFile(join(root, "pilot-fixture.json"), "utf8"));
-    const records = manifest.records, extra = manifest.cli ?? [];
-    check(manifest.schema === "control-tower-synthetic-v1" && records.length >= 200 &&
-      records.every(r => /^50f10000-0001-4000-8000-[0-9a-f]{12}$/.test(r.id)), "Not a pilot fixture");
+    const { records, cli: extra = [] } = await pilotFixture(root);
     const { chromium } = await import("playwright-core");
     stage = "renderer connection";
     browser = await chromium.connectOverCDP(await endpoint(), { timeout: 10000, noDefaults: true, artifactsDir: join(root, "temp") });
-    const pages = browser.contexts().flatMap(c => c.pages());
-    // The native sound player can add an offline about:blank page after a background alert.
-    const boards = pages.filter(p => p.url() !== "about:blank");
-    check(boards.length === 1 && new URL(boards[0].url()).hostname === "127.0.0.1", "Expected one launched loopback board");
-    const page = boards[0];
+    const page = boardPage(browser);
     pilotPage = page;
     page.setDefaultTimeout(mode === "release" ? 10000 : 4500);
     stage = "fixture readiness";
@@ -842,8 +853,11 @@ async function run(mode, root, out) {
     }
     // The exit stage follows the release checks in the same app, whose Inbox keeps the fixture's CLI notifications.
     check(await identity(page, records, mode === "exit" ? extra : []), "Board did not match all synthetic titles and IDs");
+    verifyForClose = () => identity(page, records, ["release", "exit"].includes(mode) ? extra : []);
     report.checks.push({ label: `${records.length} unique known sessions and no unknown activity IDs`, ok: true });
     if (mode === "verify") {
+      stage = "board verification";
+      check(process.env.PILOT_FAIL_CHECK !== "1", "Intentional verification failure");
       // Match the blank window's requested outer size for the idle comparison.
       const session = await page.context().newCDPSession(page);
       try {
@@ -881,11 +895,6 @@ async function run(mode, root, out) {
       await el.waitFor();
       check(await el.innerText() === "Pilot live request minimized?", "Restored board did not catch up");
     }
-    if (["verify","search","restored","exit"].includes(mode)) {
-      const saved = await page.evaluate(async () => (await fetch("api/preferences",{method:"POST",
-        headers:{"Content-Type":"application/json","X-Monitor-Request":"1"},body:JSON.stringify({quitOnClose:true})})).json());
-      check(saved.preferences?.quitOnClose === true,"Could not select normal exit for the isolated pilot");
-    }
     report.checks.push({ label: "No uncaught renderer exceptions after connection", ok: errors.length === 0, count: errors.length });
     report.ok = report.checks.every(c => c.ok);
   } catch (e) {
@@ -901,8 +910,28 @@ async function run(mode, root, out) {
       })).catch(() => null);
       report.rendererErrors = (await pilotPage.pageErrors()).map(error => [error.name, error.stack?.match(/app\.js:(\d+):(\d+)/)?.slice(1)]);
     }
-  } finally { await browser?.close(); await save(); }
-  // Ordinary failed checks are reported after Python sends native Close. A failed identity check aborts immediately.
+  } finally {
+    const failed = report.checks.find(c => !c.ok);
+    if (failed) report.error = failed.error ? `${failed.label}: ${failed.error}` : `Failed check: ${failed.label}`;
+    // Successful release, interact and hidden checks still need the window for the next stage.
+    if (verifyForClose && (report.error || ["verify", "search", "restored", "exit"].includes(mode))) {
+      let action = "verify board identities before changing quit-on-close";
+      try {
+        check(await verifyForClose(), "Quit-on-close not changed: board identities do not match the fixture");
+        action = "select normal exit for the isolated pilot";
+        const saved = await pilotPage.evaluate(async () => (await fetch("api/preferences", { method: "POST",
+          headers: { "Content-Type": "application/json", "X-Monitor-Request": "1" }, body: JSON.stringify({ quitOnClose: true }) })).json());
+        check(saved.preferences?.quitOnClose === true, `Could not ${action}`);
+        report.quitOnClose = true;
+      } catch (error) {
+        report.ok = false;
+        report.closeError = error instanceof PilotCheck ? error.message : `Could not ${action}: ${error.name}`;
+        report.error ??= report.closeError;
+      }
+    }
+    await browser?.close();
+    await save();
+  }
   if (report.error) process.exitCode = 1;
 }
 
