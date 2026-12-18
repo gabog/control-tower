@@ -30,7 +30,7 @@ class Disturbed(Exception):
 sys.path.insert(0, str(REPO / "test" / "pilot"))
 from fixture import COUNT, generate  # noqa: E402
 import window_job as wj  # noqa: E402
-from pilot import _env  # noqa: E402
+from pilot import _env, _second_launch  # noqa: E402
 
 k, u = wj.k, wj.u
 psapi = c.WinDLL("psapi", use_last_error=True)
@@ -178,10 +178,11 @@ class Run:
         envd = dict(env, BASELINE_QUICK="1" if self.args.quick else "0")
         p = subprocess.run([node, str(HERE / "drive.mjs"), mode, str(root), str(out), str(REPO), *extra],
                            cwd=REPO, env=envd, timeout=900, capture_output=True)
-        result = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {"ok": False, "error": f"exit {p.returncode}"}
-        if not result.get("ok"):
-            reason = f"drive {mode} failed: {result.get('error')}"
-            if job and result.get("quitOnClose"):
+        result = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+        if p.returncode or result.get("ok") is not True:
+            error = result.get("error") or (f"exit {p.returncode}" if p.returncode else "no successful check report")
+            reason = f"drive {mode} failed: {error}"
+            if job and result.get("quitOnClose") is True:
                 try:
                     reason += f"; native Close took {job.close_window()} ms"
                 except (RuntimeError, OSError) as exc:
@@ -314,15 +315,19 @@ class Run:
                 while job.window() and time.monotonic() < until:
                     time.sleep(.05)
                 result["states"]["closed-to-tray"] = self.sample(job, "closed-to-tray")
-                second = [exe, *flags, *app]
-                with wj.WindowJob(second, env, REPO) as other:
-                    until = time.monotonic() + 8
-                    while other.counters()["active"] and time.monotonic() < until:
-                        time.sleep(.1)
-                job.wait_window()
-                result["exit"] = self.drive("exit", root, env, job=job)
-                result["summary"] = result["exit"].pop("summary", None)
-            result["closeMilliseconds"] = job.close_window()
+                result["secondLaunch"] = _second_launch(job, hwnd, [exe, *flags, *app], env)
+            launch_error = result.get("secondLaunch", {}).get("error")
+            try:
+                if kind != "blank":
+                    result["exit"] = self.drive("exit", root, env, job=job)
+                    result["summary"] = result["exit"].pop("summary", None)
+                result["closeMilliseconds"] = job.close_window()
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                if launch_error:
+                    raise RuntimeError(f"Second launch failed: {launch_error}; exit failed: {exc}") from exc
+                raise
+            if launch_error:
+                raise RuntimeError(f"Second launch failed: {launch_error}; native Close took {result['closeMilliseconds']} ms")
         perf = root / "profile" / "performance"
         result["collectorRecords"] = [json.loads(line) for f in sorted(perf.glob("perf-*.jsonl"))
                                       for line in f.read_text(encoding="utf-8").splitlines() if line.strip()] if perf.is_dir() else []

@@ -100,6 +100,7 @@ class WindowJob:
         self._stop = Event()
         self._reader = ThreadPoolExecutor(max_workers=1)
         self._tracking = None
+        self._exit_deadline = None
 
     def __enter__(self):
         self.job = _check(create(None, None))
@@ -157,18 +158,26 @@ class WindowJob:
 
     def process_ids(self):
         """Return the complete list of process IDs currently in this job."""
+        # Allow one tracking interval outside a timed exit. A retry never restarts the exit timer.
+        until = time.perf_counter_ns() + 50_000_000
         capacity = 16
-        for _ in range(4):
-            # JobObjectBasicProcessIdList starts with two DWORD counts, then pointer-sized IDs.
-            buf = c.create_string_buffer(8 + capacity * c.sizeof(size))
+        # JobObjectBasicProcessIdList starts with two DWORD counts, then pointer-sized IDs.
+        buf = c.create_string_buffer(8 + capacity * c.sizeof(size))
+        while True:
             ok = query(self.job, 3, buf, len(buf), None)
             if not ok and c.get_last_error() != _winapi.ERROR_MORE_DATA:
                 raise c.WinError(c.get_last_error())
             assigned, count = struct.unpack_from("=II", buf)
             if ok and count == assigned:
                 return struct.unpack_from(f"{count}P", buf, 8)
-            capacity = max(assigned, capacity * 2)
-        raise RuntimeError("Could not read the complete pilot process list")
+            if time.perf_counter_ns() >= (self._exit_deadline or until):
+                raise RuntimeError("Could not read the complete pilot process list")
+            if assigned > capacity:
+                capacity = assigned
+                buf = c.create_string_buffer(8 + capacity * c.sizeof(size))
+            else:
+                # A process can leave between Windows counting the IDs and copying them.
+                time.sleep(.001)
 
     def wait_loopback(self, port):
         """Verify the new listener belongs to this process before allowing automation to attach."""
@@ -244,36 +253,52 @@ class WindowJob:
         """Return unrounded milliseconds from native Close until every pilot process exits."""
         with self._children:
             try:
-                handles = self._stop_tracking()
-                self._retain_children(handles, self.process_ids())
+                handles = self._tracked_processes()
             finally:
                 # A tracking error invalidates the measurement, not the request to quit.
                 hwnd, start = self.request_close()
+            self._exit_deadline = start + 15_000_000_000
+            return self._wait_for_processes(handles, start, hwnd)
 
-            def remaining():
-                return max(0, 15_000 - (time.perf_counter_ns() - start) // 1_000_000)
+    def wait_for_exit(self):
+        """Wait up to eight seconds for the second copy to exit on its own and return milliseconds."""
+        with self._children:
+            start = time.perf_counter_ns()
+            self._exit_deadline = start + 8_000_000_000
+            return self._wait_for_processes(self._tracked_processes(), start)
 
-            while True:
-                counts = self.counters()
-                expected = counts["totalProcesses"]
-                if expected > len(handles):
-                    self._retain_children(handles, self.process_ids())
-                if not counts["active"]:
-                    # A short-lived child may be known only by a queued notification.
-                    if expected > len(handles) and remaining() and self._wait_for_change(handles, 0):
-                        continue
-                    if expected != len(handles):
-                        raise RuntimeError("Could not verify every pilot process during Close")
-                    # Windows can remove a child from the job before its last thread finishes.
-                    if all(_winapi.WaitForSingleObject(h, remaining()) == _winapi.WAIT_OBJECT_0 for h in handles.values() if h is not None):
-                        elapsed = (time.perf_counter_ns() - start) / 1_000_000
-                        if elapsed < 15_000:
-                            return elapsed
-                    break
-                wait = min(10, remaining())
-                if not wait:
-                    break
-                self._wait_for_change(handles, wait)
+    def _tracked_processes(self):
+        handles = self._stop_tracking()
+        self._retain_children(handles, self.process_ids())
+        return handles
+
+    def _wait_for_processes(self, handles, start, hwnd=None):
+        def remaining():
+            return max(0, (self._exit_deadline - time.perf_counter_ns() + 999_999) // 1_000_000)
+
+        while True:
+            counts = self.counters()
+            expected = counts["totalProcesses"]
+            if expected > len(handles):
+                self._retain_children(handles, self.process_ids())
+            if not counts["active"]:
+                # A short-lived child may be known only by a queued notification.
+                if expected > len(handles) and remaining() and self._wait_for_change(handles, 0):
+                    continue
+                if expected != len(handles):
+                    raise RuntimeError("Could not verify every pilot process during exit")
+                # Windows can remove a child from the job before its last thread finishes.
+                if all(_winapi.WaitForSingleObject(h, remaining()) == _winapi.WAIT_OBJECT_0 for h in handles.values() if h is not None):
+                    end = time.perf_counter_ns()
+                    if end < self._exit_deadline:
+                        return (end - start) / 1_000_000
+                break
+            wait = min(10, remaining())
+            if not wait:
+                break
+            self._wait_for_change(handles, wait)
+        if hwnd is None:
+            raise TimeoutError("The second launch left processes running after 8 seconds")
         # A destroyed window can also disappear while Electron is still exiting.
         pid = w.DWORD()
         if window_pid(hwnd, c.byref(pid)) and pid.value == self.pid and not visible(hwnd):

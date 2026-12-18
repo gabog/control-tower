@@ -12,7 +12,20 @@ const p95 = values => [...values].sort((a, b) => a - b)[Math.ceil(values.length 
 const card = id => `.card[data-id="${id}"]`;
 const needs = id => `#list-needs ${card(id)}`;
 
-async function endpoint() {
+/** Read only the generated fixture for the profile this pilot launched. */
+export async function pilotFixture(root) {
+  check(resolve(process.env.CONTROL_TOWER_USER_DATA || "") === join(root, "profile") &&
+    resolve(process.env.COPILOT_HOME || "") === join(root, "home") &&
+    resolve(process.env.CONTROL_TOWER_DESKTOP_DB || "") === join(root, "desktop", "pilot.sqlite"), "Synthetic paths did not match");
+  const manifest = JSON.parse(await readFile(join(root, "pilot-fixture.json"), "utf8"));
+  const records = manifest.records;
+  check(manifest.schema === "control-tower-synthetic-v1" && Array.isArray(records) && records.length >= 200 &&
+    records.every(r => /^50f10000-0001-4000-8000-[0-9a-f]{12}$/.test(r.id) && typeof r.title === "string"), "Not a pilot fixture");
+  return manifest;
+}
+
+/** Return the browser endpoint on the port verified by the Windows pilot. */
+export async function endpoint() {
   const port = process.env.PILOT_VERIFIED_DEBUG_PORT;
   check(/^\d{1,5}$/.test(port) && +port > 0 && +port < 65536, "Missing verified loopback debug port");
   const info = await (await fetch(`http://127.0.0.1:${port}/json/version`, {
@@ -24,8 +37,15 @@ async function endpoint() {
   return ws.href;
 }
 
-// Every fixture record must be on the board; the fixture's Copilot CLI sessions may also be there, and nothing else may.
-async function identity(page, records, extra = []) {
+/** Select the one local board, ignoring the sound player's offline page. */
+export function boardPage(browser) {
+  const boards = browser.contexts().flatMap(c => c.pages()).filter(p => p.url() !== "about:blank");
+  check(boards.length === 1 && new URL(boards[0].url()).hostname === "127.0.0.1", "Expected one launched loopback board");
+  return boards[0];
+}
+
+/** Check every board record against the fixture, including any explicitly allowed CLI sessions. */
+export async function identity(page, records, extra = []) {
   return page.evaluate(async ({ rows, extra }) => {
     if (location.protocol !== "http:" || location.hostname !== "127.0.0.1" || !/^\/[a-f0-9]{64}\/$/.test(location.pathname)) return false;
     const board = await (await fetch("api/board")).json();
@@ -816,21 +836,11 @@ async function run(mode, root, out) {
   const save = () => writeFile(join(out, `${file}.json`), JSON.stringify(report, null, 2) + "\n");
   let browser, pilotPage, verifyForClose, stage = "profile";
   try {
-    check(resolve(process.env.CONTROL_TOWER_USER_DATA || "") === join(root, "profile") &&
-      resolve(process.env.COPILOT_HOME || "") === join(root, "home") &&
-      resolve(process.env.CONTROL_TOWER_DESKTOP_DB || "") === join(root, "desktop", "pilot.sqlite"), "Synthetic paths did not match");
-    const manifest = JSON.parse(await readFile(join(root, "pilot-fixture.json"), "utf8"));
-    const records = manifest.records, extra = manifest.cli ?? [];
-    check(manifest.schema === "control-tower-synthetic-v1" && records.length >= 200 &&
-      records.every(r => /^50f10000-0001-4000-8000-[0-9a-f]{12}$/.test(r.id)), "Not a pilot fixture");
+    const { records, cli: extra = [] } = await pilotFixture(root);
     const { chromium } = await import("playwright-core");
     stage = "renderer connection";
     browser = await chromium.connectOverCDP(await endpoint(), { timeout: 10000, noDefaults: true, artifactsDir: join(root, "temp") });
-    const pages = browser.contexts().flatMap(c => c.pages());
-    // The native sound player can add an offline about:blank page after a background alert.
-    const boards = pages.filter(p => p.url() !== "about:blank");
-    check(boards.length === 1 && new URL(boards[0].url()).hostname === "127.0.0.1", "Expected one launched loopback board");
-    const page = boards[0];
+    const page = boardPage(browser);
     pilotPage = page;
     page.setDefaultTimeout(mode === "release" ? 10000 : 4500);
     stage = "fixture readiness";

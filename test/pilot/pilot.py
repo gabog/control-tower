@@ -88,6 +88,16 @@ def _check_closed(job, out, report):
     report["measurements"]["closed"] = sample
 
 
+def _close_window(job, out, report, *, sample):
+    try:
+        report["closeMilliseconds"] = job.close_window()
+        if sample:
+            _check_closed(job, out, report)
+        report["closedNormally"] = True
+    except (RuntimeError, OSError) as exc:
+        report["closeError"] = str(exc)
+
+
 def _board_script(root, out, env, mode, job, report):
     node = shutil.which("node")
     if not node:
@@ -99,15 +109,38 @@ def _board_script(root, out, env, mode, job, report):
     result = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     if proc.returncode or not result.get("ok"):
         if result.get("quitOnClose") is True:
-            try:
-                report["closeMilliseconds"] = job.close_window()
-                report["closedNormally"] = True
-            except (RuntimeError, OSError) as exc:
-                report["closeError"] = str(exc)
+            _close_window(job, out, report, sample=mode == "exit")
         elif result.get("closeError"):
             report["closeError"] = result["closeError"]
         reason = result.get("error") or (f"exit {proc.returncode}" if proc.returncode else "no successful check report")
         raise RuntimeError(f"Renderer {mode} failed: {reason}")
+
+
+def _second_launch(job, original, args, env):
+    # A failure in the second job, including its cleanup, must not skip the original window's final Close.
+    launch = {}
+    start = time.monotonic()
+    try:
+        with WindowJob(args, env, REPO) as second:
+            try:
+                launch["exitMilliseconds"] = second.wait_for_exit()
+            except (RuntimeError, OSError) as exc:
+                launch["error"] = str(exc)
+            counts = second.counters()
+            launch.update(secondTreeRemaining=counts["active"], totalProcesses=counts["totalProcesses"])
+            if counts["active"]:
+                launch.setdefault("error", "The second launch left processes running after 8 seconds")
+    except (RuntimeError, OSError) as exc:
+        launch["cleanupError" if "error" in launch else "error"] = str(exc)
+    # Waiting for the original window must not give the second copy extra time to exit.
+    try:
+        launch["sameWindow"] = job.wait_window() == original
+        if not launch["sameWindow"]:
+            raise RuntimeError("The second launch did not restore the original window")
+    except (RuntimeError, OSError) as exc:
+        launch["restoreError" if "error" in launch else "error"] = str(exc)
+    launch["seconds"] = time.monotonic() - start
+    return launch
 
 
 def _check_failed_close(root, out, env, job, report):
@@ -220,14 +253,7 @@ def _run(args, out, root, report):
                         raise RuntimeError("Default Close did not hide the live pilot window")
                     report["closedToTray"] = True
                 second_args = [exe, *(flag for flag in flags if not flag.startswith("--remote-debugging-")), *app]
-                with WindowJob(second_args, env, REPO) as second:
-                    start = time.monotonic()
-                    while (remaining := second.counters()["active"]) and time.monotonic() - start < 8:
-                        time.sleep(.1)
-                    # Waiting for the original window must not give the second copy extra time to exit.
-                    same = job.wait_window() == original
-                    report["secondLaunch"] = {"sameWindow": same, "seconds": time.monotonic()-start,
-                                              "secondTreeRemaining": remaining}
+                report["secondLaunch"] = _second_launch(job, original, second_args, env)
                 if args.mode == "release":
                     _board_script(root, out, env, "exit", job, report)
         if args.mode in ("blank", "app"):
@@ -237,14 +263,12 @@ def _run(args, out, root, report):
                 time.sleep(args.warmup)
                 report["measurements"][state] = _sample(job, state, args.seconds, out / "status.json")
                 _save(out / "measurement.json", report)
-        report["closeMilliseconds"] = job.close_window()
-        _check_closed(job, out, report)
-        report["closedNormally"] = True
-        launch = report.get("secondLaunch")
-        if launch and launch["secondTreeRemaining"]:
-            raise RuntimeError("The second launch left processes running after 8 seconds")
-        if launch and not launch["sameWindow"]:
-            raise RuntimeError("The second launch did not restore the original window")
+        _close_window(job, out, report, sample=True)
+        launch = report.get("secondLaunch", {})
+        if "error" in launch:
+            raise RuntimeError(launch["error"])
+        if "closeError" in report:
+            raise RuntimeError(report["closeError"])
 
 
 def _compare(args):
