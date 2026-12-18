@@ -61,6 +61,8 @@ The release pilot also opens all six Settings sections at 981 by 760, 450 by 660
 
 The baseline checks the generated profile paths, board IDs and titles before running interactions and before each settings change. A mismatch stops the run without changing settings or requesting native Close. If the board times out before the active checks start, the pilot uses the quit-on-close setting confirmed during preparation of the same profile. It reports the readiness error and the result of native Close separately. A successful active run still switches to the default Close behavior for the notification-area check.
 
+Each failed baseline trial keeps its failure and any `secondLaunch` details in its own JSON file. `closeMilliseconds` records the original window's final Close, not the preparation window's. `closeError` records a failed Close or a failure to select normal exit while recovering from a failed interaction. Failed trials do not contribute samples to the comparison.
+
 `baseline\` holds the runner used for the 0.1.6 performance baseline: three runs with performance recording off and three with it on, plus a blank Electron window, all on the same 224-session synthetic workload. Run it with `python -B test\pilot\baseline\baseline.py --out <raw folder> --scratch <scratch folder> --exe <Control Tower executable>`, then `python test\pilot\baseline\report.py <baseline folder>` to build the report. `drive.mjs` performs the interactions in each run. The rules for a fair measurement are in [process.md](../../docs/process.md#timing-and-performance-measurements). The 0.1.6 results, the report and the suggested improvements (`notes.json`) are in [docs/releases/0.1.6-baseline](../../docs/releases/0.1.6-baseline/).
 
 ## Results

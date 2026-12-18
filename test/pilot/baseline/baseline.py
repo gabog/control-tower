@@ -30,7 +30,7 @@ class Disturbed(Exception):
 sys.path.insert(0, str(REPO / "test" / "pilot"))
 from fixture import COUNT, generate  # noqa: E402
 import window_job as wj  # noqa: E402
-from pilot import _env, _second_launch  # noqa: E402
+from pilot import _close_window, _env, _second_launch  # noqa: E402
 
 k, u = wj.k, wj.u
 psapi = c.WinDLL("psapi", use_last_error=True)
@@ -172,7 +172,7 @@ class Run:
         except OSError:
             pass
 
-    def drive(self, mode, root, env, extra=(), *, job=None):
+    def drive(self, mode, root, env, extra=(), *, job=None, report=None):
         out = root / f"drive-{mode}.json"
         node = shutil.which("node")
         envd = dict(env, BASELINE_QUICK="1" if self.args.quick else "0")
@@ -182,12 +182,15 @@ class Run:
         if p.returncode or result.get("ok") is not True:
             error = result.get("error") or (f"exit {p.returncode}" if p.returncode else "no successful check report")
             reason = f"drive {mode} failed: {error}"
+            timing = report if report is not None else {}
             if job and result.get("quitOnClose") is True:
-                try:
-                    reason += f"; native Close took {job.close_window()} ms"
-                except (RuntimeError, OSError) as exc:
-                    reason += f"; native Close failed: {exc}"
+                _close_window(job, root, timing, sample=False)
+                if "closeError" in timing:
+                    reason += f"; native Close failed: {timing['closeError']}"
+                else:
+                    reason += f"; native Close took {timing['closeMilliseconds']} ms"
             elif result.get("closeError"):
+                timing["closeError"] = result["closeError"]
                 reason += f"; {result['closeError']}"
             raise RuntimeError(reason)
         return result
@@ -247,7 +250,8 @@ class Run:
         hwnd = int(p.stdout.readline().strip())
         return p, hwnd
 
-    def arm(self, name, kind, trial):
+    def arm(self, report):
+        name, kind = report["arm"], report["kind"]
         root = self.scratch / "arms" / name
         if root.exists():
             shutil.rmtree(root)
@@ -258,8 +262,7 @@ class Run:
                  "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1;localhost",
                  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
                  "--disable-features=CalculateNativeWinOcclusion"]
-        result = {"arm": name, "kind": kind, "trial": trial, "startedUtc": datetime.now(timezone.utc).isoformat(),
-                  "context": context(), "states": {}}
+        result = {"startedUtc": datetime.now(timezone.utc).isoformat(), "context": context(), "states": {}}
         if kind == "blank":
             exe, app = REPO / "node_modules/electron/dist/electron.exe", [REPO / "test/pilot/blank.cjs"]
         else:
@@ -290,7 +293,7 @@ class Run:
                 env["PILOT_VERIFIED_DEBUG_PORT"] = str(port)
                 connect = time.time()
                 prepared = ["quit-on-close"] if result["prepare"].get("quitOnClose") is True else []
-                act = self.drive("active", root, env, prepared, job=job)
+                act = self.drive("active", root, env, prepared, job=job, report=report)
                 ready = act.pop("readyEpochMs") / 1000
                 # The driver can only see readiness after it connects, so this is an upper bound when it was already ready.
                 result["startup"].update(boardReadySeconds=ready - t0, boardReadyIsUpperBound=ready - connect < .3,
@@ -315,24 +318,27 @@ class Run:
                 while job.window() and time.monotonic() < until:
                     time.sleep(.05)
                 result["states"]["closed-to-tray"] = self.sample(job, "closed-to-tray")
-                result["secondLaunch"] = _second_launch(job, hwnd, [exe, *flags, *app], env)
-            launch_error = result.get("secondLaunch", {}).get("error")
+                report["secondLaunch"] = _second_launch(job, hwnd, [exe, *flags, *app], env)
+            launch_error = report.get("secondLaunch", {}).get("error")
             try:
                 if kind != "blank":
-                    result["exit"] = self.drive("exit", root, env, job=job)
+                    result["exit"] = self.drive("exit", root, env, job=job, report=report)
                     result["summary"] = result["exit"].pop("summary", None)
-                result["closeMilliseconds"] = job.close_window()
+                report["closeMilliseconds"] = job.close_window()
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                if kind == "blank" or "exit" in result:
+                    report["closeError"] = str(exc)
                 if launch_error:
                     raise RuntimeError(f"Second launch failed: {launch_error}; exit failed: {exc}") from exc
                 raise
             if launch_error:
-                raise RuntimeError(f"Second launch failed: {launch_error}; native Close took {result['closeMilliseconds']} ms")
+                raise RuntimeError(f"Second launch failed: {launch_error}; native Close took {report['closeMilliseconds']} ms")
         perf = root / "profile" / "performance"
         result["collectorRecords"] = [json.loads(line) for f in sorted(perf.glob("perf-*.jsonl"))
                                       for line in f.read_text(encoding="utf-8").splitlines() if line.strip()] if perf.is_dir() else []
         result["collectorBytes"] = sum(f.stat().st_size for f in perf.iterdir()) if perf.is_dir() else 0
         result["finishedUtc"] = datetime.now(timezone.utc).isoformat()
+        result.update(report)
         (self.out / f"{name}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
         shutil.rmtree(root, ignore_errors=True)
         return result
@@ -355,15 +361,17 @@ class Run:
                         self.beat(phase="waiting for a connected, unused desktop", attempt=attempt)
                         time.sleep(30)
                     self.say(f"start {name} (attempt {attempt})")
+                    # Keep exit evidence on failure without publishing partial samples as a completed trial.
+                    report = {"arm": name, "kind": kind, "trial": trial}
                     try:
-                        result = self.arm(name, kind, trial)
+                        result = self.arm(report)
                     except Disturbed as e:  # stopped early; nothing written to raw, so wait for an unused desktop and start over
                         self.say(f"disturbed {name}: {e}; stopped, will run again")
                         continue
                     except Exception as e:  # keep the remaining arms; the report shows the failed arm explicitly
                         self.say(f"FAILED {name}: {type(e).__name__}: {e}")
-                        (self.out / f"{name}.json").write_text(json.dumps({"arm": name, "kind": kind, "trial": trial,
-                            "failed": f"{type(e).__name__}: {e}"}, indent=1), encoding="utf-8")
+                        report["failed"] = f"{type(e).__name__}: {e}"
+                        (self.out / f"{name}.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
                         self.where.setdefault("failed", []).append(name)
                         break
                     low = {s: round(v["stateCorrectFraction"], 3) for s, v in result["states"].items()
