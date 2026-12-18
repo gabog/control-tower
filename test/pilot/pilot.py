@@ -1,6 +1,7 @@
 """Run opt-in, offline Windows Electron pilot checks. See README.md for commands."""
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -98,6 +99,31 @@ def _close_window(job, out, report, *, sample):
         report["closeError"] = str(exc)
 
 
+@contextmanager
+def _record_exit_error(report):
+    try:
+        yield
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        # A failed driver can already have triggered a verified Close or reported why it could not.
+        if "closeMilliseconds" not in report:
+            report.setdefault("closeError", str(exc))
+        launch_error = report.get("secondLaunch", {}).get("error")
+        if launch_error:
+            raise RuntimeError(f"Second launch failed: {launch_error}; exit failed: {exc}") from exc
+        raise
+
+
+def _driver_report(path, mode, returncode):
+    result = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if not isinstance(result, dict):
+        raise ValueError(f"Invalid {mode} report: expected a JSON object")
+    if returncode or result.get("ok") is not True:
+        return result, result.get("error") or (f"exit {returncode}" if returncode else "no successful check report")
+    if mode == "exit" and result.get("quitOnClose") is not True:
+        return result, result.get("closeError") or "The driver did not confirm quit-on-close"
+    return result, None
+
+
 def _board_script(root, out, env, mode, job, report):
     node = shutil.which("node")
     if not node:
@@ -106,13 +132,12 @@ def _board_script(root, out, env, mode, job, report):
     proc = subprocess.run([node, str(HERE / "board.mjs"), mode, str(root), str(out)],
                           cwd=REPO, env=env, timeout=1800, capture_output=True)
     path = out / (f"{mode}.json" if mode in ("hidden", "restored", "exit") else "renderer.json")
-    result = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    if proc.returncode or not result.get("ok"):
+    result, reason = _driver_report(path, mode, proc.returncode)
+    if reason:
         if result.get("quitOnClose") is True:
             _close_window(job, out, report, sample=mode == "exit")
         elif result.get("closeError"):
             report["closeError"] = result["closeError"]
-        reason = result.get("error") or (f"exit {proc.returncode}" if proc.returncode else "no successful check report")
         raise RuntimeError(f"Renderer {mode} failed: {reason}")
 
 
@@ -255,7 +280,8 @@ def _run(args, out, root, report):
                 second_args = [exe, *(flag for flag in flags if not flag.startswith("--remote-debugging-")), *app]
                 report["secondLaunch"] = _second_launch(job, original, second_args, env)
                 if args.mode == "release":
-                    _board_script(root, out, env, "exit", job, report)
+                    with _record_exit_error(report):
+                        _board_script(root, out, env, "exit", job, report)
         if args.mode in ("blank", "app"):
             for state in ("visible", "minimized"):
                 if state == "minimized":

@@ -30,7 +30,7 @@ class Disturbed(Exception):
 sys.path.insert(0, str(REPO / "test" / "pilot"))
 from fixture import COUNT, generate  # noqa: E402
 import window_job as wj  # noqa: E402
-from pilot import _close_window, _env, _second_launch  # noqa: E402
+from pilot import _close_window, _driver_report, _env, _record_exit_error, _second_launch  # noqa: E402
 
 k, u = wj.k, wj.u
 psapi = c.WinDLL("psapi", use_last_error=True)
@@ -175,12 +175,13 @@ class Run:
     def drive(self, mode, root, env, extra=(), *, job=None, report=None):
         out = root / f"drive-{mode}.json"
         node = shutil.which("node")
+        if not node:
+            raise RuntimeError("Node executable is missing")
         envd = dict(env, BASELINE_QUICK="1" if self.args.quick else "0")
         p = subprocess.run([node, str(HERE / "drive.mjs"), mode, str(root), str(out), str(REPO), *extra],
                            cwd=REPO, env=envd, timeout=900, capture_output=True)
-        result = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
-        if p.returncode or result.get("ok") is not True:
-            error = result.get("error") or (f"exit {p.returncode}" if p.returncode else "no successful check report")
+        result, error = _driver_report(out, mode, p.returncode)
+        if error:
             reason = f"drive {mode} failed: {error}"
             timing = report if report is not None else {}
             if job and result.get("quitOnClose") is True:
@@ -319,18 +320,12 @@ class Run:
                     time.sleep(.05)
                 result["states"]["closed-to-tray"] = self.sample(job, "closed-to-tray")
                 report["secondLaunch"] = _second_launch(job, hwnd, [exe, *flags, *app], env)
-            launch_error = report.get("secondLaunch", {}).get("error")
-            try:
+            with _record_exit_error(report):
                 if kind != "blank":
                     result["exit"] = self.drive("exit", root, env, job=job, report=report)
                     result["summary"] = result["exit"].pop("summary", None)
                 report["closeMilliseconds"] = job.close_window()
-            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
-                if kind == "blank" or "exit" in result:
-                    report["closeError"] = str(exc)
-                if launch_error:
-                    raise RuntimeError(f"Second launch failed: {launch_error}; exit failed: {exc}") from exc
-                raise
+            launch_error = report.get("secondLaunch", {}).get("error")
             if launch_error:
                 raise RuntimeError(f"Second launch failed: {launch_error}; native Close took {report['closeMilliseconds']} ms")
         perf = root / "profile" / "performance"
