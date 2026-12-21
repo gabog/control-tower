@@ -8,7 +8,11 @@ const subcent = new Intl.NumberFormat(undefined, {...usd,roundingMode:"floor",ma
 export function costTotal(cost) {
   if (!(cost?.pricedCalls > 0) || !Number.isFinite(cost.dollars)) return "Not recorded";
   const {dollars, pricedCalls, calls} = cost;
-  if (pricedCalls < calls) return `At least ${(dollars > 0 && dollars < 0.01 ? subcent : cents).format(dollars)}`;
+  if (pricedCalls < calls) {
+    // Undo addition error at the usage store's $0.00000000001 precision before rounding down.
+    const recorded = Number(dollars.toFixed(11));
+    return `At least ${(recorded > 0 && recorded < 0.01 ? subcent : cents).format(recorded)}`;
+  }
   return dollars > 0 && dollars < 0.005 ? `< ${money.format(0.01)}` : money.format(dollars);
 }
 

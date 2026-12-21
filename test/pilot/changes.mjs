@@ -1,5 +1,24 @@
 import { updateStates } from "./updates.mjs";
 
+async function emptySoundTips(page,check) {
+  const loc=s=>page.locator(s), list=Promise.withResolvers();
+  const noTip=select=>select.evaluate(n=>!n.options.length && !n.hasAttribute("data-tip") && !n.hasAttribute("aria-describedby") &&
+    !document.querySelector("#board-tooltip:popover-open"));
+  await page.route("**/api/sounds",async r=>{await list.promise;await r.fulfill({status:500,json:{}});},{times:1});
+  try {
+    await Promise.all([page.waitForRequest("**/api/sounds"),loc("#settings-button").click()]);
+    await loc("[data-category=alerts-page]").click();
+    await loc("#needsSound").hover();
+    check(await noTip(loc("#needsSound")),"An empty sound list showed a tooltip while loading");
+  } finally { list.resolve(); }
+  await page.waitForFunction(()=>document.querySelector("#sound-note").textContent.includes("could not be read"));
+  await loc("#finishedAlerts").press("Tab");
+  check(await loc("#finishedSound").evaluate(n=>n===document.activeElement) && await noTip(loc("#finishedSound")),
+    "Keyboard focus showed an empty tooltip after the sound list failed");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>!document.querySelector("#settings").open && document.activeElement.id==="settings-button");
+}
+
 async function settingsSizes(page,cdp,check,report,shot) {
   const loc=s=>page.locator(s);
   report.settingsSizes=[];
@@ -121,6 +140,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     check((await loc("#connection").getAttribute("aria-label")).includes("Pull request checks: Waiting."),"Loading board claimed pull requests were already checked");
     report.pullLoadingHonest=true;
     base.loading=false;base.readyPulls=readyBeforeLoading;await update();await loc(".ready-card").first().waitFor();
+    await emptySoundTips(page,check);
     await settingsSizes(page,cdp,check,report,shot);
     report.pullStatusTransitions=[];
     const originalPulls=structuredClone(base.readyPulls), originalStatus=structuredClone(base.pullStatus);
@@ -280,18 +300,30 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     }
     check(previews.every(p=>Object.keys(p).join()==="key") && previews.map(p=>p.key).join()==="needsSound,finishedSound,finishedSound","Sound preview sent a file instead of the selected setting");
     report.checks.push({label:"Both sound lists updated without replacing any of the three Play results",ok:true});
-    const sound=`Windows: ${"Workshop".repeat(9)}.wav`;
+    const sound=`Windows: ${"Workshop".repeat(9)}.wav`, choices=Promise.withResolvers();
     Object.assign(base.preferences,{needsSound:"workshop",finishedSound:"custom"});await update();
-    await page.route("**/api/sounds",r=>r.fulfill({json:{choices:[{value:"workshop",label:sound}]}}),{times:1});
-    await click("#settings-button");await click("[data-category=alerts-page]");
+    await page.route("**/api/sounds",async r=>r.fulfill({json:await choices.promise}),{times:1});
+    try {
+      await Promise.all([page.waitForRequest("**/api/sounds"),click("#settings-button")]);
+      await click("[data-category=alerts-page]");
+      await loc("#needsSound").focus();
+    } finally { choices.resolve({choices:[{value:"workshop",label:sound}]}); }
     await page.waitForFunction(s=>document.querySelector("#needsSound").selectedOptions[0]?.text===s,sound);
-    await loc("#needsSound").focus();
-    check(await loc("#board-tooltip").isVisible() && await loc("#board-tooltip").innerText()===sound,"The keyboard tooltip lost the selected sound name");
+    check(await loc("#needsSound:focus").count() && await loc("#board-tooltip").isVisible() && await loc("#board-tooltip").innerText()===sound,
+      "The keyboard tooltip lost the selected sound name when the list arrived late");
     check(await loc("#board-tooltip").evaluate(tip=>tip.scrollWidth<=tip.clientWidth &&
       tip.getBoundingClientRect().bottom<=document.querySelector("#needsSound").parentElement.getBoundingClientRect().top),
       "A long sound name overflowed or covered the next row");
+    // Scrolling dismisses hover tooltips. Bring the row into view before moving the pointer.
+    await loc("#finishedSound").scrollIntoViewIfNeeded();
     await loc("#finishedSound").hover();
-    check(await loc("#board-tooltip").innerText()==="Selected sound file","The custom sound showed a file name");
+    check(await loc("#board-tooltip").isVisible() && await loc("#board-tooltip").innerText()==="Selected sound file","The custom sound tooltip was missing or showed a file name");
+    base.preferences.finishedSound="unlisted";await update();
+    check(!await loc("#board-tooltip").isVisible() && await loc("#finishedSound").evaluate(n=>!n.hasAttribute("aria-describedby") && !n.hasAttribute("data-tip")),
+      "A sound that lost its selected label kept its tooltip");
+    base.preferences.finishedSound="custom";await update();
+    check(await loc("#board-tooltip").isVisible() && await loc("#board-tooltip").innerText()==="Selected sound file",
+      "The tooltip did not return with the selected label under the pointer");
     await escape();await loc("#settings").waitFor({state:"hidden"});
     const unread=base.inbox.unread;
     base.inbox.unread=1000;await update();

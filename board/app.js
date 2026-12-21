@@ -1375,10 +1375,15 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   function selectSound(select, value) {
     select.value = value;
-    const choice = select.selectedOptions[0]?.text || "";
+    const choice = select.selectedOptions[0]?.text;
+    if (!choice) {
+      select.removeAttribute("data-tip");
+      if (tipOwner === select) hideTip();
+      return;
+    }
     if (choice === select.dataset.tip) return;
     attr(select, "data-tip", choice);
-    if (tipOwner === select) showTip(select);
+    if (tipOwner === select || (!tipOwner && select.matches(":hover, :focus"))) showTip(select);
   }
   async function loadSounds(action) {
     try {
