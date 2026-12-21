@@ -77,6 +77,17 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 760, deviceScaleFactor: 1, mobile: false });
         await loc("#perf-processes").scrollIntoViewIfNeeded();
         check(await fits(), `Expanded performance details spill out of About in ${theme} at ${width}px`);
+        check((await perf.innerText()).includes("100% means one processor fully busy"), "Processor use does not explain 100%");
+        await loc("#perf-clear").click();
+        check(await loc("#perf-clear-confirm").evaluate(button => {
+          const style=getComputedStyle(button), color=getComputedStyle(button).getPropertyValue("--failed").trim();
+          const ctx=document.createElement("canvas").getContext("2d");
+          ctx.fillStyle=style.backgroundColor;
+          return ctx.fillStyle===color && style.backgroundColor!==getComputedStyle(document.querySelector("#perf-save")).backgroundColor;
+        }), "Clear and Save must not look alike");
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(()=>document.activeElement.id==="perf-clear");
+        await loc("#perf-processes").scrollIntoViewIfNeeded();
         report.performance.themes.push({ theme, width, processRows: rows[0], workRows: rows[1] });
         await shot(`perf-details-${theme}-${width}`);
       }

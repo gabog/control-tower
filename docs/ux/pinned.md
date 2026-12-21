@@ -4,9 +4,11 @@
 
 **Status:** Built. **Decided:** 23 November 2026.
 
-Pinned sessions use the same side-by-side cards as every other group, instead of full-width rows. A pushpin marks them, not a star. New pins go first, and dragging sets their saved order. A pinned session never leaves Pinned on its own. When it needs Gabo, failed or stopped, it gets a coloured Needs you, Failed or Stopped mark, keeps its saved spot and still counts in the attention total. When its own pull request is ready for a manual merge, the pull request also gets a row in Ready to merge. Only Snooze or Dismiss takes it out of Pinned.
+Pinned sessions use the same side-by-side cards as every group. A new pin goes first. The saved shortcut keeps its pushpin, spot and coloured Needs you, Failed or Stopped mark. Its ordinary card has no extra mark and sorts and moves with its status group. A Ready to merge row replaces the ordinary card unless the session is in Needs you, Failed, Stopped or Working. These groups keep their cards even during a recheck or failed read. Only the shortcut adds the ready line. Snooze or Dismiss leaves one hidden card; Restore brings back the pin in its saved order.
 
-**Reason:** Gabo compared the two layouts with the same sessions and chose matching cards. On 2 December 2026 he decided that pinned cards always stay pinned (changed in 0.1.6, built 3 December 2026); the coloured mark and the attention count keep failures and stops visible.
+Search highlights both cards. Go to lists the session once, opens Details and returns focus to the current status card or the ready row that replaces it. Expand a folded destination. If search or filters exclude the session, keep them and return to the previous control instead. Details from either card returns to that card and offers Unpin. Only the shortcut can be dragged. During a glide a drag that starts on any card other than the one pressed is cancelled, without stopping the glide.
+
+**Reason:** on 21 December 2026 Gabo replaced the single placement he chose on 2 December. The Working group should show all working sessions, even those pinned for quick access. Each group counts its own cards; the filters, title and bell count each session once.
 
 | Cards (chosen) | Rows (before) |
 |---|---|
@@ -41,3 +43,13 @@ The 0.1.2 icon used the operating system's title tooltip and could not take keyb
 The icon is now a focusable button. Hover, focus or tapping it opens the board's tooltip without opening the session. A press on the icon does not start reordering. Drag elsewhere on the card to move it; dragging dismisses the tooltip.
 
 **Reason:** session icons need the same explanation in Pinned as in other groups, including for someone using a keyboard.
+
+## Review record
+
+**21 December 2026, finished.** Reviewer A found no new pin design problem in the [finished board review](cards.md#review-record). Reviewer B flagged the three 4px borders. Keep them: Gabo approved these marks for Needs you, Failed and Stopped on the shortcut only. He chose no mark on the status card and chose the status card as the Go to destination. A ready row takes its place only when no higher-priority local status applies.
+
+Rechecked the Windows app in all three themes at 981 by 760 and 450 by 420. The ordinary card moved from Working to Finished over 350 ms while the shortcut kept its spot and showed the 2.2 second ring. A local question kept its Needs you card alongside the shortcut and ready row. A mouse drag that started on the wrong card during a glide left the order unchanged. Dragging after the glide still reordered the pins.
+
+Gabo accepted the recordings on 21 December. At 450px the recording follows the moving card, so part of Pinned scrolls out of view. The wide recordings missed some frames, especially in Dark. The comparison also showed earlier, smoother recordings separately, all at normal speed.
+
+21 December 2026: [Pinned sessions in their status groups](assets/pinned-in-status-group.html) compares the original placement with a second card in the status group. The [proposed-screen review](assets/pinned-in-status-group.html#review) records both independent critiques, the corrections and the reason for keeping the coloured marks.

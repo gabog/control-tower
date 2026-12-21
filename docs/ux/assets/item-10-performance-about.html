@@ -11,6 +11,31 @@
 @media(max-width:560px){body{padding:8px}.topbar{gap:8px;padding:8px 10px}.brand{font-size:13px}.tower{width:20px;height:20px}.content{padding:12px}.setting-row{grid-template-columns:1fr;gap:4px}}
 
 .order-group{border-top:1px solid var(--border);padding-top:10px;margin-top:10px}.order-group:first-child{border-top:0;padding-top:0;margin-top:0}.order-group h3{font-size:13px;margin:0 0 6px;color:var(--muted)}.order-list{max-height:230px;overflow:auto}.timing-scroll{max-height:clamp(170px,calc(100vh - 250px),620px);overflow:auto;padding-right:6px}.hide-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.state-picker{display:grid;grid-template-columns:minmax(150px,1fr) minmax(180px,300px);gap:10px;align-items:center;margin-bottom:12px}.state-picker select{min-height:34px;border:1px solid var(--border);border-radius:7px;background:var(--popover);padding:5px 8px}.pin-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}.pin-label{font-size:12px;color:var(--muted);font-weight:600}.pin-mark{font-size:12px;font-weight:650;color:var(--status);border:1px solid var(--status);border-radius:999px;padding:1px 8px}.pinned-card{border-left:4px solid var(--needs)}.pr-row{display:flex;align-items:center;gap:7px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:12px}.owner-line{margin:8px 0 0;font-size:13px}.owner-line a{color:var(--accent)}
+[hidden]{display:none!important}
+:root{--failed:#ff9b9b;--on-failed:#102c3c}
+[data-theme="light"],[data-theme="breeze"]{--failed:#b42332;--on-failed:white}
+body{min-width:0;padding:0;background:var(--bg)}
+.stage{border:0;border-radius:0;padding:18px;background:var(--page);color:var(--text);box-shadow:none}
+.topbar,.dialog-actions,.controls,nav{flex-wrap:wrap}
+nav,.controls{display:flex;gap:10px 16px;align-items:center;margin-block:12px}
+a{color:var(--accent);text-underline-offset:3px}
+.controls select{max-width:100%;min-height:36px;padding:4px 8px;background:var(--popover);border:1px solid var(--border);border-radius:8px}
+.scroll{overflow:auto}
+.window{position:relative;width:981px;height:760px;container-type:inline-size;margin:auto;background:var(--page);border-radius:14px}
+.window.minimum{width:450px;height:420px}
+#measurement-panel{width:433px;max-height:100%;overflow:auto;scrollbar-gutter:stable;margin:auto;background:var(--popover);padding:18px}
+.minimum #measurement-panel{width:414px}
+.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metric{min-width:0;overflow-wrap:anywhere}
+.dialog-backdrop{position:absolute;padding:12px;border-radius:14px}
+.dialog{max-height:100%;overflow:auto}
+.action{min-height:36px;border-radius:10px;font-size:13px;font-weight:550}
+.action.danger{background:var(--failed);color:var(--on-failed);border-color:transparent}
+.action.danger:hover{background:color-mix(in srgb,var(--failed) 88%,var(--text))}
+.action.danger:focus-visible{outline-offset:3px}
+@container(max-width:760px){.metrics{grid-template-columns:1fr}}
+@media(max-width:560px){.stage{padding:0}.stage>:not(.scroll){margin-inline:12px}}
+@media(forced-colors:active){.action.danger,.action.primary{background:ButtonFace;color:ButtonText;border-color:ButtonText}}
 </style></head>
 <body><main class="stage" data-mock-root data-theme="dark">
 <header class="topbar"><div class="brand"><svg class="tower" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m3 9 13-5 13 5-4 9H7zM3 9l13 4 13-4M16 13v5m-6-7 2 7m10-7-2 7M12 18l-2 10h12l-2-10M8 28h16"/></svg>Control Tower</div><span class="grow"></span><div class="theme-switch" role="group" aria-label="Preview theme">
@@ -18,43 +43,89 @@
 <button type="button" data-theme-choice="dark" aria-pressed="true">Dark</button>
 <button type="button" data-theme-choice="breeze" aria-pressed="false">Cool Breeze</button>
 </div></header>
-<div class="screen-heading"><div><h1>Performance on this computer</h1><p>Review local measurements without opening session text or sending data anywhere.</p></div><span class="sample-tag">Planned, not built</span></div>
-<label class="state-picker">Preview measurement state<select id="measurement-state-picker" aria-label="Preview measurement state">
+<div class="screen-heading"><div><h1>Performance on this computer</h1><p>Compare the processor explanation and the confirmation for clearing measurements. Export keeps its usual colour. These sample controls never save or delete files.</p></div><span class="sample-tag">Proposal, not built</span></div>
+<nav aria-label="Contents"><strong>Contents</strong></nav>
+<div class="controls">
+<label>Version <select id="version"><option>Before</option><option selected>After</option></select></label>
+<label>Window <select id="size"><option>981 by 760 px</option><option>450 by 420 px</option></select></label>
+<label>Preview measurement state <select id="measurement-state-picker">
 <option value="recording" selected>Recording</option><option value="waiting">Waiting</option><option value="off">Off</option><option value="incomplete">Incomplete</option><option value="unsupported">Not supported</option></select></label>
-<section class="panel" id="measurement-panel"><div class="toolbar"><strong id="measurement-state">Recording on this computer</strong><span class="pill">Visible, focused</span><span class="pill">Last 5 minutes</span></div>
-<p class="note" id="measurement-note">Example values for layout only. Coverage and duration stay visible beside each result.</p>
-<div class="metrics" id="measurement-values"><div class="metric"><small>Processor use</small><strong>Example only</strong><small>One logical processor</small></div><div class="metric"><small>Private memory</small><strong>Example only</strong><small>Current window</small></div><div class="metric"><small>Slowest measured work</small><strong>Example only</strong><small>Count and range shown</small></div></div>
+</div>
+<div class="scroll"><div class="window">
+<section class="panel" id="measurement-panel"><h3>Performance on this computer</h3><div class="toolbar"><strong id="measurement-state">Recording on this computer</strong><span class="pill">Visible, focused</span><span class="pill">Last 5 minutes</span></div>
+<p class="note" id="measurement-note">Sample measurements for the last 5 minutes.</p>
+<div class="metrics" id="measurement-values"><div class="metric"><small>Processor use</small><strong>112%</strong><small id="processor-note">100% means one processor fully busy</small></div><div class="metric"><small>Private memory</small><strong>265 MiB</strong><small>Current window</small></div><div class="metric"><small>Slowest measured work</small><strong>34 ms</strong><small>Count and range shown</small></div></div>
 <label style="display:flex;gap:9px;align-items:flex-start"><input type="checkbox" checked id="record-toggle"><span><strong>Record performance on this computer</strong><br><span class="note">Keeps timing and resource measurements on this computer. No session text is recorded. Nothing is uploaded.</span></span></label>
 <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:650">Process details</summary><p class="note" style="margin-top:8px">Main process, board renderer, graphics and helper processes. Unsupported values say Not available.</p></details>
 <details style="margin-top:9px"><summary style="cursor:pointer;font-weight:650">Reading and drawing details</summary><p class="note" style="margin-top:8px">Counts, durations, failed work, missing samples and the exact observation window.</p></details>
 <div class="toolbar" style="margin-top:14px"><button class="action" id="export-button" type="button">Export performance report</button><button class="action" id="clear-button" type="button">Clear saved measurements</button></div>
 <p class="status-message" id="action-message" role="status"></p></section>
 <div class="dialog-backdrop" id="export-layer" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="export-title"><h2 id="export-title">Review performance report</h2><p class="note">Current build, retained intervals, separate runs and window states, measurement definitions and coverage. No session text, search terms, paths or private identifiers.</p><div class="code" style="margin-top:10px">Report: versioned JSON<br>Window: all retained intervals for this build<br>Save location: chosen in the native Save dialog</div><div class="dialog-actions"><button class="action" data-close="export-layer" type="button">Cancel</button><button class="action primary" id="save-choice" type="button">Choose save location</button></div></section></div>
-<div class="dialog-backdrop" id="clear-layer" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="clear-title"><h2 id="clear-title">Clear saved measurements?</h2><p class="note">This removes performance measurements only. It does not remove preferences or Copilot records.</p><div class="dialog-actions"><button class="action" data-close="clear-layer" type="button">Cancel</button><button class="action primary" id="confirm-clear" type="button">Clear measurements</button></div></section></div>
+<div class="dialog-backdrop" id="clear-layer" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="clear-title"><h2 id="clear-title">Clear saved measurements?</h2><p class="note">This removes performance measurements only. It does not remove preferences or Copilot records.</p><div class="dialog-actions"><button class="action" data-close="clear-layer" type="button">Cancel</button><button class="action danger" id="confirm-clear" type="button">Clear measurements</button></div></section></div>
+</div></div>
 <footer class="footer">Illustration, not the shipped app. Examples contain no personal session data.</footer>
 </main><script>
 const root=document.querySelector("[data-mock-root]");
+const get=id=>document.getElementById(id);
+for(const id of ["measurement-values","clear-button","export-button"]){
+  const control=get(id),link=document.createElement("a");
+  link.href="#"+id;
+  link.textContent=control.querySelector("small")?.textContent || control.textContent;
+  link.onclick=event=>{
+    event.preventDefault();
+    control.scrollIntoView({block:"center"});
+    if(control.matches("button"))openLayer(id==="clear-button"?"clear-layer":"export-layer",link);
+  };
+  document.querySelector("nav").append(link);
+}
+get("version").onchange=()=>{
+  const after=get("version").selectedIndex===1;
+  get("processor-note").textContent=after?"100% means one processor fully busy":"One logical processor";
+  get("confirm-clear").className=after?"action danger":"action primary";
+};
+get("size").onchange=()=>document.querySelector(".window").classList.toggle("minimum",get("size").selectedIndex===1);
+if(matchMedia("(max-width:1020px)").matches)get("size").selectedIndex=1;
+get("size").onchange();
 document.querySelectorAll("[data-theme-choice]").forEach(button=>button.addEventListener("click",()=>{
   root.dataset.theme=button.dataset.themeChoice;
   document.querySelectorAll("[data-theme-choice]").forEach(other=>other.setAttribute("aria-pressed",String(other===button)));
 }));
 
 const states={
- recording:["Recording on this computer","Example values for layout only. Coverage and duration stay visible beside each result.","Example only"],
+ recording:["Recording on this computer","Sample measurements for the last 5 minutes.",["112%","265 MiB","34 ms"]],
  waiting:["Waiting for measurements","No valid interval yet. The first processor read is a baseline, not zero.","Not available"],
  off:["Recording off","No new measurements are collected. Any saved results are historical.","Historical only"],
- incomplete:["Measurements incomplete","Show available results, the failed component and missing or dropped counts.","Partial"],
- unsupported:["Measurement not supported","Name the unavailable metric. Keep supported measurements visible.","Not available"]
+ incomplete:["Measurements incomplete","Two samples could not be saved. Last successful write: 12:54 PM.",["112%","265 MiB","34 ms"]],
+ unsupported:["Measurement not supported","Private memory is not available on this computer.",["112%","Not available","34 ms"]]
 };
 document.getElementById("measurement-state-picker").addEventListener("change",event=>{
  const [title,note,value]=states[event.currentTarget.value];
  document.getElementById("measurement-state").textContent=title;
  document.getElementById("measurement-note").textContent=note;
- document.querySelectorAll("#measurement-values .metric strong").forEach(item=>item.textContent=value);
+ get("record-toggle").checked=event.currentTarget.value!=="off";
+ document.querySelectorAll("#measurement-values .metric strong").forEach((item,index)=>item.textContent=Array.isArray(value)?value[index]:value);
 });
-const dialogTriggers=new Map();
-function openLayer(id,trigger){const layer=document.getElementById(id);dialogTriggers.set(id,trigger);layer.hidden=false;layer.querySelector("button").focus()}
-function closeLayer(id){const layer=document.getElementById(id);layer.hidden=true;dialogTriggers.get(id)?.focus();dialogTriggers.delete(id)}
+get("record-toggle").onchange=()=>{
+  const picker=get("measurement-state-picker");
+  picker.value=get("record-toggle").checked?"recording":"off";
+  picker.dispatchEvent(new Event("change"));
+};
+let dialogTrigger;
+const background=root.querySelectorAll(":scope > :not(.scroll), #measurement-panel");
+function openLayer(id,trigger){
+  if(dialogTrigger)return;
+  dialogTrigger=trigger;
+  for(const node of background)node.inert=true;
+  const layer=get(id);
+  layer.hidden=false;
+  layer.querySelector("button").focus();
+}
+function closeLayer(id){
+  get(id).hidden=true;
+  for(const node of background)node.inert=false;
+  dialogTrigger.focus();
+  dialogTrigger=null;
+}
 document.getElementById("export-button").addEventListener("click",event=>openLayer("export-layer",event.currentTarget));
 document.getElementById("clear-button").addEventListener("click",event=>openLayer("clear-layer",event.currentTarget));
 document.querySelectorAll("[data-close]").forEach(button=>button.addEventListener("click",()=>closeLayer(button.dataset.close)));

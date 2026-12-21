@@ -6,6 +6,12 @@
 
 Every group uses the same card grid, including Pinned and the groups that used full-width rows before. Matching cards make the board scan the same way in every group. See [Pinned cards](pinned.md) for the comparison Gabo approved.
 
+## Cost and bottom line
+
+Show the same amount in the card, tooltip and Details. With a charge for only some calls, say **At least** and round down: $0.416 shows $0.41 and $0.0036 shows $0.003. Keep the count of priced calls. In the breakdown, put each model's charge in bold, not its name. A complete positive total below half a cent reads **< $0.01**. A recorded zero reads **$0.00**; with no price, omit the chip and show **Not recorded** in Details.
+
+Keep a short bottom line together. If it does not fit, let it wrap, giving the model its text width first. Keep the model and Details together, with Details at the end. Ready to merge rows keep their existing layout.
+
 ## Status line
 
 **Status:** Built (change-log item 14). **Decided:** 23 November 2026.
@@ -49,7 +55,11 @@ Extra marks sit next to the kind icon and never replace it:
 
 **Project filter:** choosing a Project shows that Project's own card together with every session under it, however deep, even when a session in between is hidden. Several chosen Projects show all of their cards. The Chats, location, pull-request and status filters still apply, and the group counts count only the cards that are shown. Added in 0.1.6 (item 2), after filtering by a Project hid its own pinned card.
 
-**Folder paths:** a session folder written in the Windows extended form, such as `\\?\C:\work\example`, is read as its plain form `C:\work\example`, so the open-folder, open-branch and open-pull-request buttons work and both forms share one Location. Network paths (`\\server\share`, `\\?\UNC\...`), device paths (`\\.\...`), relative paths and paths with control characters are still refused, and a folder that no longer exists still shows "not on this computer". Fixed in 0.1.6 (item 8), after an existing folder was reported missing.
+**Folder paths:** Details and Filters show `\\?\C:\work\example` as `C:\work\example` without changing the recorded path, Location ID or verified Open and Copy targets. Network paths (`\\server\share`, `\\?\UNC\...`) stay unchanged and refused, as do device paths (`\\.\...`), relative paths and paths with control characters. A missing folder still shows "not on this computer".
+
+**Location names:** only repeated names get a small grey line underneath. Show the plain folder, otherwise the repository URL, otherwise "Path not recorded". The checkbox, focusable type icon and label stay together. Search matches names only.
+
+**Compact controls:** below 560px, both search scopes show "Find…" and keep their full accessible names, even with both notification marks. Each sound list takes a full row below its label and Play. Hover or focus shows the full choice above the row when it fits, wrapping long names and never revealing the name of a custom file. Board menu, Notifications and Details use the same inset Close outline as Board updates.
 
 **Size and alignment:** icons are 14 px, drawn with a 1.65 stroke, with a 4 px gap. They are centered on the **first line** of the title, not the top of the card: the icon box is given the height of one title line (15 px text at line height 1.3, so 19.5 px) and centers its icon inside it. This keeps the icon level with the text when the title wraps to two lines. Gabo noticed the first version sat 1 to 2 px high; the centered version measures within 0.75 px of the first line's middle in all three themes.
 
@@ -59,7 +69,7 @@ Samples: [session-icons.html](assets/session-icons.html) (every icon and mark) a
 
 ## Ready to merge
 
-A confirmed pull request gets one card below Needs you, including links to its related sessions. Do not repeat its Finished session underneath. A session with a request, failure or interruption still needs its own card. The group count includes confirmed pulls only. Show unconfirmed pulls after them, with a separate count and a written warning. Name the check and auto-merge states; put the approval count in parentheses.
+A confirmed pull request gets one card below Needs you, including links to its related sessions. Do not repeat its Finished session underneath. Needs you, Failed, Stopped and Working keep their ordinary cards alongside the pull request row and any pinned shortcut, even during a recheck or failed read. The group count includes confirmed pulls only. Show unconfirmed pulls after them, with a separate count and a written warning. Name the check and auto-merge states; put the approval count in parentheses.
 
 Only the current check result counts as ready. A pull request that is being checked again, could not be read, or whose earlier result has expired is not confirmed and never counts as ready, even if it was ready before. While a pull request that was ready is being checked again, or its refresh failed, its row and its sessions keep their place and show checking or unavailable text instead of old facts, so a refresh never moves cards. Once a finished check says it is not ready, its sessions return to their own groups. Each session shows on one pull request row only: rows that keep their place first, then by host, repository and number. A pinned session stays in Pinned while its pull request still gets a row, and a row whose linked sessions are all hidden is left out. Changed in 0.1.6.
 
@@ -84,6 +94,14 @@ The sample shows the same line at five different times, not five lines at once.
 ![Alerts and sounds in Light, Dark and Cool Breeze, with list notices, no sound, playback failure and success](assets/sound-preview.png)
 
 ### Review record
+
+**21 December 2026, finished.** Gabo chose option B: wrap only when needed. Reviewer A scored the finished screens 35/40. A sound tooltip covered the next row, an uninterrupted sound name could overflow, the sample repository address wrapped its last letter and Details emphasised the model rather than the price. The tooltip now prefers the space above the row and wraps long names. Removing the label's side padding gives the address more room. Details now emphasises the amount. Checking both notification marks together also exposed a cut-off search prompt, so below 480px the controls use less space inside their edges. Reviewer B's detector found only the three [approved pinned status borders](pinned.md#review-record).
+
+Rechecked the Windows app in all three themes at 981 by 760 and 450 by 420. The crowded bottom line wrapped and the short one did not. All three Close buttons had inset outlines. The example address fitted on one line, Details emphasised the amount in all eight cost examples, and all four sound explanations appeared above their rows. An uninterrupted sound name wrapped without overflowing. With the attention mark and 1,000 unread notifications, both search prompts fitted at 450, 479, 480, 559, 560 and 981px.
+
+Gabo accepted the side-by-side comparison on 21 December. The app keeps the full toolbar, filters, scrollbars, times and keyboard outlines. Short windows show fewer cards, and Details and tooltips open separately. The compact search controls keep both marks visible. The taller sound tooltip can briefly cover the preceding checkbox label, but not the sound choice or the next alert.
+
+**18 December 2026, proposed.** [Cost](assets/card-cost.html), [both bottom-line options](assets/card-bottom-line.html), [folder paths](assets/details-folder.html), [repeated locations](assets/filter-locations.html), [Close](assets/panel-close.html), [search](assets/narrow-search.html) and [sound names](assets/sound-names.html). The [combined review record](assets/board-display-review.html#review) covers both independent critiques, the changes and the recheck.
 
 **17 December 2026, proposed.** Reviewer A scored the design 33/40 and recommended keeping the existing controls and messages, including when two previews finish out of order. Reviewer B found only the three pinned-card borders required by [Board and Notifications](../../DESIGN.md#board-and-notifications), outside this menu. Gabo approved fixing the message order and the pilot together, keeping the wording, layout and playback unchanged.
 

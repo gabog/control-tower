@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waiting on others: card bottom line | Control Tower</title>
+<style>
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1925;
+  --page: radial-gradient(85% 70% at 0% 6%, rgba(54, 158, 177, .34), transparent 76%), radial-gradient(73% 80% at 100% 30%, rgba(124, 112, 190, .26), transparent 76%), linear-gradient(135deg, #12293b, #172b40 55%, #132232);
+  --surface: rgba(26, 48, 65, .56);
+  --card: rgba(53, 87, 109, .56);
+  --border: rgba(166, 214, 235, .26);
+  --text: #f4faff;
+  --muted: #c4dbe8;
+  --faint: #bad1df;
+  --needs: #f09a97;
+  --failed: #ff9b9b;
+  --done: #8edbb2;
+  --waiting: #c5b2ee;
+  --archive: #e7c181;
+  --accent: #9cddf5;
+  --popover: #1b3447;
+  --pr-open: #7fe0a6;
+  --shadow: 0 6px 20px rgba(6, 18, 30, .20), inset 0 1px rgba(204, 241, 255, .20);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #dde8f2;
+  --page: radial-gradient(85% 70% at 2% 4%, rgba(103, 176, 230, .32), transparent 76%), radial-gradient(72% 78% at 100% 32%, rgba(175, 149, 220, .24), transparent 76%), linear-gradient(140deg, #f8fcff, #e6f0fa 60%, #f7f9ff);
+  --surface: rgba(255, 255, 255, .50);
+  --card: rgba(255, 255, 255, .56);
+  --border: rgba(53, 94, 135, .23);
+  --text: #172e43;
+  --muted: #3b536b;
+  --faint: #485e75;
+  --needs: #ad4354;
+  --failed: #b42332;
+  --done: #227047;
+  --waiting: #7252a0;
+  --archive: #80591f;
+  --accent: #175f8d;
+  --popover: #f8fcff;
+  --pr-open: #1c7a45;
+  --shadow: 0 5px 18px rgba(43, 82, 122, .08), inset 0 1px rgba(255, 255, 255, .93);
+}
+[data-theme="breeze"] {
+  color-scheme: light;
+  --bg: #cde8e0;
+  --page: radial-gradient(86% 76% at 0% 6%, rgba(53, 182, 170, .37), transparent 76%), radial-gradient(72% 80% at 100% 32%, rgba(89, 169, 207, .27), transparent 76%), linear-gradient(145deg, #f0fcf8, #dbf2ee 58%, #f2faf3);
+  --surface: rgba(245, 255, 252, .45);
+  --card: rgba(249, 255, 253, .54);
+  --border: rgba(34, 114, 109, .24);
+  --text: #163b3b;
+  --muted: #315958;
+  --faint: #3c6062;
+  --needs: #ac4352;
+  --failed: #b42332;
+  --done: #186d4d;
+  --waiting: #705595;
+  --archive: #77591e;
+  --accent: #116967;
+  --popover: #f2fcf8;
+  --pr-open: #176c46;
+  --shadow: 0 5px 18px rgba(18, 94, 91, .09), inset 0 1px rgba(255, 255, 255, .94);
+}
+
+* { box-sizing:border-box }
+body { margin:0; color:var(--text); background:var(--bg); font:14px/1.45 "Segoe UI Variable","Segoe UI",system-ui,sans-serif }
+main { max-width:1045px; margin:auto; padding:24px 32px }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:24px; line-height:1.25 }
+h2 { font-size:17px }
+h3 { font-size:15px }
+main > p { max-width:76ch; margin-block:8px; color:var(--muted) }
+a { color:var(--accent); text-underline-offset:3px }
+nav,.controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin-block:16px }
+.controls { border-block:1px solid var(--border); padding:12px 0 }
+.controls label { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:100% }
+button,input,select { font:inherit; color:inherit; min-width:0 }
+button,select { background:var(--card); border:1px solid var(--border); border-radius:10px; height:36px; padding:0 12px; max-width:100%; cursor:pointer }
+option { background:var(--popover) }
+button:hover,select:hover { border-color:var(--accent) }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+svg { display:inline-block; vertical-align:middle; width:16px; height:16px; flex:none }
+.note { color:var(--muted); font-size:13px }
+.scroll { overflow:auto; padding-block:4px }
+.window { width:981px; height:760px; container-type:inline-size; margin:auto; border-radius:14px; background:var(--page); overflow:auto; scrollbar-width:thin }
+.pair { min-height:100%; align-content:start }
+.window.minimum { width:450px; height:420px; border-radius:10px }
+.window:focus-visible { outline-offset:-2px }
+.pair { display:grid; gap:22px; padding:20px; justify-content:center; align-items:start }
+.sample { min-width:0; max-width:100% }
+.sample > h3 { margin-bottom:8px; color:var(--muted); font-size:14px; font-weight:600 }
+.after > h3 { color:var(--accent) }
+.pane { background:var(--popover); box-shadow:var(--shadow); border:1px solid var(--border); border-radius:14px; overflow-wrap:anywhere }
+.square { width:36px; padding:0; flex:none; display:inline-grid; place-items:center }
+.line { display:flex; align-items:center; gap:8px }
+.end { margin-left:auto }
+.link { color:var(--accent); font-weight:600 }
+#rules { margin-top:18px }
+@container (max-width:760px) { .pair { gap:14px; padding:12px } }
+@container (max-width:560px) { .pair { grid-template-columns:1fr; padding:10px } }
+@media(max-width:760px) { main { padding:16px 12px } }
+@media(max-width:560px) { main { padding:12px 0 } main > :not(.scroll) { margin-inline:12px } h1 { font-size:21px } }
+@media(forced-colors:active) { .pane,.card,button,input,select { border-color:CanvasText } }
+
+.pair { grid-template-columns:repeat(2, minmax(0,429px)) }
+.card { padding:10px 12px 11px; border-radius:12px; border:1px solid var(--border); box-shadow:var(--shadow);
+  background:linear-gradient(145deg,color-mix(in srgb,var(--card) 88%,var(--waiting)),var(--card) 48%,color-mix(in srgb,var(--card) 82%,transparent)) }
+.card h4 { display:flex; align-items:center; gap:8px; margin:0; font-size:15px; line-height:1.3; font-weight:600 }
+.folder { width:14px; height:14px; color:var(--muted) }
+.pin { margin:-5px -5px 0 auto; padding:6px; width:28px; height:28px; color:var(--faint) }
+.state { margin-top:3px; font-size:12.5px; color:var(--muted) }
+.excerpt { margin:6px 0 4px; font-size:13px; color:var(--muted) }
+.foot { display:flex; align-items:center; gap:2px 10px; color:var(--faint); font-size:12px; padding-top:7px; border-top:1px solid color-mix(in srgb,var(--border) 70%,transparent) }
+.location,.model span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.location { max-width:35% }
+.model { display:inline-flex; align-items:center; gap:4px; min-width:0; flex:1 1 0; max-width:max-content; overflow:hidden }
+.model svg { width:13px; height:13px }
+.foot .link { display:inline-flex; flex:none; gap:2px; align-items:center; white-space:nowrap }
+.chevron { width:12px }
+@container (max-width:760px) { .pair { grid-template-columns:minmax(0,375px) } }
+
+.pair { grid-template-columns:repeat(2,261px) }
+.badge { display:inline-flex; align-items:center; gap:4px; flex:none; padding:0 7px 0 5px; min-height:22px; font-size:11px; font-weight:600; color:var(--text); background:color-mix(in srgb,var(--pr-open) 12%,transparent); border:1px solid color-mix(in srgb,var(--pr-open) 42%,var(--border)); border-radius:999px }
+.badge svg { color:var(--pr-open); width:14px; height:14px }
+.after .foot { flex-wrap:wrap }
+.after .location { max-width:100% }
+.after .last { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 auto }
+.after .model { flex-basis:auto }
+.sample > p { margin:20px 0 6px }
+@container (max-width:760px) { .pair { grid-template-columns:minmax(0,375px) } }
+
+</style>
+</head>
+<body>
+<main>
+<h1>Waiting on others: card bottom line <span class="note">(not built)</span></h1>
+<p>On 23 November the choice was one line. On 18 December it was two when needed. I recommend wrapping so you can read the location and model without hovering.</p>
+<nav aria-label="Contents"><strong>Contents</strong></nav>
+<h2 id="compare">One line or two</h2>
+<div class="controls">
+  <label>Theme<select id="theme"><option value="light">Light</option><option value="dark" selected>Dark</option><option value="breeze">Cool Breeze</option></select></label>
+  <label>Window<select id="size"><option value="normal">981 by 760 px</option><option value="minimum">450 by 420 px</option></select></label>
+
+  <a href="#before">See before</a><a href="#after">See option B</a>
+</div>
+<div class="scroll">
+<div class="window" tabindex="0" role="region" aria-label="One line or two">
+<div class="pair">
+  <section id="before" class="sample before"><h3>Before and option A: keep one line</h3>
+<article class="card">
+  <h4><svg class="folder" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7l2 2h9v12H3z"/></svg>Review Kit's changes<svg class="pin" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8"/></svg></h4>
+  <div class="line state">Last updated 3 min ago</div>
+  <p class="excerpt">Waiting for a review.</p>
+  <div class="foot"><span class="location" title="Sample.Workshop">Sample.Workshop</span><span class="badge"><svg class="pr" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8v9M4 5.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0m0 14a2 2 0 1 0 4 0 2 2 0 0 0-4 0m12 0a2 2 0 1 0 4 0 2 2 0 0 0-4 0M18 17V9a3 3 0 0 0-3-3h-3m3-3-3 3 3 3"/></svg>#12456</span><span class="model" title="Workshop Pro · High"><svg class="model" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h8v8H8zM10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4"/></svg><span>Workshop Pro · High</span></span><span class="link end">Details<svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></div>
+</article>
+<p class="note">Short row without a pull request</p>
+<article class="card">
+  <h4><svg class="folder" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7l2 2h9v12H3z"/></svg>Review Kit's changes<svg class="pin" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8"/></svg></h4>
+  <div class="line state">Last updated 3 min ago</div>
+  <p class="excerpt">Waiting for Kit to reply.</p>
+  <div class="foot"><span class="location" title="Sample.Workshop">Sample.Workshop</span><span class="model" title="Kit"><svg class="model" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h8v8H8zM10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4"/></svg><span>Kit</span></span><span class="link end">Details<svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></div>
+</article>
+  </section>
+  <section id="after" class="sample after"><h3>Option B: wrap when needed</h3>
+<article class="card">
+  <h4><svg class="folder" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7l2 2h9v12H3z"/></svg>Review Kit's changes<svg class="pin" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8"/></svg></h4>
+  <div class="line state">Last updated 3 min ago</div>
+  <p class="excerpt">Waiting for a review.</p>
+  <div class="foot"><span class="location" title="Sample.Workshop">Sample.Workshop</span><span class="badge"><svg class="pr" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8v9M4 5.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0m0 14a2 2 0 1 0 4 0 2 2 0 0 0-4 0m12 0a2 2 0 1 0 4 0 2 2 0 0 0-4 0M18 17V9a3 3 0 0 0-3-3h-3m3-3-3 3 3 3"/></svg>#12456</span><span class="last"><span class="model" title="Workshop Pro · High"><svg class="model" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h8v8H8zM10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4"/></svg><span>Workshop Pro · High</span></span><span class="link end">Details<svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></span></div>
+</article>
+<p class="note">Short row without a pull request</p>
+<article class="card">
+  <h4><svg class="folder" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7l2 2h9v12H3z"/></svg>Review Kit's changes<svg class="pin" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8"/></svg></h4>
+  <div class="line state">Last updated 3 min ago</div>
+  <p class="excerpt">Waiting for Kit to reply.</p>
+  <div class="foot"><span class="location" title="Sample.Workshop">Sample.Workshop</span><span class="last"><span class="model" title="Kit"><svg class="model" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h8v8H8zM10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4"/></svg><span>Kit</span></span><span class="link end">Details<svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></span></div>
+</article>
+  </section>
+</div>
+</div>
+</div>
+<h2 id="rules">Display rules</h2>
+<p>The same card is narrower in the three-column board than in a 450 px window. Both choices keep the pull request and Details inside the card. With wrapping, Details ends the last line. A short row still fits on one line. Ready to merge rows do not change.</p>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const preview = document.querySelector(".window");
+for (const heading of document.querySelectorAll("main > h2")) {
+  const link = document.createElement("a");
+  link.href = "#" + heading.id;
+  link.textContent = heading.textContent;
+  document.querySelector("nav").append(link);
+}
+get("theme").onchange = () => document.documentElement.dataset.theme = get("theme").value;
+get("size").onchange = () => {
+  preview.classList.toggle("minimum", get("size").value === "minimum");
+  preview.scrollTop = 0;
+  preview.parentElement.scrollLeft = 0;
+};
+if (matchMedia("(max-width: 1044px)").matches) get("size").value = "minimum";
+get("size").onchange();
+
+</script>
+</body>
+</html>

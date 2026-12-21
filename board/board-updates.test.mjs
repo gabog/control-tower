@@ -102,6 +102,37 @@ test("a cause is named only when it was recorded", () => {
   assert.match(two.ptext, /from the failed hosts are not marked ready\.$/);
 });
 
+for (const [platform, mac, places, install] of [
+  ["Windows", false, "gh.exe in the folders on its PATH, in %LOCALAPPDATA%\\Microsoft\\WindowsApps, in %ProgramFiles%\\GitHub CLI and in %ProgramFiles%\\Git\\cmd", "winget install --id GitHub.cli"],
+  ["macOS", true, "gh in the folders on its PATH, in /opt/homebrew/bin and in /usr/local/bin", "brew install gh"]
+]) {
+  test(`${platform}: a missing command shows only public search places and requires a restart`, () => {
+    const v = view(board({}, {outcome:"cli", hosts:[], checkedAt:0}), {mac});
+    assert.equal(v.ptext, "Control Tower did not find the GitHub command line.");
+    assert.equal(v.reason, `Control Tower looked for ${places}. A gh that works in a Copilot terminal can be the Copilot app's own copy, which Control Tower cannot use.`);
+    assert.equal(v.recovery, `Install the GitHub command line from cli.github.com, or run ${install} in a terminal. Sign in there with gh auth login, then restart Control Tower. Check again cannot find a program installed after Control Tower started.`);
+    assert.equal(v.ptime, "No successful check recorded.");
+    assert.ok(v.retryHidden && v.restart);
+    assert.ok(copyText(v).includes(places));
+  });
+  test(`${platform}: suggest reinstalling only when every failed host records a start failure`, () => {
+    const start = host("github.com", {failure:"account", cause:"start"});
+    const other = host("example.ghe.com", {failure:"account", cause:"start"});
+    const reason = "github.com: Control Tower could not read all pull requests. The recorded cause is that the GitHub command line was found but could not start.";
+    for (const second of [other, host("example.ghe.com")]) {
+      const v = view(board({}, {outcome:second.failure?"failed":"partial",hosts:[start,second]}), {mac});
+      assert.ok(v.reason.startsWith(reason));
+      assert.equal(v.recovery, `Reinstall the GitHub command line from cli.github.com, or run ${install} in a terminal, then restart Control Tower.`);
+      assert.equal(v.retryHidden, false);
+    }
+    const mixed = view(board({}, {outcome:"failed", hosts:[start,{...other,cause:"auth"}]}), {mac});
+    assert.equal(mixed.reason, `${reason} example.ghe.com: Control Tower could not read all pull requests. The recorded cause is an authentication failure.`);
+    assert.equal(mixed.impact, "Local session updates still work. Readiness from the failed GitHub hosts is unknown.");
+    assert.equal(mixed.recovery, "Try Check again. If it keeps failing, check access to this host with the GitHub command line. Control Tower will not start sign-in.");
+    assert.equal(mixed.retryHidden, false);
+  });
+}
+
 test("GitHub configuration states use the approved words and hide retry when retrying cannot help", () => {
   const a = view(board({}, { outcome: "account", checkedAt: 0 }));
   assert.equal(a.intro, "Sessions are updating. Pull request information is unavailable."); assert.equal(a.pbadge, "Not checked");
@@ -111,7 +142,7 @@ test("GitHub configuration states use the approved words and hide retry when ret
   assert.equal(d.pbadge, "Unknown"); assert.equal(d.ptext, "Control Tower could not read the saved GitHub accounts. This does not prove that you are signed out.");
   assert.equal(d.reason, "The account-read command failed. The current source does not preserve a more specific reason.");
   assert.equal(d.impact, "An account-read failure is not proof that you are signed out. Local sessions still update.");
-  for (const [outcome, ptime, reason] of [["cli", "No successful check recorded.", "The GitHub command line could not be used. The existing error does not prove whether it is missing or could not start."],
+  for (const [outcome, ptime, reason] of [
     ["unsupported", "No supported check recorded for this host.", "dev.azure.com is not a supported pull request provider for this feature."],
     ["untrusted", "No check was sent to this host.", "The configured host failed Control Tower's trusted-host validation."]]) {
     const v = view(board({}, { outcome, checkedAt: 0, hosts: [] }));

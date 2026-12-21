@@ -1,5 +1,6 @@
 // Builds everything the Live indicator, its hover summary and its panel show, from the board, the update connection
 // and the Check again request. Pure so every approved state can be tested without a window.
+import { commandSearch } from "./command-search.js";
 
 const timingDefaults = { stillWaiting: 15000, reconcileEvery: 60000, fullReread: 600000, pullLifetime: 300000 };
 const boardKeys = new Set(["starting", "firstfail", "reconnect", "invalid"]), problemBoard = new Set(["firstfail", "reconnect", "invalid"]);
@@ -7,7 +8,8 @@ const sessionFailures = new Set(["session", "database"]), pullFailures = new Set
 const restartKeys = new Set(["cli", "unsupported", "untrusted"]), pullOutcomes = new Set(["partial", "failed", "account", "discovery", "cli", "unsupported", "untrusted"]);
 const neutral = new Set(["Reading", "Waiting", "Checking", "Not connected", "Last known"]);
 const pullWarn = new Set(["Unknown", "Unavailable", "Partly checked", "Not confirmed", "Not checked", "Expired", "Incomplete"]);
-const causes = { auth: "The recorded cause is an authentication failure.", denied: "The recorded cause is that access was denied.", timeout: "The recorded cause is that the command timed out." };
+const causes = { auth: "The recorded cause is an authentication failure.", denied: "The recorded cause is that access was denied.", timeout: "The recorded cause is that the command timed out.",
+  start: "The recorded cause is that the GitHub command line was found but could not start." };
 const resolvedRecovery = "This problem has resolved. The original explanation stays here until you close it.";
 
 const impacts = {
@@ -96,7 +98,13 @@ function hostRows(ps, tm) {
     .concat(`Pull requests from the failed host${failed.length > 1 ? "s" : ""} are not marked ready.`).join(" ");
   const time = hosts.map(h => !h.failure ? `${h.name}: checked ${tm(h.successAt)}.` : h.successAt ? `${h.name}: last succeeded ${tm(h.successAt)}.` : `${h.name}: no successful check recorded.`).join(" ");
   const reason = failed.map(h => `${h.name}: Control Tower could not read all pull requests. ${causes[h.cause] || "The current error does not identify whether access or the connection caused the failure."}`).join(" ");
-  return { text, time, reason };
+  return { text, time, reason, multiple: failed.length > 1, cannotStart: failed.length > 0 && failed.every(h => h.cause === "start") };
+}
+
+function missingCommand(mac) {
+  const { file, folders } = commandSearch("gh", !mac);
+  const places = folders.map(({ variable, path }) => !path ? `in the folders on its ${variable}` : variable ? `in %${variable}%\\${path}` : `in ${path}`);
+  return `Control Tower looked for ${file} ${places.slice(0, -1).join(", ")} and ${places.at(-1)}. A gh that works in a Copilot terminal can be the Copilot app's own copy, which Control Tower cannot use.`;
 }
 
 function sessionRow(key, b, client, tm) {
@@ -136,7 +144,7 @@ function pullRow(key, b, now, tm, unknown, lifetime) {
     case "account": return { pbadge: "Not checked", ptext: "No active signed-in GitHub account was found.", ...none };
     case "discovery": return { pbadge: "Unknown", ptext: "Control Tower could not read the saved GitHub accounts. This does not prove that you are signed out.", ptime: last, pfullAt: at };
     case "bothPull": return { pbadge: "Not confirmed", ptext: "GitHub account discovery failed. Current pull request readiness is unknown.", ptime: last, pfullAt: at };
-    case "cli": return { pbadge: "Unavailable", ptext: "Control Tower could not use the GitHub command line.", ...none };
+    case "cli": return { pbadge: "Unavailable", ptext: "Control Tower did not find the GitHub command line.", ...none };
     case "unsupported": return { pbadge: "Unavailable", ptext: "Control Tower does not check Azure DevOps pull requests.", ptime: "No supported check recorded for this host.", pfullAt: 0 };
     case "untrusted": return { pbadge: "Unavailable", ptext: "Control Tower will not send GitHub requests to a host that has not been explicitly permitted.", ptime: "No check was sent to this host.", pfullAt: 0 };
     case "stale": return { pbadge: "Expired", ptext: `The last successful result is older than its ${span(ps.lifetime || lifetime)} lifetime. No affected pull request is marked ready until a new check succeeds.`.replace(/(\d+) (minute|second)s? lifetime/, "$1-$2 lifetime"), ptime: `${last.slice(0, -1)}. Time now: ${tm(now)}.`, pfullAt: at };
@@ -146,8 +154,9 @@ function pullRow(key, b, now, tm, unknown, lifetime) {
 }
 
 // Label, intro, reason and recovery for one source's problem; empty for a source with nothing to report.
-function problemOf(key, b, unknown) {
+function problemOf(key, b, unknown, mac) {
   const ps = b?.pullStatus || {}, d = ps.discovery || {};
+  const install = mac ? "brew install gh" : "winget install --id GitHub.cli";
   const p = (label, intro, reason, recovery, extra = {}) => ({ label, intro, reason, recovery, ...extra });
   switch (key) {
     case "firstfail": return p("Updates failed", "Control Tower could not load the first board.", "The initial board request failed before a usable response arrived.", "Select Check again.");
@@ -156,10 +165,17 @@ function problemOf(key, b, unknown) {
     case "session": return p("Check updates", "Some session information may be out of date.", "Some local session records could not be read. The current source does not identify the affected records here.", "Select Check again to reread the session records. A successful pull request check does not resolve this session-read failure.");
     case "database": return p("Check updates", "Some information from the Copilot app may be out of date.", "Copilot app records are unavailable. About Control Tower contains the database-read reason.", "Read the Copilot record explanation below, then select Check again after resolving the reported problem.", { db: true });
     case "duplicates": return p("Check updates", "Some Copilot app session records are ambiguous.", "The app's records contain duplicate session entries. The exact affected sessions and database version are available in About Control Tower.", "Open the affected session from the Copilot app. Check again rereads the records; it does not delete or repair them.", { db: true });
-    case "partial": case "failed": return p("Check updates", "Sessions are updating, but some pull request information is unavailable.", hostRows(ps, () => "").reason, "Try Check again. If it keeps failing, check access to this host with the GitHub command line. Control Tower will not start sign-in.");
+    case "partial": case "failed": {
+      const hosts = hostRows(ps, () => "");
+      const recovery = hosts.cannotStart ? `Reinstall the GitHub command line from cli.github.com, or run ${install} in a terminal, then restart Control Tower.`
+        : "Try Check again. If it keeps failing, check access to this host with the GitHub command line. Control Tower will not start sign-in.";
+      return p("Check updates", "Sessions are updating, but some pull request information is unavailable.", hosts.reason, recovery,
+        { impact: hosts.multiple ? "Local session updates still work. Readiness from the failed GitHub hosts is unknown." : impacts.partial });
+    }
     case "account": return p("Check updates", "Sessions are updating. Pull request information is unavailable.", "No active account was found for github.com or a supported GitHub Enterprise host.", "If you want pull request checks, set up the GitHub command line account outside Control Tower, then select Check again. Local session monitoring still works.");
     case "discovery": return p("Check updates", "Sessions are updating. GitHub account discovery failed.", `The account-read command failed. ${causes[d.cause] || "The current source does not preserve a more specific reason."}`, "Select Check again. If it repeats, check the GitHub command line accounts outside Control Tower. Do not start a sign-in just because this read failed.");
-    case "cli": return p("Check updates", "Sessions are updating. Pull request checks are unavailable.", "The GitHub command line could not be used. The existing error does not prove whether it is missing or could not start.", "Check that the GitHub command line is installed and available to Control Tower, then restart Control Tower. Check again cannot fix a missing program.", { restart: true });
+    case "cli": return p("Check updates", "Sessions are updating. Pull request checks are unavailable.", missingCommand(mac),
+      `Install the GitHub command line from cli.github.com, or run ${install} in a terminal. Sign in there with gh auth login, then restart Control Tower. Check again cannot find a program installed after Control Tower started.`, { restart: true });
     case "unsupported": return p("Check updates", "Sessions are updating. This pull request host is not supported.", "dev.azure.com is not a supported pull request provider for this feature.", "Check those pull requests in Azure DevOps. Retrying cannot add support for another provider.", { restart: true });
     case "untrusted": return p("Check updates", "Sessions are updating. The configured GitHub host is not permitted.", "The configured host failed Control Tower's trusted-host validation.", "Review the configured host outside this panel, then restart Control Tower. The panel cannot approve a host or send credentials to it.", { restart: true });
     case "stale": return p("Check updates", "Pull request information is too old to confirm readiness.", "The pull request result expired without a new successful result.", "A new check is requested automatically when expired information is read. Check again also requests a new read. If one is already in progress, the button is disabled.");
@@ -187,7 +203,7 @@ export function boardUpdates(board, client = {}, now = Date.now()) {
   const recovered = new Set(client.recovered || []);
   const sKey = boardKey ? "" : sessionKeyOf(b), pull = boardKey ? { key: "" } : pullKeyOf(b, now), pKey = pull.key;
   const sProblem = sessionKeyOf(b || {}) && !recovered.has("session") ? problemOf(sKey, b) : null;
-  const pProblem = !recovered.has("pull") ? problemOf(pKey, b, unknown) : null;
+  const pProblem = !recovered.has("pull") ? problemOf(pKey, b, unknown, client.mac) : null;
   const exactBoth = sKey === "session" && pKey === "discovery" && !b.pullStatus?.discovery?.cause && !recovered.size;
 
   let v, problems = [];
@@ -213,7 +229,7 @@ export function boardUpdates(board, client = {}, now = Date.now()) {
     } else if (problems.length) {
       const first = sProblem || pProblem;
       Object.assign(v, { label: combined ? "Updates failed" : "Check updates", intro: combined ? "Session reads and GitHub checks both failed." : first.intro,
-        impact: combined ? impacts.both : impacts[sProblem ? sKey : pKey] || "" });
+        impact: combined ? impacts.both : first.impact || impacts[sProblem ? sKey : pKey] || "" });
     } else if (pKey === "checking") v.intro = "Sessions are updating. Pull request checks are in progress.";
     else if (!(b.cards || []).length && !(b.readyPulls?.items || []).length) v.intro = "The available records were read successfully.";
     else if (b.desktopDbStatus === "missing") v.intro = "Copilot CLI sessions are updating.";

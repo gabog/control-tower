@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createReadyPulls, linkReadyPulls } from "./ready-pulls.mjs";
+import { createReadyPulls, failureCause, linkReadyPulls } from "./ready-pulls.mjs";
 import { createActions } from "./actions.mjs";
 
 const host = "sample.ghe.com", account = { id: "U_nondefault", login: "different-person" };
@@ -141,7 +141,8 @@ test("only trusted GitHub hosts are queried; unsupported access has a next step 
         const { service, calls } = setup([page([])], { host: name, extraHost: "git.example.test" });
         await service.refresh(); assert.deepEqual(calls.map(c => c[0]), [name]); assert.deepEqual(service.get(), { items: [], notices: [] });
     }
-    const { service } = setup([], { readPullQuery: null }); await service.refresh(); assert.match(service.get().notices[0].message, /GitHub CLI/);
+    const { service } = setup([], { readPullQuery: null }); await service.refresh();
+    assert.equal(service.get().notices[0].message, "Control Tower did not find the GitHub command line.");
 });
 
 test("default discovery combines active saved cloud hosts, deduplicates them and keeps a failed host separate", async () => {
@@ -157,6 +158,27 @@ test("default discovery combines active saved cloud hosts, deduplicates them and
     assert.equal(service.get().items[0].host,host);
     assert.equal(service.get().notices[0].host,"github.com");
     assert.doesNotMatch(JSON.stringify(service.get()),/private account failure/);
+});
+
+for (const code of ["EACCES","ENOENT","EPERM","UNKNOWN"]) test(`a saved host records a command start failure for ${code}, not an authentication error`, async () => {
+    const error = Object.assign(Error("authentication"), {code, syscall:"spawn C:\\Tools\\gh.exe"});
+    assert.equal(failureCause(error), "start");
+    const {service} = setup([error], {host:"", readPullHosts:async()=>[host]});
+    await service.refresh();
+    assert.equal(service.status().hosts[0].cause, "start");
+    assert.doesNotMatch(service.get().notices[0].message, /C:\\|authentication/);
+});
+test("numeric exit codes and file reads do not mean the GitHub command line could not start", () => {
+    assert.equal(failureCause({code:1, syscall:"spawn gh"}), "");
+    assert.equal(failureCause({code:"ENOENT", syscall:"open", message:"authentication"}), "auth");
+});
+for (const step of ["details","reviews"]) test(`a command that stops launching during ${step} still names the failed host`, async () => {
+    const replies = [page([base()])];
+    if (step === "reviews") replies.push(detail([{...facts(),latestOpinionatedReviews:{nodes:[],pageInfo:{hasNextPage:true,endCursor:"more"}}}]));
+    replies.push(Object.assign(Error("spawn gh"), {code:"ENOENT",syscall:"spawn gh"}));
+    const {service} = setup(replies);
+    await service.refresh();
+    assert.equal(service.status().hosts[0].cause,"start");
 });
 
 for(const [label,readPullHosts,pattern] of [

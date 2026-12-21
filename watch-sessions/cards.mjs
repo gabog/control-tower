@@ -146,7 +146,8 @@ export function buildCard(id, entry, app, healthy, cost, seenAt, now, localDirec
     const chat = sessionKind === "chat" || (sessionKind === "unknown" && !app && /[\\/]chats[\\/]/i.test(client.cwd));
     const repoName = (repositoryUrl ? new URL(repositoryUrl).pathname : repoPattern.test(repo) ? repo : "").replace(/\/$/, "").split("/").at(-1)?.replace(/\.git$/, "");
     const name = [app?.name, app?.title, w.name].find(v => v && v !== "New session") || clean(w.summary, 120) || clean(f?.lastHumanText, 60) || "New session";
-    const card = { id, ...client, localDirectory: candidate ? localDirectory || "" : "", repositoryUrl, project: app?.project_name || repoName || (chat ? "Chat" : basename(client.cwd) || "Other"),
+    const card = { id, ...client, displayFolder: plainLocalPath(client.cwd), localDirectory: candidate ? localDirectory || "" : "",
+        repositoryUrl, project: app?.project_name || repoName || (chat ? "Chat" : basename(client.cwd) || "Other"),
         name: clean(name, 120), lane, localLane: lane, reason, stateSince, action: null, finishedUntil, branch: app?.branch || w.branch || f?.start.branch || "", mode: app?.mode || "", chat,
         sessionKind, myCopilot: Boolean(registered && app.my_copilot), automation: Boolean(registered && app.automation),
         parentId: registered ? app.parent_session_id || null : null, agentMerge: Boolean(app?.agent_merge_enabled), live, backgroundRunning,

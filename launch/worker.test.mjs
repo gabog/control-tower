@@ -51,7 +51,8 @@ test("the worker serves the board, asks the main process to copy, passes on a re
         headers: { Origin: new URL(url).origin, "content-type": "application/json", "x-monitor-request": "1" } });
     await next("loaded");
     const board = await (await fetch(url + "api/board")).json(), card = board.cards.find(c => c.id === id);
-    assert.deepEqual(board.readyPulls.items, []); assert.ok(board.readyPulls.notices.some(n => /GitHub CLI/i.test(n.message)));
+    assert.deepEqual(board.readyPulls.items, []);
+    assert.ok(board.readyPulls.notices.some(n => n.message === "Control Tower did not find the GitHub command line."));
     assert.deepEqual([board.timing, board.pullStatus.outcome, board.pullStatus.lifetime], [{ ...timingDefaults, stillWaiting: 20000 }, "cli", 300000],
         "saved timings reach the board, an unsafe value keeps its default, and a missing GitHub CLI is reported");
     assert.equal(card?.actions["copy-resume"], true);

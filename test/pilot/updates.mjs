@@ -5,9 +5,11 @@ import { feedbackText, stillWaitingText, timingText } from "../../board/board-up
 // The approved mock holds the exact words for every state; the pilot compares the real window with it.
 async function mockCatalogue() {
   const html = await readFile(new URL("../../docs/ux/assets/board-updates-0.1.6.html", import.meta.url), "utf8");
-  const start = html.indexOf("const common="), end = html.indexOf("};", html.indexOf("const warningImpacts=")) + 2;
-  if (start < 0 || end < 2) throw new Error("The board updates mock no longer holds its state catalogue");
-  return new Function(`${html.slice(start, end)};return {common,cases,warningImpacts}`)();
+  const start = html.indexOf("const common="), end = html.indexOf("function baseData(");
+  if (start < 0 || end <= start) throw new Error("The board updates mock no longer holds its state catalogue");
+  return new Function("$", `${html.slice(start, end)}
+    for (const key of commandExamples) Object.assign(cases[key], commandDetails(key));
+    return {common,cases,warningImpacts}`)(id => id === "version" ? {selectedIndex:1} : {value:process.platform === "darwin" ? "macOS" : "Windows"});
 }
 
 // The mock's times are fixed examples, so only the wording around them can match.
@@ -51,6 +53,8 @@ export async function updateStates({ page, cdp, base, pulls, refresh, update, ch
     account: now => { base.pullStatus = outcome("account", now); },
     discovery: now => { base.pullStatus = outcome("discovery", now, { checkedAt: now - 420000, discovery: { cause: "" } }); },
     cli: now => { base.pullStatus = outcome("cli", now); },
+    start: now => { base.pullStatus = outcome("failed", now, {hosts:[{name:"github.com", failure:"list", cause:"start", successAt:0}]}); },
+    mixed: now => { states.start(now); base.pullStatus.hosts.push({name:"example.ghe.com", failure:"account", cause:"auth", successAt:now-360000}); },
     session: now => { base.sessionRead = failedSession(now); },
     database: () => { Object.assign(base, { desktopDbStatus: "unavailable", desktopDbReason: "The session database could not be opened." }); },
     duplicates: () => { base.desktopDbDuplicates = 2; },
@@ -136,9 +140,8 @@ export async function updateStates({ page, cdp, base, pulls, refresh, update, ch
   const fits = (g, box) => !box || (box.x >= 0 && box.y >= 0 && box.right <= g.width + 1 && box.bottom <= g.height + 1);
   const anchors = {};
   const hover = async () => {
-    const box = await loc("#connection").boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height + 220); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.waitForFunction(() => document.querySelector("#updates-tip:popover-open") !== null);
+    await loc("#connection").hover();
+    await page.waitForFunction(() => document.querySelector("#connection:hover") && document.querySelector("#updates-tip:popover-open"));
   };
   const openPanel = async () => { if (!await page.evaluate(() => document.querySelector("#updates-panel:popover-open") !== null)) await loc("#connection").click(); await page.waitForFunction(() => document.querySelector("#updates-panel:popover-open") !== null); };
   const away = () => page.mouse.move(2, 400);

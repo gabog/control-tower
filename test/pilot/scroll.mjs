@@ -1,4 +1,4 @@
-// 0.1.6 item 4: the card being read must stay in place while other cards move on a long, scrolled board.
+// Keep the card being read in place as other cards move, including a pinned session's status card. See docs/ux/motion.md.
 // Feeds the real renderer a known long board through the same stream stub as the injected-board checks.
 export const TOLERANCE = 2;
 const sizes = [[1200, 800], [450, 660]];
@@ -62,11 +62,11 @@ export async function scrollChecks({page,cdp,shot,check,report}) {
         },s.read);
         const reader=s.self ? picked.prev : picked.reader;
         await frames();
-        const card=page.locator(`#groups .card[data-id="${picked.reader}"]`).first();
+        const card=page.locator(`#list-${s.read} .card[data-id="${picked.reader}"]`);
         if(s.focus) await card.locator("h3 button").focus();
         if(s.hover){await card.locator(".card-status").hover();await page.waitForTimeout(400);}
         const measure=()=>page.evaluate(id=>{
-          const pane=document.querySelector("#workspace"),node=document.querySelector(`#groups .card[data-id="${id}"]`);
+          const pane=document.querySelector("#workspace"),node=document.querySelector(`#groups .card[data-id="${id}"]:not(#list-pinned *)`);
           const columns=Object.fromEntries(["pinned","working","done","waiting"].map(g=>{const list=document.querySelector(`#list-${g}`),mid=pane.getBoundingClientRect().top+pane.clientHeight/2;
             const near=[...list?.children||[]].filter(n=>n.matches(".card")).sort((a,b)=>Math.abs(a.getBoundingClientRect().top-mid)-Math.abs(b.getBoundingClientRect().top-mid))[0];
             return [g,near?{id:near.dataset.id,top:Math.round(near.getBoundingClientRect().top*10)/10}:null];}));

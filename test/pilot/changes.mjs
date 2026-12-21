@@ -6,6 +6,8 @@ async function settingsSizes(page,cdp,check,report,shot) {
   for(const [width,height] of [[981,760],[450,660],[450,420]]) {
     await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
     await loc("#settings-button").click();
+    // The opening animation scales the dialog, so only compare section bounds once it settles.
+    await page.waitForFunction(()=>document.querySelector("#settings[open]")?.getAnimations().length===0);
     const buttons=loc("#categories button"), rows=[];
     for (const button of await buttons.all()) {
       await button.click();
@@ -39,7 +41,8 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
   const base = await page.evaluate(async()=> (await fetch("api/board")).json());
   const row = i=>records[i].id, find = i=>base.cards.find(c=>c.id===row(i)), now=Date.now();
   const linked=row(10), urgent=row(0), projects=[{id:row(30),name:"Project 10"},{id:row(31),name:"Project 2"}];
-  const locations=[{id:"pilot-a",name:"Location 2",kind:"folder",path:"Pilot A"},{id:"pilot-b",name:"Location 2",kind:"repository",path:"Pilot B"},{id:"pilot-c",name:"Location 10",kind:"collection",path:""}];
+  const locations=[{id:"pilot-a",name:"Location 2",kind:"folder",path:"Pilot A"},{id:"pilot-b",name:"Location 2",kind:"repository",path:"Pilot B"},
+    {id:"pilot-c",name:"Location 10",kind:"collection",path:""},{id:"pilot-d",name:"Workshop",repositoryUrl:"example.invalid/workshop"},{id:"pilot-e",name:"Workshop"}];
   Object.assign(base,{lastScanAt:now,projects,locations,projectMembershipIncomplete:true,view:null,pinned:[row(11),row(13)],readyPulls:{
     items:[{id:"a".repeat(64),repo:"synthetic/sample",host:"example.invalid",title:"Verified pilot pull",number:10,status:"ready",checks:"passed",autoMerge:"off",review:"approved",approvalCount:2,sessionIds:[linked,urgent]},
       {id:"b".repeat(64),repo:"synthetic/sample",host:"example.invalid",title:"Unchecked pilot pull",number:11,status:"unconfirmed",checks:"unknown",autoMerge:"unknown",review:"unknown",approvalCount:null,warning:"The host did not report all checks.",sessionIds:[]}],
@@ -99,8 +102,17 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     if(row) row.evidence=evidence; else report.reviewFindings.push({id,ok:true,evidence});
   };
   const box=()=>loc("#workspace").evaluate(n=>JSON.stringify([n.offsetLeft,n.offsetTop,n.clientWidth,n.clientHeight]));
-  const update=async()=>{base.generatedAt++;await page.evaluate(b=>window.pilotStream.dispatchEvent(new MessageEvent("board",{data:JSON.stringify(b)})),base);
-    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
+  const update=async pinId=>{
+    base.generatedAt++;
+    return page.evaluate(({board,pinId})=>{
+      window.pilotStream.dispatchEvent(new MessageEvent("board",{data:JSON.stringify(board)}));
+      // Read both effects in the draw frame, before a busy desktop can let the shorter dot animation finish.
+      return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const node=pinId && document.querySelector(`#list-pinned [data-id="${pinId}"]`);
+        resolve(node ? node.getAnimations({subtree:true}).map(a=>a.effect.getTiming().duration) : []);
+      })));
+    },{board:base,pinId});
+  };
   try {
     const readyBeforeLoading=base.readyPulls;
     base.loading=true;base.readyPulls={items:[],notices:[]};
@@ -196,6 +208,9 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     await locationIcon.hover();
     check(await loc("#board-tooltip").isVisible(),"Location tooltip failed on hover");
     check(await loc("#locations .location-row").first().evaluate(n=>[...n.children].map(c=>c.matches("input[type=checkbox]")?"box":c.classList.contains("location-kind")?"icon":c.tagName==="LABEL"&&c.control===n.querySelector("input")?"name":"other").join())==="box,icon,name","Location rows are not checkbox, type icon, then name");
+    check((await loc("#locations label small").allTextContents()).join()==="Pilot A,Pilot B,example.invalid/workshop,Path not recorded","Only duplicate locations need a path, repository or explicit missing label");
+    await loc("#filter-search").fill("Pilot A");
+    check(await loc("#locations input").count()===0,"Filter search matched the path rather than the name");
     await loc("#filter-search").fill("location 2");
     check(await loc("#locations input").count()===2 && await loc("#locations input").first().getAttribute("data-location")==="pilot-a","Same-name locations were merged or unordered");
     await loc("#filter-search").fill("");await loc(`[data-project="${row(30)}"]`).check();await loc(`[data-project="${row(31)}"]`).check();
@@ -212,12 +227,12 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     await click("#choose-filters");await loc(`[data-project="${row(31)}"]`).check();await escape();
     const projectView=await page.evaluate(()=>[...document.querySelectorAll("#groups section.group")].filter(s=>s.dataset.group!=="ready").map(s=>[s.dataset.group,Number(s.querySelector(".count").textContent),[...s.querySelectorAll(".card[data-id]")].map(c=>c.dataset.id)]));
     const pinnedIds=projectView.find(([group])=>group==="pinned")[2], shownIds=projectView.flatMap(([,,ids])=>ids);
-    check(pinnedIds.join()===[row(11),row(31)].join() && shownIds.length===2,`A selected Project did not show its pinned root with its descendant: ${JSON.stringify(projectView)}`);
-    check(projectView.reduce((sum,[,n])=>sum+n,0)===2 && (await loc("#filter-count").textContent()).includes("Showing 2 of"),"Project filter counts do not match the visible cards");
+    check(pinnedIds.join()===[row(11),row(31)].join() && new Set(shownIds).size===2,`A selected Project did not show its pinned root with its descendant: ${JSON.stringify(projectView)}`);
+    check(projectView.reduce((sum,[,n])=>sum+n,0)===4 && (await loc("#filter-count").textContent()).includes("Showing 2 of"),"Two pins must give four placements and two matching sessions");
     check(![row(30),row(10),row(0),row(12)].some(id=>shownIds.includes(id)),"Another Project's sessions showed under a Project filter");
     await shot("project-filter-root");
     await click("#choose-filters");await click("#filter-options [data-cmd=clear-filters]");await escape();base.pinned=pins;await update();
-    await click(`.card[data-id="${row(11)}"] .details-link`);
+    await click(`#list-pinned .card[data-id="${row(11)}"] .details-link`);
     const textWidth=await loc("#detail-content").evaluate(n=>n.clientWidth);
     await click("#detail .history summary");
     check(await loc("#detail-content").evaluate(n=>n.clientWidth)===textWidth && await loc(".activity-text strong").first().innerText()==="bold" &&
@@ -265,9 +280,36 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     }
     check(previews.every(p=>Object.keys(p).join()==="key") && previews.map(p=>p.key).join()==="needsSound,finishedSound,finishedSound","Sound preview sent a file instead of the selected setting");
     report.checks.push({label:"Both sound lists updated without replacing any of the three Play results",ok:true});
+    const sound=`Windows: ${"Workshop".repeat(9)}.wav`;
+    Object.assign(base.preferences,{needsSound:"workshop",finishedSound:"custom"});await update();
+    await page.route("**/api/sounds",r=>r.fulfill({json:{choices:[{value:"workshop",label:sound}]}}),{times:1});
+    await click("#settings-button");await click("[data-category=alerts-page]");
+    await page.waitForFunction(s=>document.querySelector("#needsSound").selectedOptions[0]?.text===s,sound);
+    await loc("#needsSound").focus();
+    check(await loc("#board-tooltip").isVisible() && await loc("#board-tooltip").innerText()===sound,"The keyboard tooltip lost the selected sound name");
+    check(await loc("#board-tooltip").evaluate(tip=>tip.scrollWidth<=tip.clientWidth &&
+      tip.getBoundingClientRect().bottom<=document.querySelector("#needsSound").parentElement.getBoundingClientRect().top),
+      "A long sound name overflowed or covered the next row");
+    await loc("#finishedSound").hover();
+    check(await loc("#board-tooltip").innerText()==="Selected sound file","The custom sound showed a file name");
+    await escape();await loc("#settings").waitFor({state:"hidden"});
+    const unread=base.inbox.unread;
+    base.inbox.unread=1000;await update();
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:450,height:420,deviceScaleFactor:1,mobile:false});
+    for (const scope of ["find-all","find-titles"]) {
+      await click("#scope");await click(`[data-cmd=${scope}]`);
+      check(await loc("#search").evaluate(input=>{
+        const context=document.createElement("canvas").getContext("2d");
+        context.font=getComputedStyle(input).font;
+        return !document.querySelector("#attention-mark").hidden && document.querySelector("#unread").innerText==="1000" &&
+          input.clientWidth>=context.measureText(input.placeholder).width;
+      }),`Both notification marks cut off ${scope} at 450px`);
+    }
+    base.inbox.unread=unread;await update();
     for (const width of [981,450]) {
       await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:660,deviceScaleFactor:1,mobile:false});
       await page.waitForFunction(w=>innerWidth===w,width);
+      check(await loc("#search").getAttribute("placeholder")===(width===450?"Find…":"Find session titles…") && await loc("#search").getAttribute("aria-label")==="Find session titles","Resizing lost the search prompt or its full accessible name");
       check(await loc("#more-actions").isVisible()===(width===450) && await loc(".header-action").first().isVisible()===(width!==450),"Header actions do not adapt to width");
       finding(2,await loc("#connection").evaluate(n=>{const r=n.getBoundingClientRect();return r.height>=24&&parseFloat(getComputedStyle(n).borderTopWidth)>0;}),"Live is a bordered control; Go to and Refresh are beside search at 981px and in More board actions at 450px.");
       if(width===450){await click("#more-actions");await click("#board-actions [data-cmd=palette]");await loc("#palette-input").waitFor();await escape();}
@@ -287,7 +329,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
         (report.bellMarks??={})[theme]=marks;
         finding(3,marks.neutral&&/^Notifications: \d[\d,]* unread, \d[\d,]* requests? waiting for you$/.test(marks.label),"Unread count is neutral; only the request mark uses Needs you color, with the full accessible count.");
         if (width===981) {
-          const type=loc(`.card[data-id="${row(13)}"] .session-type`);
+          const type=loc(`#list-pinned .card[data-id="${row(13)}"] .session-type`);
           await type.scrollIntoViewIfNeeded();
           const bounds={};
           for(const [name,node] of [["clock",type.locator(".snooze")],["cloud",type.locator(".cloud")],["request",loc("#attention-mark")]]) {
@@ -322,7 +364,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
         await shot(`filters-${theme}-${width}`);await escape();
         // The popover toggle event that updates aria-expanded is queued, so allow it one second to arrive.
         check(await page.waitForFunction(()=>document.querySelector("#choose-filters").getAttribute("aria-expanded")==="false",null,{timeout:1000}).then(()=>true,()=>false),"Filters still reports open after closing");
-        await click(`.card[data-id="${row(11)}"] .details-link`);await shot(`details-${theme}-${width}`);await escape();
+        await click(`#list-pinned .card[data-id="${row(11)}"] .details-link`);await shot(`details-${theme}-${width}`);await escape();
         const repo=loc(".pull-repo").first();await page.mouse.move(2,2);await repo.focus();
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
         check(await loc("#board-tooltip").isVisible()&&(await loc("#board-tooltip").innerText())==="synthetic/sample","Repository tooltip failed on keyboard focus");
@@ -333,7 +375,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
         await related.hover();
         finding(13,(await loc("#board-tooltip").innerText())===records[10].title,"Full repository and related-session names are available with keyboard focus and hover.");
         finding(16,await loc("#list-needs .request-kind").count()>0,"Needs you cards name the request rather than relying on color.");
-        if(width===450) finding(17,await loc(`[data-id="${row(13)}"].card`).evaluate(n=>{
+        if(width===450) finding(17,await loc(`#list-pinned [data-id="${row(13)}"].card`).evaluate(n=>{
           const tag=n.querySelector(".card-tags"),title=n.querySelector(".card-top h3");
           return tag&&tag.getBoundingClientRect().top>=title.getBoundingClientRect().bottom-1;
         }),"At narrow card width, CLI Preview and Agency stay below the title as approved, not in the footer.");
@@ -343,13 +385,13 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     }
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     const pin=loc(`#list-pinned [data-id="${row(11)}"]`);await pin.scrollIntoViewIfNeeded();
-    find(11).lane="working";await update();
+    find(11).lane="working";const full=await update(row(11));
     const anim=n=>n.getAnimations({subtree:true}).map(a=>a.effect.getTiming().duration);
-    check((await pin.evaluate(anim)).includes(2200) && (await pin.evaluate(anim)).includes(900),"Pinned Full effect lacks ring or dot");
+    check(full.includes(2200) && full.includes(900),`Pinned Full effect lacks ring or dot: ${full}`);
     await pin.evaluate(n=>n.getAnimations({subtree:true}).forEach(a=>a.finish()));await update();
     check(!(await pin.evaluate(anim)).includes(2200),"Unchanged read replayed the pinned effect");
-    base.preferences.visualEffects="reduced";find(11).lane="done";await update();
-    check((await pin.evaluate(anim)).includes(2200) && !(await pin.evaluate(anim)).includes(900),"Reduced pinned effect moved the dot");
+    base.preferences.visualEffects="reduced";find(11).lane="done";const reduced=await update(row(11));
+    check(reduced.includes(2200) && !reduced.includes(900),"Reduced pinned effect moved the dot");
     await pin.evaluate(n=>n.getAnimations({subtree:true}).forEach(a=>a.finish()));
     await page.evaluate(()=>{Object.defineProperty(document,"hidden",{configurable:true,value:true});document.dispatchEvent(new Event("visibilitychange"));});
     find(11).lane="working";await update();check(!(await pin.evaluate(anim)).includes(2200),"Hidden board drew a ring");
@@ -366,6 +408,67 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     await loc("#list-working article").evaluateAll(nodes=>nodes.forEach(n=>n.getAnimations().forEach(a=>a.finish())));await update();
     check(!(await moving()).length,"An unchanged refresh replayed the four flights");
     finding(12,true,"All four simultaneous cards travel for 350ms; unchanged reads do not replay; Full, Reduced and hidden pinned replay all passed.");
+    base.cards=base.cards.slice(0,3);
+    const first=base.cards[0], second=base.cards[1];
+    base.pinned=[first.id]; await update();
+    const count=async selector=>Number(await loc(selector).textContent());
+    check(await count("[data-filter=all] b")===3 && await count("[data-filter=working] b")===3 && await count("[data-toggle=working] b")===3 &&
+      await loc("#list-working article").count()===3 && await loc("#list-pinned article").count()===1,"A Working pin changed the session totals or hid its Working card");
+    const ordinary=`#list-working [data-id="${first.id}"]`, shortcut=`#list-pinned [data-id="${first.id}"]`;
+    for (const selector of [ordinary,shortcut]) {
+      await loc(`${selector} .details-link`).press("Enter"); await loc("#detail[open] [data-cmd=pin][aria-pressed=true]").waitFor();
+      await escape(); await page.waitForFunction(s=>document.activeElement===document.querySelector(`${s} .details-link`),selector);
+    }
+    const goToPin=async (group,target)=>{
+      if (group) await click(`[data-toggle=${group}]`);
+      await page.keyboard.press("Control+k"); await loc("#palette-input").fill(first.name);
+      check(await loc(`[data-palette-id="${first.id}"]`).count()===1,"Go to duplicated the pinned session");
+      await loc("#palette-input").press("Enter");await loc("#detail[open]").waitFor();await escape();
+      await page.waitForFunction(s=>document.activeElement===document.querySelector(s),target);
+    };
+    await goToPin("working",`${ordinary} .session-title`);
+    await loc("#search").fill(second.name);
+    await goToPin(null,"#search");
+    check(await loc("#search").inputValue()===second.name && !await loc(shortcut).count(),"Go to changed the search to reveal an excluded pin");
+    await loc("#search").fill("");
+    Object.assign(first,{lane:"needs",question:{at:now,text:"Choose a door"}});
+    await update();
+    check(await loc(shortcut).getAttribute("data-mark")==="needs" && await loc("#list-needs article").count()===1 &&
+      await loc("#list-needs .pin-button, #list-needs .pin-mark").count()===0 && await page.title()==="(1) Control Tower","A pinned question needs one request and only one coloured pin mark");
+    await loc("[data-filter=working]").press("Enter");
+    await goToPin(null,"[data-filter=working]");
+    check(await loc("[data-filter=working]").getAttribute("aria-pressed")==="true" && !await loc(shortcut).count(),"Go to cleared a status filter that excluded a pin");
+    await click("[data-filter=all]");
+    base.pinned=[first.id,second.id];
+    Object.assign(first,{lane:"done",question:null,lastUpdatedAt:now+30}); Object.assign(second,{lane:"done",lastUpdatedAt:now+40});await update();
+    check(await loc("#list-pinned article").first().getAttribute("data-id")===first.id && await loc("#list-done article").first().getAttribute("data-id")===second.id,"Pinned order overrode Finished order");
+    const readyPin={...originalPulls.items.find(p=>p.status==="ready"),sessionIds:[first.id]};
+    const placements=()=>loc(`#groups .card[data-id="${first.id}"]`).evaluateAll(nodes=>nodes.map(n=>n.parentElement.id));
+    for (const status of ["ready","pending","stale"]) {
+      base.readyPulls.items=[status==="ready"?readyPin:{...readyPin,previousStatus:"ready",status:"unconfirmed",[status]:true}]; await update();
+      const places=await placements(), linkedRows=await loc(`#list-ready [data-related="${first.id}"]`).count();
+      check(places.join()==="list-pinned" && linkedRows===1,`Expected Pinned and a ${status} row, got ${places.join()} and ${linkedRows} rows`);
+      check(await loc(`${shortcut} .pr-row`).count()===Number(status==="ready") && await count("[data-toggle=ready] b")===Number(status==="ready"),`Wrong ready line or count while ${status}`);
+      if (status==="ready") await goToPin("ready",`#list-ready [data-related="${first.id}"]`);
+      Object.assign(first,{lane:"needs",question:{at:now,text:"Which door?"}});await update();
+      check((await placements()).join()==="list-needs,list-pinned" && await loc(`#list-ready [data-related="${first.id}"]`).count()===1 &&
+        await count("[data-filter=needs] b")===1 && await page.title()==="(1) Control Tower" &&
+        (await loc("#activity-button").getAttribute("aria-label")).endsWith(", 1 request waiting for you") &&
+        !await loc("#list-needs .pr-row").count() && await loc(`${shortcut} .pr-row`).count()===Number(status==="ready"),
+        `A ${status} row hid or double-counted a pinned request or put its ready line on the wrong card`);
+      if (status==="ready") await goToPin("needs",`#list-needs [data-id="${first.id}"] .session-title`);
+      Object.assign(first,{lane:"done",question:null});
+    }
+    base.readyPulls.items=[];
+    for (const group of ["snoozed","dismissed"]) {
+      Object.assign(first,{hidden:true,dismissed:group==="dismissed",snoozedUntil:group==="snoozed"?now+60000:0});await update();
+      await click(`[data-toggle=${group}]`);
+      check((await placements()).join()===`list-${group}`,"A hidden pin appeared more than once");
+    }
+    Object.assign(first,{hidden:false,dismissed:false,snoozedUntil:0}); await update();
+    check((await placements()).join()==="list-pinned,list-done","Restore did not bring back both placements");
+    base.pinned=[]; await update();
+    check((await placements()).join()==="list-done","Unpin removed the ordinary Finished card");
     finding(20,await loc(".tower").evaluate(n=>n.getAttribute("aria-hidden")==="true"&&!n.closest("button,a"))&&await loc("#about").count()===1,"Tower remains decorative as approved; About remains in Board menu.");
     // Screenshots are allowed only when every fixture session is on the board, so restore the cards the sort check removed.
     base.cards=allCards;

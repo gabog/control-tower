@@ -23,3 +23,9 @@ Gabo asked for light, dark and Cool Breeze themes. A complete palette per theme,
 | Dark | Light | Cool Breeze |
 |---|---|---|
 | ![Dark](assets/session-icons-cards-dark.png) | ![Light](assets/session-icons-cards-light.png) | ![Cool Breeze](assets/session-icons-cards-breeze.png) |
+
+## Review record
+
+**21 December 2026, finished.** The [finished board review](cards.md#review-record) covers compact controls and Close outlines, the [Performance review](performance.md#review-record) covers the destructive button and the [pinned review](pinned.md#review-record) explains why the three coloured borders stay.
+
+**18 December 2026, proposed.** The [combined review and recheck](assets/board-display-review.html#review) covers the [Close outline](assets/panel-close.html), [sound controls](assets/sound-names.html) and [Performance colours](assets/item-10-performance-about.html) in all three themes.

@@ -12,7 +12,7 @@ Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues
 | [Cards](cards.md) | Card grid, status line, session icons and ready pull requests | Implemented |
 | [Alerts and sounds](cards.md#sound-previews) | Play feedback, [review record](cards.md#review-record) and [notification history](cards.md#notification-history) | Built |
 | [Pinned cards](pinned.md) | Pinned layout, tooltips and state-change highlight | Implemented |
-| [Moving sessions between groups](session-transitions.md) | Work statuses, [timing settings](session-transitions.md#session-timing-settings), pin and hide rules, PR reviews, diagrams and examples | All rules approved 2 December 2026; Built |
+| [Moving sessions between groups](session-transitions.md) | Work statuses, [timing settings](session-transitions.md#session-timing-settings), pin and hide rules, PR reviews, diagrams and examples | Built. Priority approved 2 December 2026; pin placement changed 21 December 2026 |
 | [Motion](motion.md) | Card glide, lift and land, Visual effects | Implemented |
 | [Refresh timing](refresh-timing.md) | Update frequency and last check | Implemented |
 | [Board updates](board-updates.md) | Live hover summary and Board updates panel | Built |
@@ -21,6 +21,8 @@ Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues
 | [Review process](review-process.md) | How a design change gets approved | In use |
 
 All samples live in [assets](assets/). The HTML samples are self-contained mockups that open in any browser; the PNG and GIF files are screenshots and recordings of them.
+
+The [board display review](assets/board-display-review.html) links the separate card, [pinned session](assets/pinned-in-status-group.html), Filters, search, Board menu, Performance and Board updates comparisons. It includes both bottom-line options and the [proposed-screen review record](assets/board-display-review.html#review).
 
 ## 0.1.6 screen mockups
 

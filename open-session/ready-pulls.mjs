@@ -13,8 +13,9 @@ const details = `id number url updatedAt headRefOid state isDraft viewerDidAutho
 // A cause is kept only when the error itself records it, and never carries command output. See docs/ux/board-updates.md.
 // A recheck or failed read sets status "unconfirmed" and keeps the old result only in previousStatus, which never counts as ready.
 const notice = (host, message, kind = "error") => ({ items: [], notices: [{ host, message, kind }] });
-/** Name a failure cause only when the error records it: a killed command timed out, HTTP 401 is sign-in, HTTP 403 is access. */
+/** Distinguishes failure to start a command from a timeout or an error returned by a running command. */
 export function failureCause(error) {
+    if (typeof error?.code === "string" && error.syscall?.startsWith("spawn")) return "start";
     if (error?.killed || error?.signal) return "timeout";
     const text = [error?.message, error?.stderr].filter(value => typeof value === "string").join(" ");
     if (/\bHTTP 401\b|authentication/i.test(text)) return "auth";
@@ -115,7 +116,7 @@ async function discover(host, query, stopped) {
             seen.add(cursor);
             let result;
             try { result = await read(`query{viewer{id} node(id:${JSON.stringify(row.id)}){... on PullRequest{id viewerDidAuthor state updatedAt headRefOid latestOpinionatedReviews(first:100,after:${JSON.stringify(cursor)}){${reviewPage}}}}}`); }
-            catch { return null; }
+            catch (error) { if (failureCause(error) === "start") throw error; return null; }
             if (result?.data?.viewer?.id !== account) throw new Error("account");
             const pull = result.data.node;
             if (result.errors?.length || pull?.id !== row.id || pull.updatedAt !== row.updatedAt || pull.headRefOid !== row.headRefOid ||
@@ -140,7 +141,10 @@ async function discover(host, query, stopped) {
             if (batch.length) {
                 let result;
                 try { result = await read(`query{viewer{id} nodes(ids:${JSON.stringify(batch.map(row => row.node.id))}){... on PullRequest{${details}}}}`); }
-                catch { /* The list still identifies these as the viewer's open pulls. */ }
+                catch (error) {
+                    if (failureCause(error) === "start") throw error;
+                    // Other incomplete details still identify the viewer's open pulls.
+                }
                 if (stopped()) break;
                 if (result?.data?.viewer && result.data.viewer.id !== account) throw new Error("account");
                 for (const [i, { node, base }] of batch.entries()) {
@@ -169,6 +173,7 @@ async function discover(host, query, stopped) {
         } while (after !== null);
     } catch (error) {
         const cause = failureCause(error);
+        if (cause === "start") return { ...notice(host, "The GitHub command line was found but could not start."), failure: "list", cause };
         if (!account || error.message === "account") return { ...notice(host, `Could not confirm your account on ${host}. Check the GitHub CLI account for this host, then select Refresh.`), failure: "account", cause };
         return { ...notice(host, `Could not read all your pull requests on ${host}. Check your access there, then select Refresh.`), failure: "list", cause };
     }
@@ -182,7 +187,7 @@ export function createReadyPulls({ host = "", extraHost = "", readPullQuery, rea
     let message, limit = null;
     if (host === "dev.azure.com") { message = "Control Tower does not check Azure DevOps pull requests. Check your pull requests directly on dev.azure.com."; limit = "unsupported"; }
     else if (host && !trustedPullHost(host, extraHost)) { message = "This host is not configured for trusted GitHub reads. Check the host settings, then restart Control Tower."; limit = "untrusted"; }
-    else if (!readPullQuery || (!host && !readPullHosts)) { message = "Could not check your GitHub accounts. Check that the GitHub CLI is installed, then restart Control Tower."; limit = "cli"; }
+    else if (!readPullQuery || (!host && !readPullHosts)) { message = "Control Tower did not find the GitHub command line."; limit = "cli"; }
     const checking = notice(host, message || (host ? `Checking your pull requests on ${host}.` : "Checking your signed-in GitHub accounts."), message ? "error" : "checking");
     let snapshot = checking, expires = 0, readAt = 0, pending, closed = false, outcome = limit, checkedAt = 0;
     const discovery = { attemptAt: 0, successAt: 0, failure: false, cause: "" }, hosts = new Map();

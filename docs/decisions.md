@@ -125,7 +125,7 @@ Sessions with no recent activity are labelled Quiet instead of Unknown.
 Needs you, Working, Finished and Waiting on others always show, with a message when empty. The other groups hide when empty, and Pinned is hidden when no card is pinned. While searching or filtering, those four groups stay and say "No matches", and the other groups show only when they have matches, because an empty lane during a search is noise. See [DESIGN.md](../DESIGN.md).
 
 **One status per session.** Proposed 1 December 2026; approved 2 December 2026.
-Each session has one current work status and one place on the board, decided by one order of priority: a personal action (except a lone merge), failure, interruption, active work, uncertainty, a manual merge, waiting on others, a recently ended turn, an archive suggestion, then Quiet. The status is decided by who owes the next action on the current revision; when that cannot be decided, the card shows Status not confirmed. A session is never in two groups (25 November 2026). The reason is that each session appears once and an open action is never hidden. Gabo rejected pinning as a work status, counting comments, and duplicate cards. This is 0.1.6 plan item 9 (how cards move between status groups). See [session-transitions.md](ux/session-transitions.md) and the [0.1.6 plan](releases/0.1.6.md).
+Each session has one current work status, decided by one order of priority: a personal action (except a lone merge), failure, interruption, active work, uncertainty, a manual merge, waiting on others, a recently ended turn, an archive suggestion, then Quiet. The status is decided by who owes the next action on the current revision; when that cannot be decided, the card shows Status not confirmed. Pinning is not a work status. On 21 December 2026 Gabo replaced the 25 November one-place rule: a pin adds a shortcut, not a second status, request or count. See [session-transitions.md](ux/session-transitions.md).
 
 **Quiet before Can be archived.** Decided 2 December 2026.
 Quiet comes right before Can be archived, both on the board and in the first-match decision table. A session does not have to pass through Quiet before it can be suggested for archiving, and both archive reasons are excluded from Quiet. See [session-transitions.md](ux/session-transitions.md).
@@ -186,8 +186,14 @@ A card does not repeat its group's status. The function cardStatus(card, group) 
 **Cost and model on the card.** Decided 21 November 2026; confirmed 23 November 2026.
 The card shows the session cost in dollars and the model. Cost is computed from total_nano_aiu with 1 AI credit equal to $0.01. Neither the field meaning nor the rate was confirmed against an official source when this was decided.
 
-**Card footer overflow.** Decided 23 November 2026.
-Footer items other than the pull request and the Details link shrink with an ellipsis; the Details link never shrinks. This keeps each row on one line. Gabo rejected wrapping and hiding the model.
+**Partial cost.** Decided 18 December 2026.
+Say "At least" and round down, to cents or one significant digit below a cent. Rounding up would overstate the known amount. Keep a recorded zero distinct from no recorded cost.
+
+**Card footer overflow.** Decided 21 December 2026.
+Gabo chose [option B](ux/assets/card-bottom-line.html), replacing the 23 November one-line rule. Wrap only when needed so the location and model stay readable beside a pull request. Give the model its text width first and keep it with Details on the last line. Leave Ready to merge rows unchanged.
+
+**Board display and recovery.** Decided 18 December 2026; examples approved 21 December 2026.
+Gabo chose small grey paths under repeated location names, the failure colour for Clear measurements and "100% means one processor fully busy". The [approved examples](ux/assets/board-display-review.html) also show the short search prompt, sound choices, inset Close outlines, plain drive paths and separate help for a missing GitHub command line and a command that cannot start.
 
 **Session icons.** Decided 24 November 2026.
 Each session kind has one outline icon: Project, workspace session, chat and CLI, plus a bent-arrow marker for a child session. Automation and location are shown separately. My Copilot is a named variant of a chat, and the persistent_projects table identifies a Project. A child can be a chat or a workspace, so Gabo rejected a generic child icon and an icon for every combination. Icons are centered on the first line of the title. See [cards.md](ux/cards.md).
@@ -232,8 +238,8 @@ Cards are pinned with a pushpin icon.
 **Pinned uses the card grid; new pins go first.** Decided 23 November 2026.
 Pinned uses the same card grid as the other groups. A new pin goes first, and pins can be reordered by dragging. See [pinned.md](ux/pinned.md).
 
-**Pinned cards never leave Pinned.** Decided 2 December 2026; built 3 December 2026.
-A pinned card stays in Pinned and still counts in its status group's total; it is not duplicated. When it needs you, failed or stopped, it gets a status pill and a 4 pixel left edge in that status color; other statuses are plain text. A pinned session with a ready pull request still gets its Ready to merge row, which says "Pull request N, all checks passed". Gabo chose this from question cards and rejected urgent pins moving out and coloring every mark. The design review detector flags the 4 pixel left edge, and Gabo kept it anyway (3 December 2026). See [pinned.md](ux/pinned.md), [DESIGN.md](../DESIGN.md) and [session-transitions.md](ux/session-transitions.md).
+**Pinned and current status.** Decided 21 December 2026.
+Gabo approved the [six examples](ux/assets/pinned-in-status-group.html). Keep the saved shortcut and show the ordinary status card so the group no longer omits pinned work. Go to targets the status card, which has no extra mark, or the ready row that replaces it. If search or filters exclude the session, open Details and return to the previous control without clearing them. Only the shortcut has the pushpin, ring, coloured mark, drag action and ready line. Needs you, Failed, Stopped and Working keep their ordinary card even alongside a ready row, including through rechecks and failed reads. Hiding leaves just one hidden card. Each session counts once.
 
 **Pinned change highlight.** Decided 24 November 2026; changed 3 December 2026.
 When a pinned card's state changes, it shows a border plus a 3 pixel ring in the new state color, held for 0.5 seconds and faded by 2.2 seconds. It plays once per real change, and once more when the card comes back into view if it was hidden. Since 3 December 2026 the ring plays whenever a pinned card starts or stops needing you, fails or stops. The highlight must be visible with Reduced effects and stay quiet. Gabo rejected a blurred glow, a looping pulse and a badge. See [pinned.md](ux/pinned.md).
@@ -242,6 +248,9 @@ When a pinned card's state changes, it shows a border plus a 3 pixel ring in the
 The icons on pinned cards have tooltips. See [pinned.md](ux/pinned.md).
 
 ### Replaced decisions
+
+**Pinned cards never leave Pinned.** Decided 2 December 2026, replaced 21 December 2026.
+A pinned card stayed in Pinned and counted in its status group's total without appearing there. Gabo kept the 4px coloured edge and status pill for Needs you, Failed and Stopped despite the detector warning on 3 December. The new rule keeps those marks on the shortcut and restores the ordinary card.
 
 **Pinned cards moved to their attention group.** On 23 November 2026 a pinned card that failed or stopped moved to Failed or Stopped, and on 1 December 2026 a proposal had Needs you, Failed, Stopped and manual merge take a card out of Pinned. Pinned cards were also duplicated in their status group at one point. These were replaced on 2 December 2026 by "Pinned cards never leave Pinned".
 
@@ -604,7 +613,7 @@ After the design review on 3 December 2026, Gabo approved these fixes: expand tr
 ## Pull requests and Ready to merge
 
 **Ready to merge group.** Decided 23 November 2026; changed 24 November 2026.
-Ready to merge holds the person's own pull requests that do not use auto-merge and can be merged now, with icons for approval and checks. It is its own group, right after Needs you. A ready card appears only in Ready to merge, never also in Finished or any other group. Approvals show as "Approved (2)" with the number of approvals. The reason given in the decision record is that only Gabo can merge his own pull requests; report three adds that the group must not be tied to one person, so it works for any signed-in user. See [DESIGN.md](../DESIGN.md) and [PRODUCT.md](../PRODUCT.md).
+Ready to merge holds the person's own pull requests that do not use auto-merge and can be merged now, with icons for approval and checks. It is its own group, right after Needs you. A ready row never replaces the shortcut in Pinned or a Needs you, Failed, Stopped or Working card. Approvals show as "Approved (2)" with the number of approvals. The reason given in the decision record is that only Gabo can merge his own pull requests; report three adds that the group must not be tied to one person, so it works for any signed-in user. See [DESIGN.md](../DESIGN.md) and [PRODUCT.md](../PRODUCT.md).
 
 **Ready to merge count.** Decided 24 November 2026.
 The Ready to merge count includes only confirmed pull requests. A separate count shows unconfirmed ones. Gabo rejected one combined count.
@@ -625,7 +634,7 @@ Readiness reads the merge decision, the checks and each reviewer's latest opinio
 Each ready pull request has a 64-character ID, and the board opens it through the route POST api/ready-pull/open.
 
 **Ready to merge placement.** Decided 24 November 2026; changed 3 December 2026.
-A ready pull request is shown once, with confirmed rows first. A session whose ready state is unconfirmed is shown once, by its Ready to merge row (0.1.6 plan item 5, Ready to merge shown unconfirmed or a card shown twice). See the [0.1.6 plan](releases/0.1.6.md).
+A ready pull request is shown once, with confirmed rows first. When its status needs checking again, its row stays in place. This does not remove local work or the Pinned shortcut. See the [0.1.6 plan](releases/0.1.6.md) and the 21 December 2026 decision on pinned cards.
 
 **A ready row keeps its place while checked again.** Decided 2 December 2026; confirmed 3 December 2026.
 While a ready pull request is checked again, or after a failed refresh, its row keeps its place in Ready to merge. It is marked unconfirmed and is not counted. Commit 303ddaa8697ba750306e17693085d279feed0e49, "Match the documents to the ready pull request recheck behavior", matched the documents to this. See [DESIGN.md](../DESIGN.md).

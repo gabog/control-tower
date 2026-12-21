@@ -51,10 +51,11 @@ export function addRelationships(card, row, rows, locations, relationships) {
     locations.set(card.locationId, {id:card.locationId, name:card.project, kind:"unknown", path, repositoryUrl});
 }
 
-/** Sort equally named choices by their available path, URL, then stable ID. */
+/** Sorts locations by name, path, URL and ID and supplies the folder text for display. */
 export function sortedLocations(locations) {
     return [...locations.values()].sort((a,b) => byName.compare(a.name,b.name) || detailOrder(a.path,b.path)
-        || detailOrder(a.repositoryUrl,b.repositoryUrl) || compare(a.id,b.id));
+        || detailOrder(a.repositoryUrl,b.repositoryUrl) || compare(a.id,b.id))
+        .map(item => ({...item, displayPath:plainLocalPath(item.path)}));
 }
 
 /** Only a unique name from an older profile can be translated to a registered location without guessing. */

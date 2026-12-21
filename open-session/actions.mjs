@@ -2,10 +2,11 @@ import { execFile, spawn } from "node:child_process";
 import { accessSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, delimiter, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join, posix, win32 } from "node:path";
 import { promisify } from "node:util";
 import { createRepositoryReader } from "./repository.mjs";
 import { readyPullUrl } from "./ready-pulls.mjs";
+import { commandSearch } from "../board/command-search.js";
 
 const execute = promisify(execFile);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -19,13 +20,14 @@ export function present(path) {
     try { accessSync(path); return true; } catch { return false; }
 }
 
-function executable(name) {
-    const windows = process.platform === "win32";
-    const dirs = [...(process.env.PATH ?? "").split(delimiter), ...(windows ? [
-        join(process.env.LOCALAPPDATA || "", "Microsoft", "WindowsApps"),
-        join(process.env.ProgramFiles || "", "GitHub CLI"), join(process.env.ProgramFiles || "", "Git", "cmd"),
-    ] : ["/opt/homebrew/bin", "/usr/local/bin"])];
-    return dirs.filter(isAbsolute).map(dir => join(dir, windows ? `${name}.exe` : name)).find(present);
+/** Finds the first installed command in the same locations Board updates describes. */
+export function executable(name, windows = process.platform === "win32", env = process.env, exists = present) {
+    const paths = windows ? win32 : posix, { file, folders } = commandSearch(name, windows);
+    const dirs = folders.flatMap(({ variable, path }) => {
+        if (!path) return (env[variable] ?? "").split(paths.delimiter);
+        return variable ? paths.join(env[variable] || "", path) : path;
+    });
+    return dirs.filter(paths.isAbsolute).map(dir => paths.join(dir, file)).find(exists);
 }
 
 function safeLocal(path) {

@@ -8,7 +8,7 @@ import { linkReadyPulls } from "../open-session/ready-pulls.mjs";
 // validated route that never returns or republishes the board, so a sample cannot cause a board update.
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const types = { "html": "text/html", "js": "text/javascript", "css": "text/css", "svg": "image/svg+xml", "png": "image/png" };
-const allowedAssets = new Set(["view.html", "app.js", "styles.css", "icon.svg", "icon.png", "icon-32.png", "board-model.js", "board-updates.js", "scroll-anchor.js", "timing-rows.js", "icons.js", "performance-view.js"]);
+const allowedAssets = new Set(["view.html", "app.js", "styles.css", "icon.svg", "icon.png", "icon-32.png", "board-model.js", "board-updates.js", "command-search.js", "scroll-anchor.js", "timing-rows.js", "icons.js", "performance-view.js"]);
 const themes = new Set(["light", "dark", "breeze"]);
 
 /**
