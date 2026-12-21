@@ -4,13 +4,15 @@ import {readFileSync} from "node:fs";
 import {activityBlocks, cardPlace, costTotal, filterOrder, laneOf, matchesFilters, readyPlacement, towerLabel} from "./board-model.js";
 
 const usd = new Intl.NumberFormat(undefined, {style:"currency",currency:"USD"});
+const mills = new Intl.NumberFormat(undefined, {style:"currency",currency:"USD",minimumFractionDigits:3});
 for (const [label, dollars, pricedCalls, expected] of [
   ["complete",12.90,2,usd.format(12.90)], ["partial",0.42,1,`At least ${usd.format(0.42)}`],
   ["partial sum on an exact cent",0.70+0.10,1,`At least ${usd.format(0.80)}`],
-  ["partial sum reaching one cent",0.001+0.009,1,`At least ${usd.format(0.01)}`],
+  ["partial sum reaching one cent",0.00002+0.00998,1,`At least ${usd.format(0.01)}`],
+  ["partial sum reaching a tenth of a cent",0.000009+0.000991,1,`At least ${mills.format(0.001)}`],
   ["one recorded unit below a cent boundary",0.79999999999,1,`At least ${usd.format(0.79)}`],
   ["partial cent boundary",0.416,1,`At least ${usd.format(0.41)}`], ["just below the next cent",0.4199,1,`At least ${usd.format(0.41)}`],
-  ["tiny partial",0.0036,1,`At least ${new Intl.NumberFormat(undefined,{style:"currency",currency:"USD",minimumFractionDigits:3}).format(0.003)}`],
+  ["tiny partial",0.0036,1,`At least ${mills.format(0.003)}`],
   ["tiny complete",0.0036,2,`< ${usd.format(0.01)}`], ["recorded zero",0,2,usd.format(0)], ["not recorded",0,0,"Not recorded"]
 ]) test(`session cost: ${label}`, () => assert.equal(costTotal({dollars,pricedCalls,calls:2}),expected));
 
