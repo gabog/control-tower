@@ -51,6 +51,11 @@ for (const [kind, cwd, display, verified] of [
     assert.equal(locations.get("a").path, cwd);
 });
 
+test("the reader sorts repeated locations by the drive shown in Filters", {skip:process.platform !== "win32"}, () => {
+    const locations = new Map([["a",{id:"a",name:"Kit",path:"\\\\?\\D:\\src"}],["b",{id:"b",name:"kit",path:"C:\\src"}]]);
+    assert.deepEqual(sortedLocations(locations).map(item=>item.displayPath), ["C:\\src","D:\\src"]);
+});
+
 test("the work status order puts Status not confirmed after the active groups and Quiet just before Can be archived", () => {
     assert.deepEqual(lanes, ["needs", "failed", "stopped", "working", "unknown", "waiting", "done", "quiet", "archive"]);
 });

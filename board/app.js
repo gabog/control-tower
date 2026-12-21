@@ -1,4 +1,4 @@
-import { activityBlocks, cardPlace, costTotal, filterOrder, isRemote, laneOf, matchesFilters, readyPlacement, requestOf, towerLabel } from "./board-model.js";
+import { activityBlocks, cardPlace, compareFilterNames, costTotal, filterOrder, isRemote, laneOf, matchesFilters, readyPlacement, requestOf, towerLabel } from "./board-model.js";
 import { choiceValue, cliNote, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
 import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, updateTiming } from "./board-updates.js";
 import { anchorShift, readingOrder } from "./scroll-anchor.js";
@@ -135,7 +135,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const used = [["input", "input"], ["output", "output"], ["cacheRead", "read from cache"]].filter(([key]) => cost[key] > 0).map(([key, label]) => `${tokens.format(cost[key])} ${label}`);
     const models = cost.models || [], listed = models.slice(0, 6), more = models.length - listed.length;
     const tip = [`Cost of this session's ${calls(cost.calls)}`, `Total: ${costTotal(cost)}`, used.length ? `Tokens: ${used.join(", ")}` : "",
-      ...listed.map(model => `${model.model || "Model not recorded"}: ${costTotal(model)}`), more > 0 ? `and ${more} more ${more === 1 ? "model" : "models"}` : "",
+      ...listed.map(model => `${model.model || "Model not recorded"}: ${costTotal(model,cost)}`), more > 0 ? `and ${more} more ${more === 1 ? "model" : "models"}` : "",
       cost.pricedCalls < cost.calls ? `${count.format(cost.pricedCalls)} of ${calls(cost.calls)} have a recorded charge.` : ""].filter(Boolean).join("\n");
     return element("span", { class: "cost-chip", "data-part": "cost", title: `${tip}\n\n${costHelp}` }, element("span", { class: "visually-hidden" }, "Cost so far "), costTotal(cost));
   }
@@ -445,30 +445,32 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     text($("membership-note"),state.board.projectMembershipIncomplete ? "Some Project links could not be confirmed. Project results may be incomplete." : "");
     if (projectSignature === signature) return;
     projectSignature=signature;
-    const names = new Set(), repeated = new Set();
-    for (const {name} of locations) {
-      if (names.has(name)) repeated.add(name);
-      names.add(name);
-    }
     let rowId=0;
-    const choice=(item,kind,selected)=>{
+    const choice=(item,kind,selected,repeated)=>{
       const box=element("input",{type:"checkbox",[`data-${kind}`]:item.id,checked:selected.has(item.id)});
       if (kind === "project") return element("label",{},box,item.name);
-      const path=item.displayPath || item.path, type=({repository:"Repository",folder:"Folder",collection:"Collection"})[item.kind];
+      const path=item.displayPath ?? item.path, type=({repository:"Repository",folder:"Folder",collection:"Collection"})[item.kind];
       const tip=`${type || "Location type not recorded"}: ${item.name}\nPath: ${path || "Not recorded"}\nRepository URL: ${item.repositoryUrl || "Not recorded"}`;
       const info=element("button",{type:"button","data-tip":tip,"data-cmd":"tip","aria-label":tip,class:"location-kind"},icon(({repository:"repository",folder:"folder",collection:"collection"})[item.kind] || "info"));
       box.id=`location-choice-${rowId++}`;
       // Approved order: checkbox, type icon, then name. The icon is a button, so it sits outside the label.
-      const detail = repeated.has(item.name) ? element("small",{},path || item.repositoryUrl || "Path not recorded") : null;
+      const detail = repeated ? element("small",{},path || item.repositoryUrl || "Path not recorded") : null;
       return element("div",{class:"location-row"},box,info,element("label",{for:box.id},item.name,detail));
     };
     const selections = [];
     for (const [kind,list,selected,container] of [["project",projectRows,state.projects,"projects"],["location",locations,state.locations,"locations"]]) {
       const rows = new Map(list.map(row=>[row.id,row]));
       for (const id of selected) { const label=`${kind === "project" ? "Project" : "Location"}: ${rows.get(id)?.name || id}`; selections.push([kind,id,label]); }
-      const options=[...list].sort(filterOrder).filter(r=>r.name.toLocaleLowerCase().includes(q));
+      const sorted=[...list].sort(filterOrder);
+      const options=[];
+      for (const [i,item] of sorted.entries()) {
+        if (!item.name.toLocaleLowerCase().includes(q)) continue;
+        const repeated=kind==="location" && ((i>0 && !compareFilterNames(item,sorted[i-1])) ||
+          (i+1<sorted.length && !compareFilterNames(item,sorted[i+1])));
+        options.push(choice(item,kind,selected,repeated));
+      }
       const el=$(container), focused=document.activeElement?.dataset[kind];
-      el.replaceChildren(...options.map(r=>choice(r,kind,selected)));
+      el.replaceChildren(...options);
       if (!options.length) el.append(element("p",{class:"note"},q ? "No matching names." : "None recorded."));
       if (focused) [...el.querySelectorAll("input")].find(n=>n.dataset[kind]===focused)?.focus({preventScroll:true});
     }
@@ -517,7 +519,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   function costSection(cost) {
     const models = (cost?.models || []).map(model => element("li", {},
-      element("div", { class: "model-line" }, element("span", {}, model.model || "Model not recorded"), element("strong", {}, costTotal(model))),
+      element("div", { class: "model-line" }, element("span", {}, model.model || "Model not recorded"), element("strong", {}, costTotal(model,cost))),
       element("p", { class: "note" }, [`${count.format(model.calls)} ${model.calls === 1 ? "call" : "calls"}`,
         ...[["input", "input tokens"], ["output", "output tokens"], ["cacheRead", "cached tokens read"], ["cacheWrite", "tokens written to cache"]]
           .filter(([key]) => Number.isFinite(model[key]) && (!key.startsWith("cache") || model[key] > 0)).map(([key, label]) => `${count.format(model[key])} ${label}`)].join(" · "))));
@@ -937,8 +939,11 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   function restoreFocus(trigger, card = trigger?.closest(".card[data-id]")) {
     if (trigger?.isConnected && trigger.getClientRects().length) return trigger.focus({preventScroll:true});
-    const ordinary = card && cards.get(card.dataset.id)?.node;
-    if (ordinary?.isConnected) return ordinary.querySelector(".session-title").focus();
+    if (card) {
+      const id = card.dataset.id;
+      const next = [card, cards.get(id)?.node, cards.get(pinKey(id))?.node].find(node => node?.isConnected);
+      if (next) return next.querySelector(".session-title").focus({preventScroll:true});
+    }
     (topDialog()?.querySelector('[data-cmd="close"], input') || $("search")).focus({preventScroll:true});
   }
   function details(id, key, trigger) {

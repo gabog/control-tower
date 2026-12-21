@@ -60,7 +60,8 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
   const base = await page.evaluate(async()=> (await fetch("api/board")).json());
   const row = i=>records[i].id, find = i=>base.cards.find(c=>c.id===row(i)), now=Date.now();
   const linked=row(10), urgent=row(0), projects=[{id:row(30),name:"Project 10"},{id:row(31),name:"Project 2"}];
-  const locations=[{id:"pilot-a",name:"Location 2",kind:"folder",path:"Pilot A"},{id:"pilot-b",name:"Location 2",kind:"repository",path:"Pilot B"},
+  const locations=[{id:"pilot-b",name:"Location 2",kind:"folder",path:"\\\\?\\D:\\src\\Kit",displayPath:"D:\\src\\Kit"},
+    {id:"pilot-a",name:"location 2",kind:"repository",path:"C:\\src\\Kit"},
     {id:"pilot-c",name:"Location 10",kind:"collection",path:""},{id:"pilot-d",name:"Workshop",repositoryUrl:"example.invalid/workshop"},{id:"pilot-e",name:"Workshop"}];
   Object.assign(base,{lastScanAt:now,projects,locations,projectMembershipIncomplete:true,view:null,pinned:[row(11),row(13)],readyPulls:{
     items:[{id:"a".repeat(64),repo:"synthetic/sample",host:"example.invalid",title:"Verified pilot pull",number:10,status:"ready",checks:"passed",autoMerge:"off",review:"approved",approvalCount:2,sessionIds:[linked,urgent]},
@@ -103,6 +104,8 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     }
     else if(path==="theme") base.theme=input.theme;
     else if(path==="view") base.view=input;
+    else if(path==="pin" && !input.pinned) base.pinned=base.pinned.filter(id=>id!==input.id);
+    else if(path==="restore") Object.assign(base.cards.find(c=>c.id===input.id),{hidden:false,snoozedUntil:0});
     else if(path==="preferences") {
       if (holdPreference) { preferenceStarted(); await holdPreference; }
       Object.assign(base.preferences,input);
@@ -224,12 +227,12 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     const locationIcon=loc('[data-tip^="Folder: Location 2"]');
     await loc("#location-list").evaluate(n=>n.open=true);
     await locationIcon.focus();
-    check(await loc("#board-tooltip").isVisible() && (await loc("#board-tooltip").innerText()).includes("Pilot A"),"Location tooltip failed on keyboard focus");
+    check(await loc("#board-tooltip").isVisible() && (await loc("#board-tooltip").innerText()).includes("Path: D:\\src\\Kit"),"Location tooltip did not show the plain drive on keyboard focus");
     await locationIcon.hover();
     check(await loc("#board-tooltip").isVisible(),"Location tooltip failed on hover");
     check(await loc("#locations .location-row").first().evaluate(n=>[...n.children].map(c=>c.matches("input[type=checkbox]")?"box":c.classList.contains("location-kind")?"icon":c.tagName==="LABEL"&&c.control===n.querySelector("input")?"name":"other").join())==="box,icon,name","Location rows are not checkbox, type icon, then name");
-    check((await loc("#locations label small").allTextContents()).join()==="Pilot A,Pilot B,example.invalid/workshop,Path not recorded","Only duplicate locations need a path, repository or explicit missing label");
-    await loc("#filter-search").fill("Pilot A");
+    check((await loc("#locations label small").allTextContents()).join()==="C:\\src\\Kit,D:\\src\\Kit,example.invalid/workshop,Path not recorded","Repeated names, including case variants, need plain paths in display order, a repository or an explicit missing label");
+    await loc("#filter-search").fill("D:\\src");
     check(await loc("#locations input").count()===0,"Filter search matched the path rather than the name");
     await loc("#filter-search").fill("location 2");
     check(await loc("#locations input").count()===2 && await loc("#locations input").first().getAttribute("data-location")==="pilot-a","Same-name locations were merged or unordered");
@@ -451,6 +454,24 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       await loc(`${selector} .details-link`).press("Enter"); await loc("#detail[open] [data-cmd=pin][aria-pressed=true]").waitFor();
       await escape(); await page.waitForFunction(s=>document.activeElement===document.querySelector(`${s} .details-link`),selector);
     }
+    const originalCost=first.cost;
+    for (const [dollars,amount,digits] of [[0.416,0.41,2],[0.007,0.007,3]]) {
+      first.cost={calls:2,pricedCalls:1,dollars,models:[{model:"Kit",calls:1,pricedCalls:1,dollars},{model:"Workshop",calls:1,pricedCalls:0,dollars:null}]};
+      await update();
+      const price=await page.evaluate(([n,d])=>new Intl.NumberFormat(undefined,{style:"currency",currency:"USD",minimumFractionDigits:d}).format(n),[amount,digits]);
+      const tip=await loc(`${shortcut} .cost-chip`).getAttribute("title");
+      check(tip.includes(`Total: At least ${price}\n`) && tip.includes(`Kit: ${price}\n`) && tip.includes("Workshop: Not recorded"),"Tooltip rounded a model above the partial total");
+      await loc(`${ordinary} .details-link`).press("Enter"); await click("#detail .cost summary");
+      check(await loc("#detail .cost summary strong").textContent()===`At least ${price}` &&
+        (await loc("#detail .model-line strong").allTextContents()).join()===`${price},Not recorded`,"Details rounded a model above the partial total");
+      await escape(); await page.waitForFunction(s=>document.activeElement===document.querySelector(`${s} .details-link`),ordinary);
+    }
+    first.cost=originalCost;
+    const actions=first.actions, pull=first.pr;
+    Object.assign(first,{pr:{number:10},actions:{...actions,"open-pr":true}}); await update();
+    await loc(`${shortcut} .pr-link`).focus();
+    Object.assign(first,{pr:pull,actions}); await update();
+    check(await loc(`${shortcut} .session-title`).evaluate(n=>n===document.activeElement),"A replaced control moved focus off the shortcut");
     const goToPin=async (group,target)=>{
       if (group) await click(`[data-toggle=${group}]`);
       await page.keyboard.press("Control+k"); await loc("#palette-input").fill(first.name);
@@ -476,8 +497,14 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     check(await loc("#list-pinned article").first().getAttribute("data-id")===first.id && await loc("#list-done article").first().getAttribute("data-id")===second.id,"Pinned order overrode Finished order");
     const readyPin={...originalPulls.items.find(p=>p.status==="ready"),sessionIds:[first.id]};
     const placements=()=>loc(`#groups .card[data-id="${first.id}"]`).evaluateAll(nodes=>nodes.map(n=>n.parentElement.id));
+    first.lane="waiting"; await update();
+    await loc(`#list-waiting [data-id="${first.id}"] .details-link`).press("Enter"); await loc("#detail[open]").waitFor();
     for (const status of ["ready","pending","stale"]) {
       base.readyPulls.items=[status==="ready"?readyPin:{...readyPin,previousStatus:"ready",status:"unconfirmed",[status]:true}]; await update();
+      if (status==="ready") {
+        await escape();
+        await page.waitForFunction(s=>document.activeElement===document.querySelector(`${s} .session-title`),shortcut);
+      }
       const places=await placements(), linkedRows=await loc(`#list-ready [data-related="${first.id}"]`).count();
       check(places.join()==="list-pinned" && linkedRows===1,`Expected Pinned and a ${status} row, got ${places.join()} and ${linkedRows} rows`);
       check(await loc(`${shortcut} .pr-row`).count()===Number(status==="ready") && await count("[data-toggle=ready] b")===Number(status==="ready"),`Wrong ready line or count while ${status}`);
@@ -501,6 +528,29 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     check((await placements()).join()==="list-pinned,list-done","Restore did not bring back both placements");
     base.pinned=[]; await update();
     check((await placements()).join()==="list-done","Unpin removed the ordinary Finished card");
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:450,height:420,deviceScaleFactor:1,mobile:false});
+    base.preferences.animateMoves=false;
+    // A wrapping Restore footer would change the scroll offset to hold the next card still, independently of focus.
+    base.cards=records.slice(40,58).map(({id,title},i)=>({...first,id,name:title,lane:"working",lastActivityAt:now+i,lastUpdatedAt:now+i,pr:null,project:"Kit"}));
+    const subject=base.cards[0];
+    base.pinned=[subject.id]; await update();
+    const keyboardAction=async (group,cmd)=>{
+      const control=loc(`#list-${group} [data-id="${subject.id}"] [data-cmd="${cmd}"]`);
+      await control.evaluate(n=>{n.scrollIntoView({block:"center"});n.focus()});
+      const scroll=()=>loc("#workspace").evaluate(n=>n.scrollTop), before=await scroll();
+      await page.keyboard.press("Enter"); await control.waitFor({state:"detached"});
+      const after=await scroll();
+      check(await loc(`#list-working [data-id="${subject.id}"] .session-title`).evaluate(n=>n===document.activeElement) &&
+        Math.abs(after-before)<2,`Keyboard ${cmd} lost the session or scrolled from ${before} to ${after}`);
+    };
+    await keyboardAction("pinned","pin");
+    // Leave more snoozed cards below the control so removing it cannot shorten the page past the reading position.
+    for (const c of base.cards.slice(0,6)) Object.assign(c,{hidden:true,snoozedUntil:now+60000});
+    subject.lastUpdatedAt=now+50; await update();
+    if (await loc("[data-toggle=snoozed]").getAttribute("aria-expanded")==="false") await click("[data-toggle=snoozed]");
+    await keyboardAction("snoozed","restore");
+    base.preferences.animateMoves=true;
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
     finding(20,await loc(".tower").evaluate(n=>n.getAttribute("aria-hidden")==="true"&&!n.closest("button,a"))&&await loc("#about").count()===1,"Tower remains decorative as approved; About remains in Board menu.");
     // Screenshots are allowed only when every fixture session is on the board, so restore the cards the sort check removed.
     base.cards=allCards;

@@ -4,22 +4,27 @@ const money = new Intl.NumberFormat(undefined, usd);
 const cents = new Intl.NumberFormat(undefined, {...usd,roundingMode:"floor"});
 const subcent = new Intl.NumberFormat(undefined, {...usd,roundingMode:"floor",maximumSignificantDigits:1});
 
-/** Formats a recorded total, rounding an incomplete charge down so it remains a lower bound. */
-export function costTotal(cost) {
+/** Rounds down both a partial session and its models. Only a charge missing calls gets the lower-bound label. */
+export function costTotal(cost, session = cost) {
   if (!(cost?.pricedCalls > 0) || !Number.isFinite(cost.dollars)) return "Not recorded";
   const {dollars, pricedCalls, calls} = cost;
-  if (pricedCalls < calls) {
+  const partial = pricedCalls < calls;
+  if (partial || session.pricedCalls < session.calls) {
     // Undo addition error at the usage store's $0.00000000001 precision before rounding down.
     const recorded = Number(dollars.toFixed(11));
-    return `At least ${(recorded > 0 && recorded < 0.01 ? subcent : cents).format(recorded)}`;
+    const amount = (recorded > 0 && recorded < 0.01 ? subcent : cents).format(recorded);
+    return partial ? `At least ${amount}` : amount;
   }
   return dollars > 0 && dollars < 0.005 ? `< ${money.format(0.01)}` : money.format(dollars);
 }
 
 const compareValue = (a,b) => a && b ? names.compare(a,b) : Number(!a) - Number(!b);
+/** Compares filter names the same way for sorting and identifying repeated labels. */
+export const compareFilterNames = (a,b) => names.compare(a.name,b.name);
 /** Sorts named records naturally, using location details and the stable ID to break ties. */
 export function filterOrder(a,b) {
-  return names.compare(a.name,b.name) || compareValue(a.path,b.path) || compareValue(a.repositoryUrl,b.repositoryUrl) || (a.id < b.id ? -1 : Number(a.id > b.id));
+  return compareFilterNames(a,b) || compareValue(a.displayPath ?? a.path,b.displayPath ?? b.path)
+    || compareValue(a.repositoryUrl,b.repositoryUrl) || (a.id < b.id ? -1 : Number(a.id > b.id));
 }
 
 /**
@@ -34,7 +39,7 @@ export function matchesFilters(card,filters) {
 
 const pullOrder = (a,b) => compareValue(a.host,b.host) || compareValue(a.repo,b.repo) || (a.number ?? Infinity) - (b.number ?? Infinity) || (a.id < b.id ? -1 : Number(a.id > b.id));
 // A related pull request never displaces local work, even when the session is pinned.
-const settled = new Set(["needs","failed","stopped","working"]);
+const localWork = new Set(["needs","failed","stopped","working"]);
 const held = p => p.previousStatus === "ready" && Boolean(p.pending || p.stale);
 /**
  * Places pull requests and their sessions in Ready to merge.
@@ -56,7 +61,7 @@ export function readyPlacement(pulls, cards, {pins, hidden, lane}) {
     for (const id of sessionIds) {
       shown.add(id);
       const card = cards.get(id);
-      if (placed(p) && card && !hidden(card) && !pins.has(id) && !settled.has(lane(card))) sessions.add(id);
+      if (placed(p) && card && !hidden(card) && !pins.has(id) && !localWork.has(lane(card))) sessions.add(id);
     }
     return [{...p, sessionIds}];
   });
@@ -77,6 +82,8 @@ export const laneOf = card => !card || isRemote(card) || !boardLanes.has(card.la
 
 /**
  * Places the session and, for a visible pin, its ordinary status card unless a ready row takes that place.
+ * @returns The group to show and the shortcut's urgent mark or null. For a visible pin, status names
+ * the ordinary card's group and is absent when a ready row replaces that card.
  * @remarks Snoozed and Dismissed win over both placements. See docs/ux/pinned.md.
  */
 export function cardPlace(card, {pins, hidden, lane, ready}) {
@@ -84,7 +91,7 @@ export function cardPlace(card, {pins, hidden, lane, ready}) {
   if (hidden(card)) return {group: card.dismissed || !card.snoozedUntil ? "dismissed" : "snoozed", mark: null};
   if (!pins.has(card.id)) return {group: status, mark: null};
   const pin = {group: "pinned", mark: ["needs","failed","stopped"].includes(status) ? status : null};
-  if (!settled.has(status) && (ready?.pinnedReady.has(card.id) || ready?.rows.some(p=>held(p) && p.sessionIds.includes(card.id)))) return pin;
+  if (!localWork.has(status) && (ready?.pinnedReady.has(card.id) || ready?.rows.some(p=>held(p) && p.sessionIds.includes(card.id)))) return pin;
   return {...pin, status};
 }
 

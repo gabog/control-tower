@@ -108,6 +108,8 @@ for (const [platform, mac, places, install] of [
 ]) {
   test(`${platform}: a missing command shows only public search places and requires a restart`, () => {
     const v = view(board({}, {outcome:"cli", hosts:[], checkedAt:0}), {mac});
+    assert.equal(v.pbadge, "Unavailable");
+    assert.equal(v.safety, "Resolve this limitation outside the panel. Control Tower will not install, sign in, change hosts or restart for you.");
     assert.equal(v.ptext, "Control Tower did not find the GitHub command line.");
     assert.equal(v.reason, `Control Tower looked for ${places}. A gh that works in a Copilot terminal can be the Copilot app's own copy, which Control Tower cannot use.`);
     assert.equal(v.recovery, `Install the GitHub command line from cli.github.com, or run ${install} in a terminal. Sign in there with gh auth login, then restart Control Tower. Check again cannot find a program installed after Control Tower started.`);

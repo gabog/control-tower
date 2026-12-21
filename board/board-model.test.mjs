@@ -16,6 +16,15 @@ for (const [label, dollars, pricedCalls, expected] of [
   ["tiny complete",0.0036,2,`< ${usd.format(0.01)}`], ["recorded zero",0,2,usd.format(0)], ["not recorded",0,0,"Not recorded"]
 ]) test(`session cost: ${label}`, () => assert.equal(costTotal({dollars,pricedCalls,calls:2}),expected));
 
+for (const [label,dollars,expected] of [
+  ["fractional cent",0.416,usd.format(0.41)], ["below one cent",0.007,mills.format(0.007)],
+  ["exact sum",0.70+0.10,usd.format(0.80)], ["recorded zero",0,usd.format(0)]
+]) test(`a fully priced model in a partial session: ${label}`, () => {
+  const model = {dollars,pricedCalls:2,calls:2};
+  assert.equal(costTotal(model,{dollars,pricedCalls:2,calls:3}),expected);
+  assert.equal(costTotal(model,model),usd.format(dollars));
+});
+
 test("expanded activity preserves paragraphs, numbered and bulleted lists, emphasis and literal code", () => {
   assert.deepEqual(activityBlocks("First **word**\r\nand `x`.\n\n3. one\n4. two\n\n- three\n\n```js\n**literal** <x>\n```"),[
     {tag:"p",parts:["First ",{tag:"strong",text:"word"},"\n","and ",{tag:"code",text:"x"},"."]},
@@ -31,6 +40,11 @@ test("natural filter order preserves ties by path, URL, then record identity, mi
     {name:"Repo 10",id:"a"},{name:"Repo 2",id:"b"},{name:"RÉPO 2",path:"p",id:"c"},
     {name:"repo 2",path:"p",repositoryUrl:"u",id:"e"},{name:"Repo 2",path:"p",repositoryUrl:"u",id:"d"}];
   assert.deepEqual(rows.sort(filterOrder).map(r=>r.id),["d","e","c","b","a"]);
+});
+
+test("filter order compares the displayed drive before falling back to the stored path", () => {
+  const rows = [{name:"Kit",path:"\\\\?\\D:\\src",displayPath:"D:\\src",id:"a"},{name:"kit",path:"C:\\src",id:"b"}];
+  assert.deepEqual(rows.sort(filterOrder).map(r=>r.id),["b","a"]);
 });
 
 test("Project membership narrows chats or locations and pull-request selections", () => {
@@ -69,7 +83,7 @@ test("a confirmed pull request, or one being checked again after it was ready, t
   assert.deepEqual(rows.map(p=>[p.id,p.sessionIds]),[
     ["alone",[]],["checking",["a"]],["first",["d"]],["pinned",["p"]],["second",["e","h"]],["stale",["b"]],["working",["w"]],["failed",["c"]],["lapsed",["f"]]]);
 });
-test("case 2 and case 9: a pinned session's ready pull request gets a row while the card stays pinned, and a shared row moves no session that has its own place", () => {
+test("case 2 and case 9: a ready row replaces the waiting card but not the shortcut or other sessions' local work", () => {
   const cards = new Map([["p",{id:"p",lane:"waiting"}],["n",{id:"n",lane:"needs"}],["s",{id:"s",lane:"waiting"}],["u",{id:"u",lane:"unknown"}]]);
   const place = (pulls, hidden = () => false) => readyPlacement(pulls, cards, {pins:new Set(["p"]), hidden, lane:card=>card.lane});
   const pinned = {id:"pin",status:"ready",sessionIds:["p"],title:"pin"};
@@ -99,7 +113,7 @@ for (const status of ["needs","failed","stopped","working"]) {
     }
   });
 }
-test("case 2: a pinned card stays in Pinned with a coloured mark when it needs you, fails or stops; hidden cards go to Snoozed or Dismissed", () => {
+test("case 2: a pinned session has a status card and a shortcut marked only for Needs you, Failed or Stopped; hiding leaves one card", () => {
   const pins = new Set(["p"]), hidden = card => Boolean(card.hidden || card.dismissed), lane = card => card.lane;
   const at = card => cardPlace(card, {pins, hidden, lane});
   for (const status of ["needs","failed","stopped"]) {

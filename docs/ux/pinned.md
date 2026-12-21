@@ -8,7 +8,9 @@ Pinned sessions use the same side-by-side cards as every group. A new pin goes f
 
 Search highlights both cards. Go to lists the session once, opens Details and returns focus to the current status card or the ready row that replaces it. Expand a folded destination. If search or filters exclude the session, keep them and return to the previous control instead. Details from either card returns to that card and offers Unpin. Only the shortcut can be dragged. During a glide a drag that starts on any card other than the one pressed is cancelled, without stopping the glide.
 
-**Reason:** on 21 December 2026 Gabo replaced the single placement he chose on 2 December. The Working group should show all working sessions, even those pinned for quick access. Each group counts its own cards; the filters, title and bell count each session once.
+If the original control disappears, focus the title on the same card without scrolling. If that card disappears, use the other copy. For example, when a ready row replaces the Waiting card while Details is open, closing Details returns to the shortcut.
+
+**Reason:** on 21 December 2026 Gabo replaced the single placement he chose on 2 December. The Working group should show all working sessions, even those pinned for quick access. The status filters count each session once. The title and bell count its request once. Each group counts its own cards, except [Ready to merge](cards.md#ready-to-merge), which counts only confirmed rows.
 
 | Cards (chosen) | Rows (before) |
 |---|---|
@@ -20,7 +22,7 @@ Mockup: [pinned-layout-comparison.html](assets/pinned-layout-comparison.html).
 
 **Status:** Implemented in 0.1.3. **Decided:** 24 November 2026.
 
-When a pinned session changes state but stays in Pinned, the card does not move. Instead:
+When a pinned session changes state, its ordinary card moves to the new group. The shortcut keeps its place in Pinned and shows the change there:
 
 - Its border and a thin 3 px ring take the new state's color.
 - The color holds for about half a second and fades back, 2.2 seconds in total.
@@ -28,7 +30,7 @@ When a pinned session changes state but stays in Pinned, the card does not move.
 - It plays once per real state change. If the change happened while the window was hidden or minimized, it plays once when Gabo returns.
 - It does not play for a refresh with no change, a message in the same state, or a theme change.
 
-**Reason:** a pinned card stays in place, so without a highlight Gabo could not see that it changed.
+**Reason:** the shortcut keeps its place, so without a highlight Gabo could not see that it changed.
 
 ![Pinned card highlight, Full and Reduced](assets/pinned-card-effects.gif)
 
@@ -45,6 +47,8 @@ The icon is now a focusable button. Hover, focus or tapping it opens the board's
 **Reason:** session icons need the same explanation in Pinned as in other groups, including for someone using a keyboard.
 
 ## Review record
+
+**21 December 2026, finished keyboard corrections.** [Both reviewers](cards.md#review-record) found no new focus problem. The detector flagged only the three shortcut borders Gabo approved. In all three themes, focus returned to the shortcut when its control disappeared or a ready row replaced the other card during Details. At 450 by 420, keyboard Unpin and Restore focused the Working title without scrolling to it.
 
 **21 December 2026, finished.** Reviewer A found no new pin design problem in the [finished board review](cards.md#review-record). Reviewer B flagged the three 4px borders. Keep them: Gabo approved these marks for Needs you, Failed and Stopped on the shortcut only. He chose no mark on the status card and chose the status card as the Go to destination. A ready row takes its place only when no higher-priority local status applies.
 

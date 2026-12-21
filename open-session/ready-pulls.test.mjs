@@ -160,9 +160,12 @@ test("default discovery combines active saved cloud hosts, deduplicates them and
     assert.doesNotMatch(JSON.stringify(service.get()),/private account failure/);
 });
 
-for (const code of ["EACCES","ENOENT","EPERM","UNKNOWN"]) test(`a saved host records a command start failure for ${code}, not an authentication error`, async () => {
-    const error = Object.assign(Error("authentication"), {code, syscall:"spawn C:\\Tools\\gh.exe"});
-    assert.equal(failureCause(error), "start");
+const startError = code => Object.assign(Error("authentication"), {code, syscall:"spawn C:\\Tools\\gh.exe"});
+for (const code of ["EACCES","ENOENT","EPERM","UNKNOWN"]) test(`failureCause identifies ${code} during command startup`, () => {
+    assert.equal(failureCause(startError(code)), "start");
+});
+test("a saved host records a command start failure without exposing the path or misreporting authentication", async () => {
+    const error = startError("EACCES");
     const {service} = setup([error], {host:"", readPullHosts:async()=>[host]});
     await service.refresh();
     assert.equal(service.status().hosts[0].cause, "start");

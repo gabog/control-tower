@@ -516,10 +516,16 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     });
     const change=await appendRequest(root,records[10],"movement");
     await paintedRequest(page,change);
-    await page.waitForFunction(id=>window.pilotMoves.some(m=>m.id===id && m.frames[0].borderColor),change.id);
-    const effects=await page.evaluate(id=>window.pilotMoves.filter(m=>m.id===id),change.id);
-    check(effects.filter(m=>m.frames[0].translate && m.frames[0].translate!=="0px 0px" && m.duration===350 && m.frames.some(f=>Number(f.scale)>1)).length===1 &&
-      effects.filter(m=>m.frames[0].borderColor && m.group==="list-needs" && m.duration===320).length===1,"Expected one glide and one destination highlight");
+    const checkGlide = async id => {
+      await page.waitForFunction(id=>window.pilotMoves.some(m=>m.id===id && m.group==="list-needs" && m.frames[0].borderColor),id);
+      const effects=await page.evaluate(id=>window.pilotMoves.filter(m=>m.id===id),id);
+      const moves=effects.filter(m=>m.group==="list-needs" && m.frames[0].translate);
+      const highlights=effects.filter(m=>m.group==="list-needs" && m.frames[0].borderColor);
+      check(moves.length===1 && moves[0].frames[0].translate!=="0px 0px" && moves[0].duration===350 && moves[0].frames.some(f=>Number(f.scale)>1) &&
+        highlights.length===1 && highlights[0].duration===320,"Expected one glide and one destination highlight in Needs you");
+      return effects;
+    };
+    await checkGlide(change.id);
     const effectsCase = async (choice, reduce) => {
       await page.emulateMedia({reducedMotion: reduce ? "reduce" : "no-preference"});
       const want = choice === "full" ? "full" : choice === "reduced" || reduce ? "reduced" : "full";
@@ -551,15 +557,13 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     await loc(`#list-pinned ${card(records[12].id)}`).waitFor();
     const pinnedAsk=await appendRequest(root,records[12],"pinned");
     await page.waitForFunction(id=>document.querySelector(`#list-pinned .card[data-id="${id}"]`)?.dataset.mark==="needs",pinnedAsk.id,{timeout:7000});
-    await page.waitForFunction(id=>window.pilotMoves.some(m=>m.id===id && m.frames[0].borderColor),pinnedAsk.id);
-    await sleep(400);
-    const pinnedMoves=await page.evaluate(id=>window.pilotMoves.filter(m=>m.id===id),pinnedAsk.id);
+    const pinnedMoves=await checkGlide(pinnedAsk.id);
     const rings=pinnedMoves.filter(m=>m.duration===2200);
-    check(rings.length===1 && rings[0].group==="list-pinned" && !rings[0].frames[0].translate &&
+    check(rings.length===1 && rings[0].group==="list-pinned" &&
       await loc(`#list-pinned ${card(records[12].id)}`).getAttribute("data-mark")==="needs" && await loc(`#list-needs ${card(records[12].id)}`).count()===1,
       "A pinned request lost its status card or its single ring in Pinned");
     await loc("#search").fill("");
-    done("An actual history update glides an unpinned card into Needs you and highlights it once, Reduced only highlights it, and a pinned card stays pinned with a Needs you mark and one ring");
+    done("Pinned and unpinned sessions glide into Needs you and highlight once. Reduced only highlights. The shortcut stays in Pinned with a Needs you mark and one ring");
     const [cliPlain, cliAgency] = extra;
     check(extra.length === 2 && cliAgency && cliPlain, "The fixture has no Copilot CLI sessions");
     await click("#settings-button"); await section("Sessions"); await loc("#cliSessions").check();

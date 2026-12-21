@@ -86,6 +86,7 @@ Use these states and actions:
 - **Record performance on this computer:** persistent switch, with text: "Keeps timing and resource measurements on this computer. No session text is recorded. Nothing is uploaded."
 - **Export performance report:** include all retained intervals for the current build, with runs and window states kept separate, not just About's last 5 minutes. First show the exact allowed fields, time range, version, coverage and local summary to be saved. Confirming opens the native Save dialog and saves one versioned JSON report. Cancelling writes nothing. Sharing remains a separate user action. A write failure stays visible and reports no success.
 - **Clear saved measurements:** confirm deletion of performance records only. Only the final Clear measurements button uses the failure colour, with system button colours in high contrast. Cancel and Escape return to the opening button. Suspend the writer, clear queued and saved measurements and current aggregates, and start a fresh measurement window if recording is on. Keep preferences and all Copilot records unchanged. Failed deletion is explicit, never a false cleared state.
+- **Pressed buttons:** Clear measurements and Choose save location keep their label colours while the mouse button or Space is held. In high contrast both use system button colours.
 
 Keep controls usable by keyboard in narrow and short windows. Do not announce every changing sample through a screen reader. Update only the visible Performance section, no faster than the resource cadence; telemetry must not publish the whole board, reset focus/scroll or wake a hidden renderer to draw itself.
 
@@ -128,6 +129,8 @@ Each file above carries a source comment naming its part of this contract. `boar
 Earlier processor, scroll, click and freshness targets remain comparison references, not measured promises or a restored colleague pilot. Keep the report's baseline fixed after it is shared; future versions use the same definitions and workload, or explicitly explain why the comparison is not equivalent.
 
 ## Review record
+
+**21 December 2026, finished pressed buttons.** Gabo approved correcting both confirmation labels. [Reviewer A](cards.md#review-record) found no new problem and Reviewer B flagged only the approved shortcut borders. In the Windows app across three themes and both sizes, computed contrast at rest, on hover, with Space held and with the mouse button down was at least 6.51:1 for Clear measurements and 5:1 for Choose save location. Both used system button text at 21:1 in emulated forced colours.
 
 **21 December 2026, finished.** Neither reviewer found a new problem with the approved processor wording or Clear button in the [finished board review](cards.md#review-record). Clear keeps the failure colour and Save stays blue.
 

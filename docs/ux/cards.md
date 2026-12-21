@@ -10,6 +10,8 @@ Every group uses the same card grid, including Pinned and the groups that used f
 
 Show the same amount in the card, tooltip and Details. With a charge for only some calls, say **At least** and round down: $0.416 shows $0.41 and $0.0036 shows $0.003. Keep the count of priced calls. In the breakdown, put each model's charge in bold, not its name. A complete positive total below half a cent reads **< $0.01**. A recorded zero reads **$0.00**; with no price, omit the chip and show **Not recorded** in Details.
 
+When the session total is incomplete, round each model's recorded amount down the same way in the tooltip and Details. Only a model missing some charges gets **At least**. For example, if Kit cost $0.007 and Workshop had no recorded price, show **At least $0.007** for the session, **$0.007** for Kit and **Not recorded** for Workshop.
+
 Keep a short bottom line together. If it does not fit, let it wrap, giving the model its text width first. Keep the model and Details together, with Details at the end. Ready to merge rows keep their existing layout.
 
 ## Status line
@@ -57,7 +59,7 @@ Extra marks sit next to the kind icon and never replace it:
 
 **Folder paths:** Details and Filters show `\\?\C:\work\example` as `C:\work\example` without changing the recorded path, Location ID or verified Open and Copy targets. Network paths (`\\server\share`, `\\?\UNC\...`) stay unchanged and refused, as do device paths (`\\.\...`), relative paths and paths with control characters. A missing folder still shows "not on this computer".
 
-**Location names:** only repeated names get a small grey line underneath. Show the plain folder, otherwise the repository URL, otherwise "Path not recorded". The checkbox, focusable type icon and label stay together. Search matches names only.
+**Location names:** use the same natural, case-insensitive comparison to sort names and find repeats. Sort ties by the plain path shown, then repository URL and ID. Only repeated names get a small grey line underneath. Show the plain folder, otherwise the repository URL, otherwise "Path not recorded". The checkbox, focusable type icon and label stay together. Search matches names only.
 
 **Compact controls:** below 560px, both search scopes show "Find…" and keep their full accessible names, even with both notification marks. Each sound list takes a full row below its label and Play. Hover or focus shows the full choice above the row when it fits, wrapping long names and never revealing the name of a custom file. Board menu, Notifications and Details use the same inset Close outline as Board updates.
 
@@ -71,7 +73,7 @@ Samples: [session-icons.html](assets/session-icons.html) (every icon and mark) a
 
 A confirmed pull request gets one card below Needs you, including links to its related sessions. Do not repeat its Finished session underneath. Needs you, Failed, Stopped and Working keep their ordinary cards alongside the pull request row and any pinned shortcut, even during a recheck or failed read. The group count includes confirmed pulls only. Show unconfirmed pulls after them, with a separate count and a written warning. Name the check and auto-merge states; put the approval count in parentheses.
 
-Only the current check result counts as ready. A pull request that is being checked again, could not be read, or whose earlier result has expired is not confirmed and never counts as ready, even if it was ready before. While a pull request that was ready is being checked again, or its refresh failed, its row and its sessions keep their place and show checking or unavailable text instead of old facts, so a refresh never moves cards. Once a finished check says it is not ready, its sessions return to their own groups. Each session shows on one pull request row only: rows that keep their place first, then by host, repository and number. A pinned session stays in Pinned while its pull request still gets a row, and a row whose linked sessions are all hidden is left out. Changed in 0.1.6.
+Only the current check result counts as ready. A pull request that is being checked again, could not be read, or whose earlier result has expired is not confirmed and never counts as ready, even if it was ready before. While a pull request that was ready is being checked again, or its refresh failed, its row and its sessions keep their place and show checking or unavailable text instead of old facts, so a refresh never moves cards. Once a finished check says it is not ready, its sessions return to their own groups. Each session shows on one pull request row only: rows that keep their place first, then by host, repository and number. The shortcut stays in Pinned while the pull request has a row. Leave out a row whose linked sessions are all hidden.
 
 ## Notification history
 
@@ -94,6 +96,8 @@ The sample shows the same line at five different times, not five lines at once.
 ![Alerts and sounds in Light, Dark and Cool Breeze, with list notices, no sound, playback failure and success](assets/sound-preview.png)
 
 ### Review record
+
+**21 December 2026, finished review corrections.** Reviewer A scored the corrected screens 35/40 and found no new problem. Reviewer B's detector flagged only the three [approved pinned status borders](pinned.md#review-record), which stay. Gabo approved correcting model rounding, repeated locations, keyboard focus and pressed confirmation colours. In all three themes at 981 by 760 and 450 by 420, the tooltip and Details agreed for $0.416 and $0.007, and both spellings of the same location showed their plain paths in drive order. See [Pinned](pinned.md#review-record) and [Performance](performance.md#review-record) for the other results.
 
 **21 December 2026, finished cost and sound corrections.** Gabo approved keeping exact cents in partial totals and removing empty sound tooltips. Reviewer A (32/40) found that a name arriving after focus would not appear until the user left the list and returned. Reviewer B found only the three [approved pinned status borders](pinned.md#review-record). A late name now appears while the list still has focus or the pointer is over it.
 

@@ -139,7 +139,7 @@ button, select, input, summary, label { touch-action: manipulation; }
 button { padding: 0; border: 0; background: none; }
 button:disabled { opacity: .6; cursor: default; }
 :where(button, summary, select, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-button:active:not(:disabled), summary:active { color: var(--accent); }
+button:active:not(:disabled, .primary, .danger), summary:active { color: var(--accent); }
 summary { list-style: none; }
 summary::-webkit-details-marker { display: none; }
 /* The 0.1.6 panels keep the browser's expand triangle, as in their approved mockups. */

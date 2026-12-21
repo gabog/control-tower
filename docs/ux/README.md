@@ -33,7 +33,7 @@ The readable plan embeds these examples and links to the standalone pages. They 
 - Item 5: [Confirmed and unknown pull-request readiness](assets/item-5-ready-to-merge.html).
 - Item 7: [App name and version in the title bar](assets/item-7-titlebar-version.html).
 - Item 8: [Recognizing an existing extended local folder path](assets/item-8-extended-folder-path.html).
-- Item 9: [Status order and timing settings](assets/item-9-status-and-timings.html).
+- Item 9: [Status order and timing settings](assets/item-9-status-and-timings.html). Its pin example predates the [21 December 2026 decision](pinned.md): the shortcut keeps its place and the ordinary card moves with its status.
 - Item 10: [Performance measurements in About](assets/item-10-performance-about.html).
 
 ## Proposals under review
