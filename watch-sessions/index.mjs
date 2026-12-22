@@ -245,7 +245,8 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
                 const stop = store.stoppedEvents[c.id];
                 add(`stopped:${stop.at}:${stop.reason}`, { kind: "stopped", text: stop.reason, at: stop.at });
             } else if (desktopDbStatus === "ok" && store.stoppedEvents[c.id]) { delete store.stoppedEvents[c.id]; dirty = true; }
-            if (c.lastTurnEndAt && !facts.openTurn && !c.failure && !c.remote && c.lane !== "stopped" && !c.backgroundRunning && !entries.get(c.id)?.checkingBackground && facts.lastTurnSource !== "system")
+            if (c.lastTurnEndAt && !facts.openTurn && !facts.waitingFinish && !c.failure && !c.remote && c.lane !== "stopped"
+                && !c.backgroundRunning && !entries.get(c.id)?.checkingBackground && facts.lastTurnSource !== "system")
                 add(`done:${facts.finishKey || c.lastTurnEndAt}`, { kind: "finished", text: c.lastText || "Finished its turn.", at: c.lastTurnEndAt });
             const oldPr = previousPulls.get(c.id), recorded = recordedPulls.get(c.id);
             if (desktopDbStatus === "ok" && oldPr && recorded && recorded.repo === oldPr.repo && recorded.number === oldPr.number && recorded.state !== oldPr.state) {

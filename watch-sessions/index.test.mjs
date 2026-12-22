@@ -1196,11 +1196,22 @@ test("a late prompt failure keeps the running turn but cannot name its completio
             {name:`${hookType} fails before work starts`, hookType, early:true, expected:["first"]},
             {name:`${hookType} fails after work starts`, hookType, expected:["first"]},
             {name:`${hookType} succeeds after work starts`, hookType, success:true, expected:["check", "first"]},
+            {name:`${hookType} survives an assistant retry`, hookType, early:true, success:true,
+                during:event("session.error", {message:"Retry"}, 9) + event("assistant.turn_start", {}, 10), expected:["check", "first"]},
+            ...[false, true].map(withId => {
+                const first = withId ? {hookType, hookInvocationId:"first-check"} : {hookType};
+                return {name:`${hookType} succeeds ${withId ? "with" : "without"} an ID before an unnamed failure`, hookType, early:true, unnamed:true,
+                    before:earlier("human") + event("hook.start", first, 3, {id:"success"}) + event("hook.end", {...first, success:true}, 4),
+                    expected:["success", "first"]};
+            }),
         ]),
         {name:"system continuation", before:earlier("system"), expected:[]},
         {name:"new turn after resume", before:earlier("human") + event("session.shutdown", {}, 3) + event("session.resume", {}, 4), expected:["step", "first"]},
         {name:"a second check survives", next:promptHook("userPromptTransformed", "second", 6), expected:["second", "first"]},
         {name:"a recorded user message wins", next:event("user.message", {content:"Next"}, 6, {id:"user"}), expected:["user", "first"]},
+        {name:"a second check succeeds during work", during:promptHook("userPromptTransformed", "second", 9), expected:["second", "first"]},
+        {name:"an unrelated check inside a user turn cannot claim it", next:event("user.message", {content:"Next"}, 6, {id:"user"}),
+            during:promptHook("userPromptTransformed", "inside", 9), expected:["user", "first"]},
     ];
     for (const example of cases) await t.test(example.name, async t => {
         const {before = earlier("human"), next = "", hookType = "userPromptSubmitted", early, success = false, expected} = example;
@@ -1211,15 +1222,16 @@ test("a late prompt failure keeps the running turn but cannot name its completio
         let m = await f.start();
         await m.setPreferences({finishedAlerts:true});
         const sent = [], off = listenForAlerts(m, sent);
-        const hook = {hookType, hookInvocationId:"attempt"}, result = event("hook.end", {...hook, success}, early ? 7 : 9);
-        clock = when + 12;
+        const hook = example.unnamed ? {hookType} : {hookType, hookInvocationId:"attempt"};
+        const result = event("hook.end", {...hook, success}, early ? 7 : 12);
+        clock = when + 15;
         await appendFile(file, event("hook.start", hook, 5, {id:"check"}) + next + (early ? result : "")
-            + event("assistant.turn_start", {}, 8, {id:"step"}));
+            + event("assistant.turn_start", {}, 8, {id:"step"}) + (example.during ?? ""));
         await m.scan();
         if (!early) await appendFile(file, result);
         await m.scan();
         assert.deepEqual([byId(m,id).lane, byId(m,id).lastTurnEndAt], ["working", 0]);
-        await appendFile(file, event("assistant.message", {content:"Reply"}, 10) + pastWindow(11));
+        await appendFile(file, event("assistant.message", {content:"Reply"}, 13) + pastWindow(14));
         await m.scan();
         const check = () => {
             assert.equal(byId(m,id).lane, expected.length ? "done" : "quiet");
@@ -1232,6 +1244,81 @@ test("a late prompt failure keeps the running turn but cannot name its completio
         await m.scan();
         check();
     });
+});
+
+test("a check that ends after its turn cannot send a premature or repeated Finished alert", async t => {
+    const cases = [
+        ["userPromptSubmitted", false], ["userPromptSubmitted", true],
+        ["userPromptTransformed", false], ["userPromptTransformed", true],
+        ["userPromptSubmitted", false, true],
+    ];
+    for (const [hookType, success, reopen] of cases) await t.test(`${hookType} ${success ? "succeeds" : "fails"} after ${reopen ? "restart" : "turn end"}`, async t => {
+        let clock = when + 4;
+        t.mock.method(Date, "now", () => clock);
+        const f = await fixture(t), id = randomUUID();
+        const file = await f.disk(id, {}, event("user.message", {content:"Start"}, 1, {id:"first"})
+            + event("assistant.message", {content:"First reply"}, 2) + event("assistant.turn_end", {}, 3));
+        const hook = {hookType, hookInvocationId:"pending"};
+        let m = await f.start();
+        await m.setPreferences({finishedAlerts:true});
+        const sent = [];
+        let off = listenForAlerts(m, sent);
+        clock = when + 20;
+        await appendFile(file, event("hook.start", hook, 5, {id:"check"}) + event("assistant.turn_start", {}, 6)
+            + event("assistant.message", {content:"Later reply"}, 7) + pastWindow(8) + event("hook.start", {hookType:"agentStop"}, 9));
+        await m.scan();
+        const expected = [[`${id}:done:first`, "First reply", true]];
+        assert.equal(byId(m,id).lane, "done");
+        assert.deepEqual(finishedEntries(m), expected);
+        assert.deepEqual(sent, []);
+        if (reopen) {
+            off(); await m.stop(); m = await f.start();
+            off = listenForAlerts(m, sent);
+            assert.deepEqual(finishedEntries(m), expected);
+        }
+        await appendFile(file, event("hook.end", {...hook, success}, 10));
+        await m.scan();
+        if (success) expected.unshift([`${id}:done:check`, "Later reply", false]);
+        const check = () => {
+            assert.deepEqual(finishedEntries(m), expected);
+            assert.equal(m.getBoard().inbox.items[0].rawText, success ? "Later reply" : "First reply");
+            assert.equal(byId(m,id).lastTurnEndAt, when+8);
+            assert.deepEqual(sent, success ? ["Finished a turn"] : []);
+        };
+        check();
+        off(); await m.stop(); m = await f.start();
+        t.after(listenForAlerts(m, sent));
+        await m.scan();
+        check();
+    });
+});
+
+test("the result of an earlier prompt check cannot replace a newer user turn", async t => {
+    const f = await fixture(t), id = randomUUID(), hook = {hookType:"userPromptSubmitted", hookInvocationId:"earlier"};
+    const file = await f.disk(id, {}, event("hook.start", hook, 1, {id:"check"}) + event("assistant.turn_start", {}, 2)
+        + event("assistant.message", {content:"First reply"}, 3) + event("assistant.turn_end", {}, 4));
+    const m = await f.start();
+    assert.deepEqual(finishedEntries(m), []);
+    await appendFile(file, event("user.message", {content:"Next"}, 5, {id:"next"})
+        + event("hook.end", {...hook, success:true}, 6) + event("assistant.message", {content:"New reply"}, 7)
+        + event("assistant.turn_end", {}, 8));
+    await m.scan();
+    const expected = [[`${id}:done:next`, "New reply", false], [`${id}:done:check`, "First reply", false]];
+    assert.deepEqual(finishedEntries(m), expected);
+    assert.equal(byId(m,id).lastTurnEndAt, when+8);
+    await m.stop();
+    assert.deepEqual(finishedEntries(await f.start()), expected);
+});
+
+test("an unanswered check cannot take an unnamed result from a later prompt after resume", async t => {
+    const f = await fixture(t), id = randomUUID(), hook = {hookType:"userPromptSubmitted"};
+    const file = await f.disk(id, {}, event("hook.start", hook, 1, {id:"earlier"}) + event("assistant.turn_start", {}, 2)
+        + event("assistant.turn_end", {}, 3) + event("session.resume", {}, 4));
+    const m = await f.start();
+    await appendFile(file, event("hook.start", hook, 5, {id:"next"}) + event("hook.end", {...hook, success:true}, 6)
+        + event("assistant.turn_start", {}, 7) + event("assistant.message", {content:"New reply"}, 8) + event("assistant.turn_end", {}, 9));
+    await m.scan();
+    assert.deepEqual(finishedEntries(m), [[`${id}:done:next`, "New reply", false]]);
 });
 
 test("a failed prompt cannot give a continuation or a later prompt its notification key", async t => {
@@ -1424,12 +1511,15 @@ test("recovering a prompt after a turn end reads the same bytes regardless of ea
     const f = await fixture(t), id = randomUUID(), file = await f.disk(id);
     const padding = event("fixture.padding", {data:"x".repeat(65536)}, 1);
     const prior = promptHook("userPromptSubmitted", "old", 2) + event("assistant.turn_start", {}, 4) + event("assistant.turn_end", {}, 5);
+    const late = {hookType:"userPromptSubmitted", hookInvocationId:"pending"};
     const prompt = promptHook("userPromptSubmitted", "latest", 6)
         + promptHook("userPromptTransformed", "transformed", 8) + event("assistant.turn_start", {}, 10)
         + event("assistant.message", {content:"First reply"}, 11);
     const cases = [
         ["prompt before the window", prompt + pastWindow(12)],
         ["prompt inside the window", event("fixture.padding", {data:"x".repeat(330000)}, 5) + prompt + event("assistant.turn_end", {}, 12)],
+        ["successful result after completion", event("hook.start", late, 6, {id:"latest"}) + event("assistant.turn_start", {}, 10)
+            + event("assistant.message", {content:"First reply"}, 11) + pastWindow(12) + event("hook.end", {...late, success:true}, 13)],
         ["continuation after a failed check", prompt + event("assistant.turn_end", {}, 12) + promptHook("userPromptSubmitted", "failed", 13, false)
             + event("assistant.turn_start", {}, 15) + event("assistant.message", {content:"Continuation"}, 16) + pastWindow(17)],
     ];
