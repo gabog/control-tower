@@ -15,7 +15,7 @@ const agencyPath = /AppData[\\/]+(?:Local|Roaming)[\\/]+agency[\\/]/i;
 const choiceTypes = ["session.model_change", "session.resume", "session.start"].map(type => Buffer.from(JSON.stringify(type)));
 const humanTypes = [Buffer.from('"user.message"')];
 const promptHooks = new Set(["userPromptSubmitted", "userPromptTransformed"]);
-const turnOrigins = [...humanTypes, ...["session.start", "abort", ...promptHooks].map(type => Buffer.from(JSON.stringify(type)))];
+const promptId = data => `${data.hookType}:${data.hookInvocationId ?? ""}`;
 
 function activityText(text) {
     if (typeof text !== "string" || !text) return undefined;
@@ -73,7 +73,7 @@ function newFacts(whole) {
     return { questions: new Map(), permissions: new Map(), history: new Map(), answered: new Map(), seen: new Map(), jobs: new Map(), detached: new Set(), shellCalls: new Map(),
         lastEventAt: 0, lastTurnEndAt: 0, lastBoundaryAt: 0, lastTurnSource: null, turnSource: null, turnStartedAt: 0,
         openTurn: false, lastText: "", lastRawText: undefined, lastHumanText: "", hasHumanMessage: false, tool: "", failure: null, lastResponseModel: null,
-        selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, finishKey: null, pendingPrompt: null, boundary: whole,
+        selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, finishKey: null, pendingPrompts: new Map(), boundary: whole,
         jobsFrom: whole ? 0 : null, completionKnown: whole, originKnown: whole, missingOrigin: false, afterLifecycle: false, start: {}, mismatch: false, agency: false };
 }
 
@@ -124,20 +124,23 @@ function consume(f, event, id) {
     f.lastEventAt = Math.max(at, f.lastEventAt);
     if (subagent) return;
     const takePrompt = () => {
-        const prompt = f.pendingPrompt;
-        if (!prompt || (at && at < prompt.at)) return null;
-        f.pendingPrompt = null;
+        if (!f.pendingPrompts.size) return null;
+        const prompt = f.pendingPrompts.values().next().value;
+        if (at && at < prompt.at) return null;
+        f.pendingPrompts.clear();
         return prompt.key;
     };
-    const begin = source => {
+    const begin = (source, requirePrompt = false) => {
         if (at && at < f.lastBoundaryAt) return;
-        f.failure = null;
-        if (source) f.originKnown = true;
         const promptKey = takePrompt();
+        if (requirePrompt && !promptKey) return;
+        f.failure = null;
+        // Without an earlier turn boundary, this check could be inside a turn that started before the read.
+        if (source || (promptKey && f.boundary)) f.originKnown = true;
         if (!f.openTurn) {
             f.openTurn = true;
             f.turnStartedAt = f.boundary ? at : 0;
-            if (promptKey) f.tool = "";
+            if (promptKey && !source) { f.tool = ""; f.lastText = ""; f.lastRawText = undefined; }
             if (source || promptKey || f.afterLifecycle || !f.finishKey) {
                 f.turnSource = source || null;
                 f.finishKey = (!source && promptKey) || event.id || String(at);
@@ -250,7 +253,7 @@ function consume(f, event, id) {
         case "assistant.turn_end": end(true); break;
         case "assistant.message":
             if (d.content) {
-                if (f.pendingPrompt) begin(null);
+                begin(null, true);
                 f.lastText = clean(d.content, 600); f.lastRawText = activityText(d.content);
             }
             if (!d.apiCallId || d.apiCallId !== f.responseCall || !f.lastResponseModel) f.lastResponseModel = responseModel(d.model);
@@ -265,6 +268,7 @@ function consume(f, event, id) {
             break;
         case "session.model_change": chooseModel(f, d.newModel, d.reasoningEffort); break;
         case "tool.execution_start":
+            begin(null, true);
             f.failure = null; f.tool = d.toolName || "";
             shellCall(d.toolCallId, d.toolName, object(d.arguments));
             request(d.toolCallId, d.toolName, object(d.arguments));
@@ -280,11 +284,18 @@ function consume(f, event, id) {
             } else if (["postToolUse", "postToolUseFailure"].includes(d.hookType)) closeCall(input.toolCallId);
             else if (d.hookType === "agentStop") end(true);
             else if (promptHooks.has(d.hookType) && !f.openTurn && at >= f.lastBoundaryAt) {
-                // A hook can provide the notification key, but it does not prove a new turn started.
-                f.pendingPrompt ??= { key: event.id || String(at), at };
+                // Both checks can run for one prompt. Keep the first surviving ID without starting a turn.
+                const invocation = promptId(d);
+                if (!f.pendingPrompts.has(invocation)) remember(f.pendingPrompts, invocation, {key: event.id || String(at), at}, 64);
             }
             break;
         }
+        case "hook.end":
+            if (d.success === false && promptHooks.has(d.hookType)) {
+                const invocation = promptId(d), pending = f.pendingPrompts.get(invocation);
+                if (pending && (!at || at >= pending.at)) f.pendingPrompts.delete(invocation);
+            }
+            break;
         case "human_response.recorded":
             if (d.toolCallId) closeCall(d.toolCallId);
             else if (f.questions.has(d.requestId)) closeCall(d.requestId);
@@ -372,13 +383,13 @@ async function consumeRange(file, offset, size, facts, id, skipping) {
 }
 
 /** Only parse whole lines containing one of the requested quoted values. */
-function latestMatch(lines, types, select, offset) {
+function latestMatch(lines, types, select) {
     const found = types.map(type => lines.lastIndexOf(type));
     for (;;) {
         const at = Math.max(...found);
         if (at < 0) return null;
         const start = lines.lastIndexOf(10, at) + 1, stop = lines.indexOf(10, at);
-        const choice = select(lineOf(lines.subarray(start, stop < 0 ? lines.length : stop)), offset + start);
+        const choice = select(lineOf(lines.subarray(start, stop < 0 ? lines.length : stop)));
         if (choice) return choice;
         // A quoted type holds no newline, so a match before this line ends before it. A negative offset would count from the end.
         for (let i = 0; i < found.length; i++) if (found[i] >= start) found[i] = start ? lines.lastIndexOf(types[i], start - 1) : -1;
@@ -407,28 +418,32 @@ async function findBefore(file, end, types, select) {
             continue;
         }
         const lines = chunk.subarray(newline + 1);
-        const choice = latestMatch(parts.length ? Buffer.concat([lines, ...parts]) : lines, types, select, pos + newline + 1);
+        const choice = latestMatch(parts.length ? Buffer.concat([lines, ...parts]) : lines, types, select);
         if (choice) return choice;
         parts = [chunk.subarray(0, newline + 1)]; held = newline + 1;
     }
     return null;
 }
 
-/** A partial tail can end a turn whose origin and notification key are not in the window. */
-async function recoverTurn(file, first, size, facts, id) {
-    let sawPrompt = false;
-    const origin = await findBefore(file, first, turnOrigins, (event,offset) => {
-        const d = object(event?.data);
-        if (!event || helperEvent(event,d)) return null;
-        if (event.type === "hook.start" && promptHooks.has(d.hookType)) sawPrompt = true;
-        return ["user.message","session.start","abort"].includes(event.type) ? {offset} : null;
-    });
-    if (!origin && !sawPrompt) return;
-    const turn = newFacts(true);
-    // A hook might be inside a confirmed turn. Replay from a known origin, or from the file start if there is only a hook.
-    await consumeRange(file, origin?.offset ?? 0, size, turn, id, false);
+/** Read enough context to identify the first completion in the tail, using the same rules as a live turn. */
+async function recoverTurn(file, first, tail, facts, id) {
+    let turn;
+    for (let length = windowBytes; ; length *= 4) {
+        const start = Math.max(0, first - length);
+        turn = newFacts(start === 0);
+        await consumeRange(file, start, first, turn, id, start > 0);
+
+        // Keep the original reply for a continuation, but never import unrelated, possibly expired notifications.
+        const key = `done:${turn.finishKey}`, original = turn.history.get(key);
+        turn.history.clear();
+        turn.missingOrigin = false;
+        ingest(tail, turn, id, true);
+        if (start > 0 && (!turn.originKnown || turn.missingOrigin)) continue;
+        if (original && turn.history.has(key)) turn.history.set(key, original);
+        break;
+    }
     // Keep the original tail's other facts, including the earliest time its shell evidence covers.
-    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompt","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
+    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
     for (const [k,e] of facts.history) if (e.kind === "finished") facts.history.delete(k);
     for (const [k,e] of turn.history) if (e.kind === "finished") remember(facts.history,k,e,300);
     facts.missingOrigin = false; facts.originKnown = true;
@@ -461,11 +476,11 @@ export async function readEvents(path, id, previous, { findModel = true, findHum
             }
         }
         if (!facts) {
-            let length = Math.min(windowBytes, size), first;
+            let length = Math.min(windowBytes, size), first, buffer;
             for (;;) {
                 facts = newFacts(length === size);
                 first = size - length;
-                let buffer = await bytesAt(file, first, length);
+                buffer = await bytesAt(file, first, length);
                 if (first) {
                     const newline = buffer.indexOf(10);
                     const skip = newline < 0 ? buffer.length : newline + 1;
@@ -480,7 +495,7 @@ export async function readEvents(path, id, previous, { findModel = true, findHum
                 facts = newFacts(true);
                 ({ offset, skipping } = await consumeRange(file, 0, size, facts, id, false));
             } else if (length < size) {
-                if (facts.missingOrigin) await recoverTurn(file,first,size,facts,id);
+                if (facts.missingOrigin) await recoverTurn(file, first, buffer, facts, id);
                 // A model choice in the window is the latest one. Without one, the choice lies in the bytes before the window.
                 const chosen = facts.modelChosen, pair = [facts.selectedModel, facts.reasoningEffort];
                 const header = await bytesAt(file, 0, Math.min(headerBytes, size));

@@ -1199,6 +1199,49 @@ test("a failed prompt hook does not undo a turn independently confirmed as runni
     assert.deepEqual([byId(m,id).lane, byId(m,id).lastTurnEndAt], ["working", 0]);
 });
 
+test("a failed prompt cannot give a continuation or a later prompt its notification key", async t => {
+    for (const hookType of ["userPromptSubmitted", "userPromptTransformed"]) await t.test(hookType, async t => {
+        const f = await fixture(t), id = randomUUID();
+        const file = await f.disk(id, {}, event("user.message", {content:"Start"}, 1, {id:"first"})
+            + event("assistant.message", {content:"First reply"}, 2) + event("assistant.turn_end", {}, 3)
+            + event("hook.start", {hookType}, 4, {id:"failed"}));
+        const m = await f.start();
+        await appendFile(file, event("hook.end", {hookType, success:false}, 5)
+            + event("assistant.turn_start", {}, 6) + event("assistant.turn_end", {}, 7));
+        await m.scan();
+        const first = [`${id}:done:first`, "First reply", true];
+        assert.deepEqual(finishedEntries(m), [first]);
+
+        const failed = {hookType, hookInvocationId:"attempt"};
+        await appendFile(file, event("hook.start", failed, 8, {id:"unsuccessful"}) + promptHook(hookType, "retry", 9)
+            + event("hook.end", {...failed, success:false}, 11) + event("assistant.turn_start", {}, 12, {id:"step"})
+            + event("assistant.message", {content:"New reply"}, 13) + event("assistant.turn_end", {}, 14));
+        await m.scan();
+        assert.deepEqual(finishedEntries(m), [[`${id}:done:retry`, "New reply", false], first]);
+    });
+});
+
+test("a main-session tool, but not a helper's tool, can confirm a prompt without an assistant message", async t => {
+    const f = await fixture(t), id = randomUUID();
+    const file = await f.disk(id, {}, event("user.message", {content:"Start"}, 1, {id:"first"})
+        + event("assistant.message", {content:"First reply"}, 2) + event("assistant.turn_end", {}, 3));
+    await writeFile(join(f.home, "session-state", id, `inuse.${process.pid}.lock`), "");
+    const m = await f.start(), tool = {toolName:"view", toolCallId:"call"};
+    await appendFile(file, promptHook("userPromptSubmitted", "next", 4)
+        + event("tool.execution_start", tool, 6, {agentId:"helper"}));
+    await m.scan();
+    assert.equal(byId(m,id).lane, "done");
+    await appendFile(file, event("tool.execution_start", tool, 7));
+    await m.scan();
+    const card = byId(m,id);
+    assert.deepEqual([card.lane, card.workingSince, card.tool], ["working", when+7, "view"]);
+    await appendFile(file, event("tool.execution_complete", {toolCallId:"call", success:true}, 8)
+        + event("hook.start", {hookType:"agentStop"}, 9));
+    await m.scan();
+    assert.deepEqual([byId(m,id).lane, byId(m,id).lastTurnEndAt], ["done", when+9]);
+    assert.deepEqual(finishedEntries(m), [[`${id}:done:next`, "Finished its turn.", false], [`${id}:done:first`, "First reply", true]]);
+});
+
 test("a prompt hook gets a new Finished entry only when later work confirms the turn", async t => {
     for (const [source, hookType] of [["human", "userPromptTransformed"], ["system", "userPromptSubmitted"]]) await t.test(source, async t => {
         const f = await fixture(t), id = randomUUID(), file = await f.disk(id, {}, event("user.message", {content:"First", source}, 1, {id:"first"})
@@ -1235,6 +1278,12 @@ test("cold replay keeps the Finished notification key, reply and read state with
         ["failed hook during a confirmed user turn", "user",
             event("user.message", {content:"Start"}, 1, {id:"user"}) + event("assistant.turn_start", {}, 2)
                 + promptHook("userPromptSubmitted", "failed-hook", 3, false)],
+        ["successful check inside a turn that started before the first lookback", "user",
+            event("user.message", {content:"Start"}, 1, {id:"user"}) + event("fixture.padding", {data:"x".repeat(65536)}, 2).repeat(6)
+                + promptHook("userPromptTransformed", "inside", 3)],
+        ["a continuation after a failed prompt", "user",
+            event("user.message", {content:"Start"}, 1, {id:"user"}) + event("assistant.message", {content:"Saved reply"}, 2)
+                + event("assistant.turn_end", {}, 2) + promptHook("userPromptSubmitted", "failed-hook", 3, false) + event("assistant.turn_start", {}, 5)],
     ];
     for (const [name, origin, beforeReply] of cases) await t.test(name, async t => {
         const f = await fixture(t), id = randomUUID(), file = await f.disk(id);
@@ -1248,6 +1297,48 @@ test("cold replay keeps the Finished notification key, reply and read state with
         assert.equal(byId(m,id).lastTurnEndAt, when+7);
         assert.deepEqual(finishedEntries(m), expected);
     });
+});
+
+test("recovering a prompt after a turn end reads the same bytes regardless of earlier log length", async t => {
+    const f = await fixture(t), id = randomUUID(), file = await f.disk(id);
+    const padding = event("fixture.padding", {data:"x".repeat(65536)}, 1);
+    const prior = promptHook("userPromptSubmitted", "old", 2) + event("assistant.turn_start", {}, 4) + event("assistant.turn_end", {}, 5);
+    const prompt = promptHook("userPromptSubmitted", "latest", 6)
+        + promptHook("userPromptTransformed", "transformed", 8) + event("assistant.turn_start", {}, 10)
+        + event("assistant.message", {content:"First reply"}, 11);
+    const cases = [
+        ["prompt before the window", prompt + pastWindow(12)],
+        ["prompt inside the window", event("fixture.padding", {data:"x".repeat(330000)}, 5) + prompt + event("assistant.turn_end", {}, 12)],
+        ["continuation after a failed check", prompt + event("assistant.turn_end", {}, 12) + promptHook("userPromptSubmitted", "failed", 13, false)
+            + event("assistant.turn_start", {}, 15) + event("assistant.message", {content:"Continuation"}, 16) + pastWindow(17)],
+    ];
+    for (const [name, recent] of cases) await t.test(name, async () => {
+        const bytes = [];
+        for (const count of [64, 256]) {
+            await writeFile(file, event("session.start", {sessionId:id}) + padding.repeat(count) + prior + recent);
+            // A model lookup has its own backward search; measure only recovery of the notification.
+            const tally = {bytes:0, reads:0, readMs:0};
+            const {facts} = await readEvents(file, id, undefined, {findModel:false, tally});
+            assert.deepEqual([facts.finishKey, facts.history.get("done:latest")?.text], ["latest", "First reply"]);
+            bytes.push(tally.bytes);
+        }
+        assert.equal(bytes[0], bytes[1]);
+        assert.ok(bytes[0] < 2 * 1024 * 1024);
+    });
+});
+
+test("recovering an older turn for context does not bring back expired read notifications on upgrade", async t => {
+    const f = await fixture(t), id = randomUUID(), old = -10 * 86400000;
+    await f.disk(id, {}, event("user.message", {content:"Old"}, old, {id:"expired"})
+        + event("assistant.message", {content:"Expired reply"}, old+1) + event("assistant.turn_end", {}, old+2)
+        + event("session.resume", {}, 1) + event("assistant.turn_start", {}, 2, {id:"recent"})
+        + promptHook("userPromptTransformed", "inside", 3, false)
+        + event("assistant.message", {content:"Recent reply"}, 5) + pastWindow(6));
+    const key = `${id}:done:recent`;
+    await seedNotifications(f, [{id, key, kind:"finished", text:"Recent reply", at:when+6, read:true}]);
+    const m = await f.start();
+    assert.deepEqual(finishedEntries(m), [[key, "Recent reply", true]]);
+    assert.equal(m.getBoard().inbox.unread, 0);
 });
 
 test("Finished cold replay finds an older completion before shutdown and does not restore a superseded turn", async t => {
