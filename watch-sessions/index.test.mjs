@@ -35,10 +35,10 @@ const desktopSchema = `PRAGMA user_version=218;
 const addSession = "INSERT INTO sessions(id,title,session_type,execution_location,model,updated_at) VALUES (?,?, 'general_chat',?, 'auto', ?)";
 const sessionValues = (id, location = "local") => [id, "Test chat", location, new Date(when).toISOString()];
 
-async function seedNotifications(f,inbox,notificationDays=7) {
+async function seedNotifications(f,inbox,notificationDays=7,retiredInbox) {
     await mkdir(f.dataDir,{recursive:true});
     const {settingsPath}=await settingsFile(f);
-    await writeFile(settingsPath,JSON.stringify({inbox,preferences:{notificationDays},startedAt:when}));
+    await writeFile(settingsPath,JSON.stringify({inbox,retiredInbox,preferences:{notificationDays},startedAt:when}));
     return settingsPath;
 }
 
@@ -1309,6 +1309,24 @@ test("a saved hook ID or completion time alone cannot absorb another Finished no
     const m = await f.start();
     assert.deepEqual(finishedEntries(m).filter(([, , read]) => !read), [[`${id}:done:submitted`, "Saved reply", false]]);
     assert.equal(finishedEntries(m).length, 3);
+});
+
+test("an expired completion stays expired even when another prompt check left an unread copy", async t => {
+    for (const retired of ["submitted", "transformed"]) await t.test(`retired ${retired}`, async t => {
+        const f = await fixture(t), id = randomUUID(), key = name => `${id}:done:${name}`;
+        const checks = promptHook("userPromptSubmitted", "submitted", 1) + promptHook("userPromptTransformed", "retry", 3, false)
+            + promptHook("userPromptTransformed", "transformed", 5);
+        await f.disk(id, {}, checkedPrompt(id, checks) + pastWindow(8));
+        const inbox = ["submitted", "retry", "transformed", "unrelated"].filter(name => name !== retired)
+            .map(name => ({id, key:key(name), kind:"finished", text:"Saved reply", at:when+8, read:false}));
+        const path = await seedNotifications(f, inbox, 7, [key(retired)]);
+        for (let i = 0; i < 2; i++) {
+            const m = await f.start();
+            assert.deepEqual(finishedEntries(m), [[key("unrelated"), "Saved reply", false]]);
+            await m.stop();
+            assert.deepEqual(JSON.parse(await readFile(path, "utf8")).retiredInbox, [key(retired)]);
+        }
+    });
 });
 
 test("cold replay keeps the Finished notification key, reply and read state with prompt hooks before the tail", async t => {

@@ -190,20 +190,15 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
         const retired = new Set(store.retiredInbox.filter(key=>typeof key === "string")), encountered = new Set();
         const open = new Set(), rawDetails = new Map();
         const shownIds = new Set();
-        // Reuse the key already saved for this completion, including its read or expired state.
+        // Expiry applies to every copy of the same completion, even if another check left an unread entry.
         const savedFinishKey = (id, key, at, alternatives) => {
-            const matches = item => item?.id === id && item.kind === "finished" && item.at === at;
-            for (const suffix of alternatives) {
-                const other = `${id}:${suffix}`, saved = items.get(other);
-                if (other === key || (!retired.has(other) && !matches(saved))) continue;
-                const duplicate = items.get(key);
-                if (matches(duplicate)) {
-                    if (saved && duplicate.read) saved.read = true;
-                    items.delete(key);
-                }
-                return other;
-            }
-            return key;
+            const keys = [key, ...alternatives.map(suffix => `${id}:${suffix}`)];
+            const expired = keys.filter(k => retired.has(k));
+            for (const k of expired) encountered.add(k);
+            const copies = keys.map(k => items.get(k)).filter(item => item?.id === id && item.kind === "finished" && item.at === at);
+            const saved = expired[0] ?? copies.find(item => item.read)?.key ?? copies[0]?.key ?? key;
+            for (const item of copies) if (expired.length || item.key !== saved) items.delete(item.key);
+            return saved;
         };
         for (const c of cards) {
             shownIds.add(c.id);
