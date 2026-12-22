@@ -725,17 +725,26 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const list = items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
     return `${skipped === 1 ? "Session" : "Sessions"}: ${list}.`;
   }
-  function captureScroll() {
+  function captureScroll(passiveMove) {
     const pane = $("workspace"), top = pane.scrollTop;
     if (top < 1) return () => {};
     const box = pane.getBoundingClientRect(), facts = node => ({ id: node, list: node.parentElement, prev: node.previousElementSibling, next: node.nextElementSibling });
     const visible = [...cards.values()].map(c => c.node).filter(node => node.isConnected).map(node => [node, node.getBoundingClientRect()])
       .filter(([, r]) => r.height && r.top >= box.top - 1 && r.bottom <= box.bottom + 1).map(([node, r]) => ({ ...facts(node), left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
     // Keep still the card being read, not the first card in the left column: that card may be the one moving, or sit in another column.
-    const order = readingOrder(visible, { focus: document.activeElement?.closest(".card"), pointer: pane.querySelector(".card:hover"),
+    const focus = document.activeElement?.closest(".card");
+    const order = readingOrder(visible, { focus, pointer: pane.querySelector(".card:hover"),
       x: box.left + pane.clientWidth / 2, y: box.top + pane.clientHeight / 2 });
+    const list = passiveMove && order[0]?.id !== focus ? order[0]?.list : null;
+    const heading = list?.previousElementSibling, head = heading?.getBoundingClientRect();
+    const group = head?.height && head.bottom > box.top && head.top < box.bottom
+      ? { offset: head.top + top, height: list.offsetHeight, cards: [...list.children] } : null;
     return () => {
-      const shift = anchorShift(order, node => node.isConnected && node.getClientRects().length ? { ...facts(node), top: node.getBoundingClientRect().top } : null);
+      // When the same cards only change order, don't move a visible heading to follow a card down its list.
+      const reordered = group && list.childElementCount === group.cards.length && list.offsetHeight === group.height
+        && Math.abs(heading.getBoundingClientRect().top + pane.scrollTop - group.offset) <= 0.5
+        && group.cards.every(node => node.parentElement === list) && group.cards.some((node, i) => node !== list.children[i]);
+      const shift = reordered ? null : anchorShift(order, node => node.isConnected && node.getClientRects().length ? { ...facts(node), top: node.getBoundingClientRect().top } : null);
       if (shift === null) { if (pane.scrollTop !== top) pane.scrollTop = top; }
       else if (Math.abs(shift) > 0.5) pane.scrollTop += shift;
     };
@@ -821,12 +830,13 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (document.hidden || (live && pressing)) { drawPending = true; return; }
     drawPending = false;
     const started = performance.now();
-    const moving = live && sessionMove && boardDrawn && state.board?.preferences?.animateMoves && !topDialog();
+    const passiveMove = live && sessionMove;
+    const moving = passiveMove && boardDrawn && state.board?.preferences?.animateMoves && !topDialog();
     const before = moving ? positions() : null;
     if (moving || !live || !state.board?.preferences?.animateMoves) stopMotion();
     sessionMove = false;
-    // Scrolled down, a redraw keeps the card being read in place (focused, under the pointer, or in the middle of the window) before any glide. See docs/ux/motion.md.
-    const restoreScroll = live ? captureScroll() : null;
+    // Keep the reading position before any glide starts. See docs/ux/motion.md.
+    const restoreScroll = live ? captureScroll(passiveMove) : null;
     const focused = focusOrigin();
     renderConnection(); renderSettings();
     if (state.board) { renderBoard(); renderActivity(); renderDetail(); renderPalette(); }
