@@ -221,6 +221,11 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
             };
             const currentDisk = !c.remote;
             if (currentDisk && facts) {
+                // Until a check ends, the earlier reply and the check IDs can still be replayed.
+                for (const finish of facts.deferredFinishes) {
+                    encountered.add(`${c.id}:done:${finish.key}`);
+                    for (const key of finish.checkKeys) encountered.add(`${c.id}:${key}`);
+                }
                 for (const finish of facts.legacyFinishes.values()) {
                     const firstAt = history.get(finish.key)?.at ?? (finish.key === `done:${facts.finishKey}` ? c.lastTurnEndAt : 0);
                     if (firstAt) matchSavedFinish(c.id, firstAt, finish);

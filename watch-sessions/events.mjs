@@ -75,6 +75,7 @@ function newFacts(whole) {
         openTurn: false, lastText: "", lastRawText: undefined, lastHumanText: "", hasHumanMessage: false, tool: "", failure: null, lastResponseModel: null,
         selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, boundary: whole,
         finishKey: null, pendingPrompts: [], promptCheckKeys: new Set(), legacyFinishes: new Map(), deferredFinishes: [], waitingFinish: null,
+        promptStarts: whole ? null : new Map(),
         jobsFrom: whole ? 0 : null, completionKnown: whole, originKnown: whole, missingOrigin: false, afterLifecycle: false, start: {}, mismatch: false, agency: false };
 }
 
@@ -115,23 +116,50 @@ function modelChoice(event, id) {
 function recordFinish(f, finish, current) {
     const prompt = finish.checks[0];
     if (prompt && !prompt.succeeded) return false;
+    const prior = prompt ? null : finish.prior;
+    const origin = prompt?.key || finish.key;
+    const source = prompt ? null : finish.source;
     // Without a prior boundary the check could be inside a turn that started before the read.
     const known = finish.originKnown || Boolean(prompt && finish.boundary);
-    if (!known) f.missingOrigin = true;
-    if (current && prompt) {
-        f.finishKey = prompt.key;
-        f.turnSource = f.lastTurnSource = null;
+    if (current) {
+        f.waitingFinish = prior;
+        f.finishKey = origin;
+        f.turnSource = f.lastTurnSource = source;
         f.originKnown = known;
     }
-    const key = `done:${prompt?.key || finish.key || finish.at}`;
+    // Two consecutive turns can both be waiting. If the later check fails it continues this prompt.
+    const next = f.deferredFinishes.find(candidate => candidate.prior === finish);
+    if (next) {
+        next.prior = prior;
+        next.key = origin;
+        next.source = source;
+        next.originKnown = known;
+        if (prompt) next.original = undefined;
+    }
+    if (prior || (!prompt && finish.fallbackRecorded)) return true;
+    if (!known) f.missingOrigin = true;
+    const key = `done:${origin || finish.at}`;
     const alternatives = finish.checkKeys.filter(k => k !== key);
     // A continuation shares the prompt's key, but older readers could record a separate reply and time.
     if (alternatives.length) remember(f.legacyFinishes, `${key}:${finish.at}`, {key, at:finish.at, rawText:finish.rawText, alternatives}, 300);
-    if (!finish.attached && (prompt || finish.source !== "system") && !f.history.has(key)) {
+    if (!finish.attached && source !== "system" && !f.history.has(key)) {
         const original = !prompt && finish.original;
         remember(f.history, key, original || {kind: "finished", text: finish.text, rawText: finish.rawText, at: finish.at}, 300);
     }
     return true;
+}
+
+function deferFinish(f, finish) {
+    f.waitingFinish = finish;
+    const waiting = f.deferredFinishes;
+    waiting.push(finish);
+    if (waiting.length <= 64) return;
+    // Keep the first reply of a chain. A continuation cannot stand in for it.
+    const [first, second, third] = waiting;
+    if (second.prior === first) {
+        if (third.prior === second) third.prior = first;
+        waiting.splice(1, 1);
+    } else waiting.shift();
 }
 
 function finishPromptCheck(f, data, at) {
@@ -149,12 +177,11 @@ function finishPromptCheck(f, data, at) {
         const finish = f.deferredFinishes[i];
         if (!apply(finish.checks)) continue;
         const current = finish === f.waitingFinish;
-        if (recordFinish(f, finish, current)) {
-            f.deferredFinishes.splice(i, 1);
-            if (current) f.waitingFinish = null;
-        }
+        if (recordFinish(f, finish, current)) f.deferredFinishes.splice(i, 1);
         return;
     }
+    // A named result may refer to work before the initial read window, even if a newer user turn was read.
+    if (data.hookInvocationId && f.promptStarts && !f.promptStarts.has(invocation)) f.missingOrigin = true;
 }
 
 function needsOrigin(f) {
@@ -184,7 +211,7 @@ function consume(f, event, id) {
         if (at && at < f.lastBoundaryAt) return;
         if (requirePrompt && !promptKey) return;
         f.failure = null;
-        if (source || (!f.openTurn && (promptKey || f.afterLifecycle))) f.waitingFinish = null;
+        if (source || (!f.openTurn && f.afterLifecycle)) f.waitingFinish = null;
         if (source) {
             if (!f.openTurn || promptKey || !f.turnSource || source === "human") f.turnSource = source;
             f.finishKey = event.id || String(at);
@@ -219,15 +246,11 @@ function consume(f, event, id) {
                 f.lastTurnEndAt = f.failure ? 0 : at;
                 f.lastTurnSource = f.turnSource;
             }
-            if (f.lastTurnEndAt && !f.failure && !f.waitingFinish) {
+            if (f.lastTurnEndAt && !f.failure && (!f.waitingFinish || (f.openTurn && promptKey))) {
                 const finish = { key: f.finishKey, at: f.lastTurnEndAt, source: f.lastTurnSource, boundary: f.boundary, originKnown: f.originKnown,
                     text: f.lastText || "Finished its turn.", rawText: f.lastRawText, attached: [...f.jobs.keys()].some(key => !f.detached.has(key)),
-                    checks: f.openTurn && promptKey ? f.pendingPrompts : [], checkKeys: f.openTurn ? [...f.promptCheckKeys] : [] };
-                if (!recordFinish(f, finish, true)) {
-                    f.waitingFinish = finish;
-                    f.deferredFinishes.push(finish);
-                    if (f.deferredFinishes.length > 64) f.deferredFinishes.shift();
-                }
+                    prior: f.waitingFinish, checks: f.openTurn && promptKey ? f.pendingPrompts : [], checkKeys: f.openTurn ? [...f.promptCheckKeys] : [] };
+                if (!recordFinish(f, finish, true)) deferFinish(f, finish);
             }
             f.completionKnown = true;
         }
@@ -290,7 +313,7 @@ function consume(f, event, id) {
             else {
                 if (readStart(f, d, id)) f.modelChosen = true;
                 f.lastTurnEndAt = 0; f.finishKey = null; f.completionKnown = f.originKnown = true;
-                f.waitingFinish = null; f.deferredFinishes = [];
+                f.waitingFinish = null; f.deferredFinishes = []; f.promptStarts = null;
             }
             end(false); f.afterLifecycle = true; f.failure = null; f.jobs.clear(); f.detached.clear(); f.shellCalls.clear(); f.jobsFrom = 0;
             break;
@@ -348,6 +371,7 @@ function consume(f, event, id) {
             else if (d.hookType === "agentStop") end(true);
             else if (promptHooks.has(d.hookType) && at >= f.lastBoundaryAt) {
                 const invocation = promptId(d), key = event.id || String(at);
+                if (f.promptStarts && d.hookInvocationId) remember(f.promptStarts, invocation, true, 512);
                 // Older readers could save even a failed check's ID. Only pending checks can identify new work.
                 if (f.promptCheckKeys.size < 64) f.promptCheckKeys.add(`done:${key}`);
                 if ((!f.openTurn || f.pendingPrompts.some(check => !check.succeeded)) && f.pendingPrompts.length < 64) {
@@ -488,8 +512,8 @@ async function findBefore(file, end, types, select) {
     return null;
 }
 
-/** Read enough context to identify the first completion in the tail, using the same rules as a live turn. */
-async function recoverTurn(file, first, tail, facts, id) {
+/** Replay enough earlier events to identify a completion or match a late check result. */
+async function recoverTurn(file, first, size, facts, id, tail) {
     let turn;
     for (let length = windowBytes; ; length *= 4) {
         const start = Math.max(0, first - length);
@@ -498,9 +522,12 @@ async function recoverTurn(file, first, tail, facts, id) {
 
         // Keep the original reply for a continuation, but never import unrelated, possibly expired notifications.
         const previous = turn.history;
+        // A result can confirm a waiting reply from before the window. Failure must not replay its older fallback.
+        for (const finish of turn.deferredFinishes) finish.fallbackRecorded = previous.has(`done:${finish.key}`);
         turn.history = new Map();
         turn.missingOrigin = false;
-        ingest(tail, turn, id, true);
+        if (tail) ingest(tail, turn, id, true);
+        else await consumeRange(file, first, size, turn, id, false);
         if (start > 0 && (!turn.originKnown || needsOrigin(turn))) continue;
         for (const [key, item] of turn.history) {
             if (item.kind === "finished" && previous.has(key)) turn.history.set(key, previous.get(key));
@@ -510,15 +537,16 @@ async function recoverTurn(file, first, tail, facts, id) {
         break;
     }
     // Keep the original tail's other facts, including the earliest time its shell evidence covers.
-    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","promptCheckKeys","legacyFinishes",
+    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","promptCheckKeys","promptStarts","legacyFinishes",
         "deferredFinishes","waitingFinish","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
-    for (const [k,e] of facts.history) if (e.kind === "finished") facts.history.delete(k);
+    if (tail) for (const [k,e] of facts.history) if (e.kind === "finished") facts.history.delete(k);
     for (const [k,e] of turn.history) if (e.kind === "finished") remember(facts.history,k,e,300);
     facts.missingOrigin = false; facts.originKnown = true;
 }
 
 /**
- * Replays a bounded tail at startup, then consumes only new bytes. A short overlap detects truncate-and-regrow.
+ * Replays a bounded tail at startup, then consumes new bytes. A late prompt result can require earlier records.
+ * A short overlap detects truncate-and-regrow.
  * When the tail holds no model choice, the bytes before it are searched backward for one. A caller that takes the model
  * from elsewhere passes findModel false; the result then carries modelGap, and a later call that needs the model reads afresh.
  */
@@ -563,7 +591,7 @@ export async function readEvents(path, id, previous, { findModel = true, findHum
                 facts = newFacts(true);
                 ({ offset, skipping } = await consumeRange(file, 0, size, facts, id, false));
             } else if (length < size) {
-                if (needsOrigin(facts)) await recoverTurn(file, first, buffer, facts, id);
+                if (needsOrigin(facts)) await recoverTurn(file, first, size, facts, id, buffer);
                 // A model choice in the window is the latest one. Without one, the choice lies in the bytes before the window.
                 const chosen = facts.modelChosen, pair = [facts.selectedModel, facts.reasoningEffort];
                 const header = await bytesAt(file, 0, Math.min(headerBytes, size));
@@ -579,7 +607,9 @@ export async function readEvents(path, id, previous, { findModel = true, findHum
                 } else humanGap = !facts.hasHumanMessage;
             }
         } else {
+            const first = offset;
             ({ offset, skipping } = await consumeRange(file, offset, size, facts, id, skipping));
+            if (facts.missingOrigin) await recoverTurn(file, first, size, facts, id);
             modelGap &&= !facts.modelChosen;
             humanGap &&= !facts.hasHumanMessage;
         }
