@@ -124,31 +124,33 @@ function consume(f, event, id) {
     const subagent = helperEvent(event, d);
     f.lastEventAt = Math.max(at, f.lastEventAt);
     if (subagent) return;
-    const takePrompt = () => {
-        if (!f.pendingPrompts.size) return null;
-        const prompt = f.pendingPrompts.values().next().value;
-        if (at && at < prompt.at) return null;
+    const clearPrompts = () => {
         f.pendingPrompts.clear();
-        return prompt.key;
+        f.promptCheckKeys.clear();
     };
+    const prompt = f.pendingPrompts.size ? f.pendingPrompts.values().next().value : null;
+    const promptKey = prompt && (!at || at >= prompt.at) ? prompt.key : null;
     const begin = (source, requirePrompt = false) => {
         if (at && at < f.lastBoundaryAt) return;
-        const promptKey = takePrompt();
         if (requirePrompt && !promptKey) return;
         f.failure = null;
-        // Without an earlier turn boundary, this check could be inside a turn that started before the read.
-        if (source || (promptKey && f.boundary)) f.originKnown = true;
+        if (source) {
+            if (!f.openTurn || promptKey || !f.turnSource || source === "human") f.turnSource = source;
+            f.finishKey = event.id || String(at);
+            f.originKnown = true;
+            clearPrompts();
+        }
         if (!f.openTurn) {
             f.openTurn = true;
             f.turnStartedAt = f.boundary ? at : 0;
             if (promptKey && !source) { f.tool = ""; f.lastText = ""; f.lastRawText = undefined; }
-            if (source || promptKey || f.afterLifecycle || !f.finishKey) {
-                f.turnSource = source || null;
-                f.finishKey = (!source && promptKey) || event.id || String(at);
+            if (!source && (f.afterLifecycle || !f.finishKey)) {
+                f.turnSource = null;
+                f.finishKey = event.id || String(at);
             }
             f.afterLifecycle = false;
             f.lastTurnEndAt = 0; f.completionKnown = true;
-        } else if (source && (!f.turnSource || source === "human")) f.turnSource = source;
+        }
     };
     const closeCall = key => {
         if (!key) return;
@@ -159,9 +161,15 @@ function consume(f, event, id) {
     };
     const end = completed => {
         if (at && at < f.lastBoundaryAt) return;
-        takePrompt();
         for (const key of [...f.questions.keys(), ...f.permissions.keys()]) closeCall(key);
         if (completed) {
+            // A check can fail after work starts. Keep the continuation's identity until the turn actually ends.
+            if (f.openTurn && promptKey) {
+                f.finishKey = promptKey;
+                f.turnSource = null;
+                // Without a prior boundary the check could be inside a turn that started before the read.
+                f.originKnown ||= f.boundary;
+            }
             // The read window can split agentStop and turn_end. The second marker still identifies the first finish.
             if (f.openTurn || !f.lastTurnEndAt) {
                 f.lastTurnEndAt = f.failure ? 0 : at;
@@ -178,7 +186,7 @@ function consume(f, event, id) {
                 if (!f.history.has(key)) remember(f.history, key, { kind: "finished", text: f.lastText || "Finished its turn.", rawText: f.lastRawText, at: f.lastTurnEndAt }, 300);
             }
         }
-        f.promptCheckKeys.clear();
+        clearPrompts();
         f.openTurn = false; f.tool = ""; f.boundary = true; f.lastBoundaryAt = at;
     };
     const request = (callId, name, args) => {
@@ -193,8 +201,7 @@ function consume(f, event, id) {
         if (!f.history.has(key)) remember(f.history, key, { kind: isPlan ? "plan" : "asked", text: first.text, rawText: activityText(isPlan ? args.summary : args.question), at: first.at }, 100);
     };
     const fail = (summary, error = false, rawText) => {
-        takePrompt();
-        f.promptCheckKeys.clear();
+        clearPrompts();
         f.failure = { at, summary, ...(error ? { error } : {}) };
         if (at >= f.lastTurnEndAt) { f.lastTurnEndAt = 0; f.completionKnown = true; }
         remember(f.history, `failed:${at}`, { kind: "failed", text: summary || "Task failed.", rawText: activityText(rawText), at }, 100);
@@ -243,8 +250,7 @@ function consume(f, event, id) {
             break;
         case "session.shutdown": end(false); f.afterLifecycle = true; f.jobs.clear(); f.detached.clear(); f.shellCalls.clear(); f.jobsFrom = 0; break;
         case "session.idle":
-            takePrompt();
-            if (!f.openTurn) f.promptCheckKeys.clear();
+            if (!f.openTurn) clearPrompts();
             for (const key of [...f.jobs.keys()]) if (!f.detached.has(key)) f.jobs.delete(key);
             for (const key of [...f.detached]) if (!f.jobs.has(key)) f.detached.delete(key);
             f.shellCalls.clear(); f.jobsFrom = 0; break;
@@ -257,10 +263,6 @@ function consume(f, event, id) {
             const human = humanMessage(event, d);
             if (human) { f.hasHumanMessage = true; [f.lastHumanText] = human; }
             f.tool = "";
-            if (at >= f.lastBoundaryAt) {
-                f.finishKey = event.id || String(at);
-                f.promptCheckKeys.clear();
-            }
             begin(source);
             break;
         }

@@ -1105,14 +1105,17 @@ test("a question in a session the app does not list raises no alert, while one t
     assert.deepEqual([sent, byId(m, unlisted), m.getBoard().inbox.items.map(i => i.id)], [[listed], undefined, [listed]]);
 });
 
+function listenForAlerts(monitor, sent) {
+    return watchAlerts({subscribe(fn) { fn(monitor.getBoard()); return monitor.subscribe(fn); }}, alert => sent.push(alert.event));
+}
+
 test("Finished keeps the original end, one alert and its read history across shutdown, reopening, and monitor restart", async t => {
     let clock = when + 100;
     t.mock.method(Date, "now", () => clock);
     const f = await fixture(t), id = randomUUID(), file = await f.disk(id);
     let m = await f.start(), sent = [];
-    const listen = () => watchAlerts({subscribe(fn) { fn(m.getBoard()); return m.subscribe(fn); }}, alert => sent.push(alert.event));
     await m.setPreferences({ finishedHours: 1, finishedAlerts: true });
-    const off = listen();
+    const off = listenForAlerts(m, sent);
     clock += 1000;
     await appendFile(file, event("user.message", {content:"Write"}, 200, {id:"human"})
         + event("assistant.message", {content:"Complete"}, 300) + event("hook.start", {hookType:"agentStop"}, 400)
@@ -1124,7 +1127,7 @@ test("Finished keeps the original end, one alert and its read history across shu
     m.markInboxRead({all:true}); check(); m.markSeen(id); check();
     await appendFile(file, event("session.shutdown", {}, 500)); await m.scan(); check();
     await appendFile(file, event("session.resume", {}, 600)); await m.scan(); check();
-    off(); await m.stop(); m = await f.start(); t.after(listen()); check();
+    off(); await m.stop(); m = await f.start(); t.after(listenForAlerts(m, sent)); check();
     clock = at + 3600000 - 1; m.refresh(); check();
     clock++; m.refresh(); assert.equal(byId(m,id).lane, "quiet");
     assert.deepEqual(m.getBoard().inbox.items.map(i => [i.key,i.read,i.at]), [[`${id}:done:human`,true,at]]);
@@ -1149,8 +1152,7 @@ test("failed prompt hooks keep the original finish without another alert before 
         await writeFile(join(f.home, "session-state", id, `inuse.${process.pid}.lock`), "");
         let m = await f.start(), sent = [];
         await m.setPreferences({finishedAlerts:true});
-        const listen = () => watchAlerts({subscribe(fn) { fn(m.getBoard()); return m.subscribe(fn); }}, alert => sent.push(alert.event));
-        const off = listen();
+        const off = listenForAlerts(m, sent);
         clock = when + 500;
         await appendFile(file, event("user.message", {content:"Start"}, 200, {id:"first"})
             + event("assistant.message", {content:"First reply"}, 300) + pastWindow(400));
@@ -1174,7 +1176,7 @@ test("failed prompt hooks keep the original finish without another alert before 
         assert.deepEqual(sent, ["Finished a turn"]);
         checkFinished();
         off(); await m.stop(); m = await f.start();
-        t.after(listen());
+        t.after(listenForAlerts(m, sent));
         await m.scan();
         assert.deepEqual(sent, ["Finished a turn"]);
         checkFinished();
@@ -1187,16 +1189,49 @@ test("failed prompt hooks keep the original finish without another alert before 
     });
 });
 
-test("a failed prompt hook does not undo a turn independently confirmed as running", async t => {
-    const f = await fixture(t), id = randomUUID();
-    const file = await f.disk(id, {}, event("user.message", {content:"Start"}, 1)
-        + event("assistant.turn_end", {}, 2) + event("session.shutdown", {}, 3) + event("session.resume", {}, 4));
-    const m = await f.start(), lock = join(f.home, "session-state", id, `inuse.${process.pid}.lock`);
-    await writeFile(lock, "");
-    await appendFile(file, event("hook.start", {hookType:"userPromptSubmitted"}, 5)
-        + event("assistant.turn_start", {}, 6) + event("hook.end", {hookType:"userPromptSubmitted", success:false}, 7));
-    await m.scan();
-    assert.deepEqual([byId(m,id).lane, byId(m,id).lastTurnEndAt], ["working", 0]);
+test("a late prompt failure keeps the running turn but cannot name its completion", async t => {
+    const earlier = source => event("user.message", {content:"Start", source}, 1, {id:"first"}) + event("assistant.turn_end", {}, 2);
+    const cases = [
+        ...["userPromptSubmitted", "userPromptTransformed"].flatMap(hookType => [
+            {name:`${hookType} fails before work starts`, hookType, early:true, expected:["first"]},
+            {name:`${hookType} fails after work starts`, hookType, expected:["first"]},
+            {name:`${hookType} succeeds after work starts`, hookType, success:true, expected:["check", "first"]},
+        ]),
+        {name:"system continuation", before:earlier("system"), expected:[]},
+        {name:"new turn after resume", before:earlier("human") + event("session.shutdown", {}, 3) + event("session.resume", {}, 4), expected:["step", "first"]},
+        {name:"a second check survives", next:promptHook("userPromptTransformed", "second", 6), expected:["second", "first"]},
+        {name:"a recorded user message wins", next:event("user.message", {content:"Next"}, 6, {id:"user"}), expected:["user", "first"]},
+    ];
+    for (const example of cases) await t.test(example.name, async t => {
+        const {before = earlier("human"), next = "", hookType = "userPromptSubmitted", early, success = false, expected} = example;
+        let clock = when + 4;
+        t.mock.method(Date, "now", () => clock);
+        const f = await fixture(t), id = randomUUID(), file = await f.disk(id, {}, before);
+        await writeFile(join(f.home, "session-state", id, `inuse.${process.pid}.lock`), "");
+        let m = await f.start();
+        await m.setPreferences({finishedAlerts:true});
+        const sent = [], off = listenForAlerts(m, sent);
+        const hook = {hookType, hookInvocationId:"attempt"}, result = event("hook.end", {...hook, success}, early ? 7 : 9);
+        clock = when + 12;
+        await appendFile(file, event("hook.start", hook, 5, {id:"check"}) + next + (early ? result : "")
+            + event("assistant.turn_start", {}, 8, {id:"step"}));
+        await m.scan();
+        if (!early) await appendFile(file, result);
+        await m.scan();
+        assert.deepEqual([byId(m,id).lane, byId(m,id).lastTurnEndAt], ["working", 0]);
+        await appendFile(file, event("assistant.message", {content:"Reply"}, 10) + pastWindow(11));
+        await m.scan();
+        const check = () => {
+            assert.equal(byId(m,id).lane, expected.length ? "done" : "quiet");
+            assert.deepEqual(finishedEntries(m).map(([key, , read]) => [key, read]), expected.map(key => [`${id}:done:${key}`, key === "first"]));
+            assert.deepEqual(sent, expected.some(key => key !== "first") ? ["Finished a turn"] : []);
+        };
+        check();
+        off(); await m.stop(); m = await f.start();
+        t.after(listenForAlerts(m, sent));
+        await m.scan();
+        check();
+    });
 });
 
 test("a failed prompt cannot give a continuation or a later prompt its notification key", async t => {
