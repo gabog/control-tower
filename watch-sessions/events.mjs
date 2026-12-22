@@ -73,7 +73,8 @@ function newFacts(whole) {
     return { questions: new Map(), permissions: new Map(), history: new Map(), answered: new Map(), seen: new Map(), jobs: new Map(), detached: new Set(), shellCalls: new Map(),
         lastEventAt: 0, lastTurnEndAt: 0, lastBoundaryAt: 0, lastTurnSource: null, turnSource: null, turnStartedAt: 0,
         openTurn: false, lastText: "", lastRawText: undefined, lastHumanText: "", hasHumanMessage: false, tool: "", failure: null, lastResponseModel: null,
-        selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, finishKey: null, pendingPrompts: new Map(), boundary: whole,
+        selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, boundary: whole,
+        finishKey: null, pendingPrompts: new Map(), alternateFinishKeys: new Map(),
         jobsFrom: whole ? 0 : null, completionKnown: whole, originKnown: whole, missingOrigin: false, afterLifecycle: false, start: {}, mismatch: false, agency: false };
 }
 
@@ -123,16 +124,21 @@ function consume(f, event, id) {
     const subagent = helperEvent(event, d);
     f.lastEventAt = Math.max(at, f.lastEventAt);
     if (subagent) return;
-    const takePrompt = () => {
+    const takePrompt = (forNewTurn = false) => {
         if (!f.pendingPrompts.size) return null;
         const prompt = f.pendingPrompts.values().next().value;
         if (at && at < prompt.at) return null;
+        // Older readers could use a later check's ID when the prompt was outside the read window.
+        if (forNewTurn && f.pendingPrompts.size > 1) {
+            const keys = Array.from(f.pendingPrompts.values(), p => `done:${p.key}`);
+            remember(f.alternateFinishKeys, keys[0], keys.slice(1), 300);
+        }
         f.pendingPrompts.clear();
         return prompt.key;
     };
     const begin = (source, requirePrompt = false) => {
         if (at && at < f.lastBoundaryAt) return;
-        const promptKey = takePrompt();
+        const promptKey = takePrompt(!source && !f.openTurn);
         if (requirePrompt && !promptKey) return;
         f.failure = null;
         // Without an earlier turn boundary, this check could be inside a turn that started before the read.
@@ -443,7 +449,7 @@ async function recoverTurn(file, first, tail, facts, id) {
         break;
     }
     // Keep the original tail's other facts, including the earliest time its shell evidence covers.
-    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
+    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","alternateFinishKeys","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
     for (const [k,e] of facts.history) if (e.kind === "finished") facts.history.delete(k);
     for (const [k,e] of turn.history) if (e.kind === "finished") remember(facts.history,k,e,300);
     facts.missingOrigin = false; facts.originKnown = true;

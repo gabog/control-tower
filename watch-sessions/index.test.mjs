@@ -1261,14 +1261,48 @@ test("a prompt hook gets a new Finished entry only when later work confirms the 
     });
 });
 
-test("an upgrade keeps a read Finished notification under its original prompt hook key", async t => {
-    const f = await fixture(t), id = randomUUID(), key = `${id}:done:submitted`;
-    await f.disk(id, {}, event("session.start", {sessionId:id}, 1) + promptHook("userPromptSubmitted", "submitted", 2)
+function checkedPrompt(id) {
+    return event("session.start", {sessionId:id}, 1) + promptHook("userPromptSubmitted", "submitted", 2)
         + promptHook("userPromptTransformed", "transformed", 4) + event("assistant.turn_start", {}, 6, {id:"assistant-start"})
-        + event("assistant.message", {content:"Saved reply"}, 7) + event("assistant.turn_end", {}, 8));
-    await seedNotifications(f, [{id, key, kind:"finished", text:"Saved reply", at:when+8, read:true, resolved:false}]);
+        + event("assistant.message", {content:"Saved reply"}, 7);
+}
+
+test("an upgrade keeps a read Finished notification under its original prompt hook key", async t => {
+    const cases = [
+        ["short log", "submitted", event("assistant.turn_end", {}, 8)],
+        ["both checks before the read window", "transformed", pastWindow(8)],
+        ["an earlier upgrade already added an unread copy", "transformed", pastWindow(8), true],
+    ];
+    for (const [name, savedHook, end, duplicate] of cases) await t.test(name, async t => {
+        let clock = when + 100;
+        t.mock.method(Date, "now", () => clock);
+        const f = await fixture(t), id = randomUUID(), key = `${id}:done:${savedHook}`;
+        await f.disk(id, {}, checkedPrompt(id) + end);
+        const saved = {id, key, kind:"finished", text:"Saved reply", at:when+8, read:true, resolved:false};
+        const inbox = [saved];
+        if (duplicate) inbox.push({...saved, key:`${id}:done:submitted`, read:false});
+        await seedNotifications(f, inbox, 1);
+        let m = await f.start();
+        const expected = [[key, "Saved reply", true]];
+        assert.deepEqual(finishedEntries(m), expected);
+        await m.stop(); m = await f.start();
+        assert.deepEqual(finishedEntries(m), expected);
+        clock += 86400000;
+        m.refresh();
+        assert.deepEqual(finishedEntries(m), []);
+        await m.stop(); m = await f.start();
+        assert.deepEqual(finishedEntries(m), []);
+    });
+});
+
+test("a saved hook ID or completion time alone cannot absorb another Finished notification", async t => {
+    const f = await fixture(t), id = randomUUID();
+    await f.disk(id, {}, checkedPrompt(id) + pastWindow(8));
+    const saved = {id, kind:"finished", text:"Saved reply", read:true};
+    await seedNotifications(f, [{...saved, key:`${id}:done:transformed`, at:when+1}, {...saved, key:`${id}:done:other`, at:when+8}]);
     const m = await f.start();
-    assert.deepEqual(finishedEntries(m), [[key, "Saved reply", true]]);
+    assert.deepEqual(finishedEntries(m).filter(([, , read]) => !read), [[`${id}:done:submitted`, "Saved reply", false]]);
+    assert.equal(finishedEntries(m).length, 3);
 });
 
 test("cold replay keeps the Finished notification key, reply and read state with prompt hooks before the tail", async t => {

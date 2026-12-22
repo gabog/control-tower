@@ -190,12 +190,29 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
         const retired = new Set(store.retiredInbox.filter(key=>typeof key === "string")), encountered = new Set();
         const open = new Set(), rawDetails = new Map();
         const shownIds = new Set();
+        // Reuse the key already saved for this completion, including its read or expired state.
+        const savedFinishKey = (id, key, at, alternatives) => {
+            const matches = item => item?.id === id && item.kind === "finished" && item.at === at;
+            for (const suffix of alternatives) {
+                const other = `${id}:${suffix}`, saved = items.get(other);
+                if (other === key || (!retired.has(other) && !matches(saved))) continue;
+                const duplicate = items.get(key);
+                if (matches(duplicate)) {
+                    if (saved && duplicate.read) saved.read = true;
+                    items.delete(key);
+                }
+                return other;
+            }
+            return key;
+        };
         for (const c of cards) {
             shownIds.add(c.id);
             const facts = entries.get(c.id)?.events?.facts;
             const history = facts?.history ?? new Map();
             const add = (suffix, {rawText, ...event}, current = false) => {
-                const key = `${c.id}:${suffix}`;
+                let key = `${c.id}:${suffix}`;
+                const alternatives = facts?.alternateFinishKeys.get(suffix);
+                if (alternatives) key = savedFinishKey(c.id, key, history.get(suffix)?.at ?? event.at, alternatives);
                 encountered.add(key);
                 if (current) open.add(key);
                 if (rawText) rawDetails.set(key,rawText);
