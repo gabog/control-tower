@@ -74,7 +74,7 @@ function newFacts(whole) {
         lastEventAt: 0, lastTurnEndAt: 0, lastBoundaryAt: 0, lastTurnSource: null, turnSource: null, turnStartedAt: 0,
         openTurn: false, lastText: "", lastRawText: undefined, lastHumanText: "", hasHumanMessage: false, tool: "", failure: null, lastResponseModel: null,
         selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, boundary: whole,
-        finishKey: null, pendingPrompts: new Map(), promptCheckKeys: new Set(), alternateFinishKeys: new Map(),
+        finishKey: null, pendingPrompts: new Map(), promptCheckKeys: new Set(), legacyFinishes: new Map(),
         jobsFrom: whole ? 0 : null, completionKnown: whole, originKnown: whole, missingOrigin: false, afterLifecycle: false, start: {}, mismatch: false, agency: false };
 }
 
@@ -178,9 +178,11 @@ function consume(f, event, id) {
             f.completionKnown = true;
             f.missingOrigin ||= !f.originKnown;
             const key = `done:${f.finishKey || f.lastTurnEndAt}`;
-            if (f.openTurn && f.lastTurnEndAt && f.promptCheckKeys.size && !f.alternateFinishKeys.has(key)) {
+            if (f.openTurn && f.lastTurnEndAt && f.promptCheckKeys.size) {
                 f.promptCheckKeys.delete(key);
-                if (f.promptCheckKeys.size) remember(f.alternateFinishKeys, key, [...f.promptCheckKeys], 300);
+                // A continuation shares the prompt's key, but older readers could record a separate reply and time.
+                if (f.promptCheckKeys.size) remember(f.legacyFinishes, `${key}:${f.lastTurnEndAt}`,
+                    {key, at: f.lastTurnEndAt, rawText: f.lastRawText, alternatives: [...f.promptCheckKeys]}, 300);
             }
             if (f.lastTurnEndAt && !f.failure && ![...f.jobs.keys()].some(key => !f.detached.has(key)) && f.lastTurnSource !== "system") {
                 if (!f.history.has(key)) remember(f.history, key, { kind: "finished", text: f.lastText || "Finished its turn.", rawText: f.lastRawText, at: f.lastTurnEndAt }, 300);
@@ -461,7 +463,7 @@ async function recoverTurn(file, first, tail, facts, id) {
         break;
     }
     // Keep the original tail's other facts, including the earliest time its shell evidence covers.
-    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","promptCheckKeys","alternateFinishKeys","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
+    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","promptCheckKeys","legacyFinishes","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
     for (const [k,e] of facts.history) if (e.kind === "finished") facts.history.delete(k);
     for (const [k,e] of turn.history) if (e.kind === "finished") remember(facts.history,k,e,300);
     facts.missingOrigin = false; facts.originKnown = true;

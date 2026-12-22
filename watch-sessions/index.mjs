@@ -189,29 +189,31 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
         const items = new Map(store.inbox.map(i => [i.key, { ...i }]));
         const retired = new Set(store.retiredInbox.filter(key=>typeof key === "string")), encountered = new Set();
         const open = new Set(), rawDetails = new Map();
-        const shownIds = new Set();
-        // Expiry applies to every copy of the same completion, even if another check left an unread entry.
-        const savedFinishKey = (id, key, at, alternatives) => {
-            const keys = [key, ...alternatives.map(suffix => `${id}:${suffix}`)];
+        const shownIds = new Set(), represented = new Set();
+        const matchSavedFinish = (id, firstAt, {key, at, rawText, alternatives}) => {
+            const primary = `${id}:${key}`, keys = alternatives.map(suffix => `${id}:${suffix}`);
+            // Expiry applies to every copy of this finish, but not to an earlier reply to the same prompt.
+            if (firstAt === at) keys.unshift(primary);
             const expired = keys.filter(k => retired.has(k));
             for (const k of expired) encountered.add(k);
             const copies = keys.map(k => items.get(k)).filter(item => item?.id === id && item.kind === "finished" && item.at === at);
-            const saved = expired[0] ?? copies.find(item => item.read)?.key ?? copies[0]?.key ?? key;
+            const saved = expired[0] ?? copies.find(item => item.read)?.key ?? copies[0]?.key;
+            if (!saved) return;
+            encountered.add(saved);
             for (const item of copies) if (expired.length || item.key !== saved) items.delete(item.key);
-            return saved;
+            if (rawText) rawDetails.set(saved, rawText);
+            represented.add(primary);
         };
         for (const c of cards) {
             shownIds.add(c.id);
             const facts = entries.get(c.id)?.events?.facts;
             const history = facts?.history ?? new Map();
             const add = (suffix, {rawText, ...event}, current = false) => {
-                let key = `${c.id}:${suffix}`;
-                const alternatives = facts?.alternateFinishKeys.get(suffix);
-                if (alternatives) key = savedFinishKey(c.id, key, history.get(suffix)?.at ?? event.at, alternatives);
+                const key = `${c.id}:${suffix}`;
                 encountered.add(key);
                 if (current) open.add(key);
                 if (rawText) rawDetails.set(key,rawText);
-                if (retired.has(key)) return;
+                if (retired.has(key) || represented.has(key)) return;
                 // v: 2 marks an entry of a session the app's records list, so it stays visible after its session is deleted.
                 // A failed read keeps the last rows, so an entry recorded meanwhile for a session no read listed stays unmarked.
                 if (!items.has(key)) items.set(key, { id: c.id, title: c.name, project: c.project, key, ...event,
@@ -219,6 +221,10 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
             };
             const currentDisk = !c.remote;
             if (currentDisk && facts) {
+                for (const finish of facts.legacyFinishes.values()) {
+                    const firstAt = history.get(finish.key)?.at ?? (finish.key === `done:${facts.finishKey}` ? c.lastTurnEndAt : 0);
+                    if (firstAt) matchSavedFinish(c.id, firstAt, finish);
+                }
                 for (const k of facts.questions.keys()) open.add(`${c.id}:ask:${k}`);
                 for (const k of facts.permissions.keys()) open.add(`${c.id}:perm:${k}`);
             }

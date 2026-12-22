@@ -1364,6 +1364,34 @@ test("an expired completion stays expired even when another prompt check left an
     });
 });
 
+test("a continuation's saved notification belongs to its own finish, not the earlier reply", async t => {
+    const id = randomUUID();
+    const first = {id, key:`${id}:done:first`, at:when+3, kind:"finished", text:"First reply", read:false};
+    const later = {id, key:`${id}:done:check`, at:when+9, kind:"finished", text:"Later reply", read:true};
+    const log = event("user.message", {content:"Start"}, 1, {id:"first"})
+        + event("assistant.message", {content:first.text}, 2) + event("assistant.turn_end", {}, 3)
+        + promptHook("userPromptSubmitted", "check", 4, false) + event("assistant.turn_start", {}, 6)
+        + event("assistant.message", {content:later.text}, 7) + pastWindow(9);
+    const cases = [
+        ["later finish expired", [first], [later.key]],
+        ["only the later read entry was saved", [later], []],
+        ["both finishes were saved", [later, first], []],
+        ["only the earlier finish expired", [{...later, read:false}], [first.key]],
+    ];
+    for (const [name, saved, retired] of cases) await t.test(name, async t => {
+        const f = await fixture(t);
+        await f.disk(id, {}, log);
+        const path = await seedNotifications(f, saved, 7, retired);
+        for (let i = 0; i < 2; i++) {
+            const m = await f.start();
+            assert.deepEqual(m.getBoard().inbox.items.map(({key,at,rawText,read}) => [key,at,rawText,read]),
+                saved.map(({key,at,text,read}) => [key,at,text,read]));
+            await m.stop();
+            assert.deepEqual(JSON.parse(await readFile(path, "utf8")).retiredInbox, retired);
+        }
+    });
+});
+
 test("cold replay keeps the Finished notification key, reply and read state with prompt hooks before the tail", async t => {
     const cases = [
         ["prompt hook confirmed by work", "confirmed-hook",
