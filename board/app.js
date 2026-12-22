@@ -1,4 +1,4 @@
-import { activityBlocks, cardPlace, filterOrder, isRemote, laneOf, matchesFilters, readyPlacement, requestOf, towerLabel } from "./board-model.js";
+import { activityBlocks, cardPlace, compareFilterNames, costTotal, filterOrder, isRemote, laneOf, matchesFilters, readyPlacement, requestOf, towerLabel } from "./board-model.js";
 import { choiceValue, cliNote, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
 import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, updateTiming } from "./board-updates.js";
 import { anchorShift, readingOrder } from "./scroll-anchor.js";
@@ -38,13 +38,15 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   const why = (card, action) => blockers[card?.reasons?.[action]] || "";
   const themes = new Set(["light", "dark", "breeze"]);
   const folded = new Set(["archive", "quiet", "dismissed", "snoozed"]);
-  const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
   const count = new Intl.NumberFormat();
   const tokens = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
   const costHelp = "Copilot records charges for model calls. This total adds the recorded charges for this session. 100 AI credits equal $1.";
   const idsOnly = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
   const state = { board: null, byId: new Map(), pins: new Set(), events: [], status: "all", locations: new Set(), projects: new Set(), chats: false, query: "", withPr: false, connected: false, loaded: false, detail: null };
   const cards = new Map(), pullNodes = new Map(), eventRows = new Map(), sections = new Map(), filters = new Map();
+  const pinKey = id => `pinned:${id}`;
+  const readySessionLink = id => sections.get("ready").list.querySelector(`[data-related="${CSS.escape(id)}"]`);
+  const pinDestinations = new Map();
   const folds = new Map(), searchFolds = new Map(), pending = new Set(), returnTo = new WeakMap();
   let detailSignature, projectSignature, pendingToast, toastTimer, clock, frame, pressing = false, drawPending = false, boardError = false, boardDrawn = false, loadingDrawn = false;
   let paletteIndex = 0, paletteIds = [], paletteSignature = null;
@@ -127,10 +129,6 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (laneOf(card) === "failed") return card.failure?.summary || card.reason || card.lastText;
     return card.lastText || card.reason || "";
   }
-  function costTotal(cost) {
-    if (!(cost?.pricedCalls > 0) || !Number.isFinite(cost.dollars)) return "Not recorded";
-    return `${cost.dollars > 0 && cost.dollars < 0.005 ? `< ${money.format(0.01)}` : money.format(cost.dollars)}${cost.pricedCalls < cost.calls ? " recorded" : ""}`;
-  }
   // A card shows its cost only when Copilot recorded a charge; Details explains a missing one.
   function costChip(cost) {
     if (!(cost?.pricedCalls > 0) || !Number.isFinite(cost.dollars)) return null;
@@ -138,7 +136,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const used = [["input", "input"], ["output", "output"], ["cacheRead", "read from cache"]].filter(([key]) => cost[key] > 0).map(([key, label]) => `${tokens.format(cost[key])} ${label}`);
     const models = cost.models || [], listed = models.slice(0, 6), more = models.length - listed.length;
     const tip = [`Cost of this session's ${calls(cost.calls)}`, `Total: ${costTotal(cost)}`, used.length ? `Tokens: ${used.join(", ")}` : "",
-      ...listed.map(model => `${model.model || "Model not recorded"}: ${costTotal(model)}`), more > 0 ? `and ${more} more ${more === 1 ? "model" : "models"}` : "",
+      ...listed.map(model => `${model.model || "Model not recorded"}: ${costTotal(model,cost)}`), more > 0 ? `and ${more} more ${more === 1 ? "model" : "models"}` : "",
       cost.pricedCalls < cost.calls ? `${count.format(cost.pricedCalls)} of ${calls(cost.calls)} have a recorded charge.` : ""].filter(Boolean).join("\n");
     return element("span", { class: "cost-chip", "data-part": "cost", title: `${tip}\n\n${costHelp}` }, element("span", { class: "visually-hidden" }, "Cost so far "), costTotal(cost));
   }
@@ -197,7 +195,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
 
   // Keep the focused control, native disclosures and unchanged text nodes in place on a live update.
-  const part = node => node.nodeType === 1 ? node.id || node.dataset.part || node.dataset.cmd || "" : "";
+  const part = node => node.nodeType === 1 ? node.id || node.dataset.part || node.dataset.related || node.dataset.cmd || "" : "";
   function morph(old, next) {
     if (old.nodeName !== next.nodeName) { old.replaceWith(next); return next; }
     if (old.nodeType === 3) { if (old.data !== next.data) old.data = next.data; return old; }
@@ -249,7 +247,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   function pinButton(card, cls = "icon-button pin-button") {
     const isPinned = state.pins.has(card.id);
-    const node = btn("pin", isPinned ? "Unpin\nReturns it to its status group" : "Pin\nKeeps it near the top of the board until you unpin it", cls, icon("pin"));
+    const node = btn("pin", isPinned ? "Unpin\nRemoves it from Pinned" : "Pin\nKeeps it near the top of the board until you unpin it", cls, icon("pin"));
     // A toggle keeps one name; aria-pressed tells assistive technology whether it is on.
     node.setAttribute("aria-label", "Pin");
     node.setAttribute("aria-pressed", String(isPinned));
@@ -271,7 +269,8 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     return element("article", { class: "card", "data-id": card.id, "data-lane": lane, "data-mark": mark },
       mark ? element("div", { class: "pin-head", "data-part": "pin-mark" }, element("span", { class: "pin-label" }, "Pinned"),
         element("span", { class: "pin-mark", "data-lane": mark }, lanes[mark])) : null,
-      element("div", { class: "card-top" }, sessionType(card), element("h3", {}, titleButton(card, null, boardPattern)), sourceTags(card), pinButton(card)),
+      element("div", { class: "card-top" }, sessionType(card), element("h3", {}, titleButton(card, null, boardPattern)), sourceTags(card),
+        group === "pinned" || hidden(card) || !state.pins.has(card.id) ? pinButton(card) : null),
       element("div", { class: "card-status" }, cardStatus(card, group), costChip(card.cost)),
       ownerLine(card),
       readyRow ? element("div", { class: "pr-row", "data-part": "ready-row", "data-lane": "done" }, element("i", { class: "dot", "aria-hidden": "true" }),
@@ -284,9 +283,9 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       element("div", { class: "card-foot", "data-part": "foot" },
         card.project ? element("span", { class: "project-name", title: card.project }, card.project) : null,
         prNode(card),
-        cardModel(card),
-        hidden(card) ? btn("restore", "Restore\nPuts it back on the board", "small-link", "Restore") : null,
-        btn("details", `Show details: ${nameOf(card)}`, "details-link", "Details", icon("chevron"))));
+        element("div", { class: "card-actions", "data-part": "card-actions" }, cardModel(card),
+          hidden(card) ? btn("restore", "Restore\nPuts it back on the board", "small-link", "Restore") : null,
+          btn("details", `Show details: ${nameOf(card)}`, "details-link", "Details", icon("chevron")))));
   }
   function setupGroups() {
     const tips = groupTips({});
@@ -337,11 +336,12 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   function renderBoard() {
     const totals = { all: 0 }, grouped = Object.fromEntries([...sections.keys()].map(id => [id, []]));
     const filtered = Boolean(state.query || state.projects.size || state.locations.size || state.chats || state.withPr || state.status !== "all");
-    // A confirmed pull request, or one that was ready and is being checked again, takes a session out of its group; see "Ready to merge" in docs/ux/cards.md.
+    // A ready row replaces only sessions without higher-priority local work; see "Ready to merge" in docs/ux/cards.md.
     const pulls = state.board.readyPulls?.items || [], ready = readyPlacement(pulls, state.byId, {pins:state.pins, hidden, lane:laneOf}), readySessions = ready.sessions;
     const tips = groupTips(state.board.preferences || {});
     let found = 0, urgent = 0, missing = 0, partial = 0;
     const reasons = new Map(), marks = new Map();
+    pinDestinations.clear();
     for (const card of state.board.cards) {
       const lane = laneOf(card), offBoard = hidden(card);
       if (lane === "needs" && !offBoard) urgent++;
@@ -358,9 +358,11 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       if (state.status !== "all" && lane !== state.status) continue;
       found++;
       if (readySessions.has(card.id)) continue;
-      const place = cardPlace(card, {pins:state.pins, hidden, lane:laneOf});
+      const place = cardPlace(card, {pins:state.pins, hidden, lane:laneOf, ready});
       if (place.mark) marks.set(card.id, place.mark);
       grouped[place.group].push(card);
+      if (place.status) grouped[place.status].push(card);
+      if (place.group === "pinned") pinDestinations.set(card.id, place.status || "ready");
     }
     renderFilterOptions(found);
     grouped.ready = ready.rows.filter(p=>{
@@ -404,12 +406,16 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       const sortTime = id === "needs" ? card => requestOf(card)?.at || card.stateSince || 0 : latest;
       if (show && expanded) rows.sort(id === "pinned" ? (a,b) => state.board.pinned.indexOf(a.id) - state.board.pinned.indexOf(b.id) : (a, b) => sortTime(b) - sortTime(a) || a.id.localeCompare(b.id));
       order(list, !show || !expanded ? [] : rows.map(card => {
-        const mark = marks.get(card.id) || null, readyRow = ready.pinnedReady.has(card.id) ? pulls.find(p=>p.status === "ready" && p.sessionIds.includes(card.id)) : null;
-        return cached(cards, card.id, JSON.stringify([state.pins.has(card.id), card, state.query, reasons.get(card.id), id, mark, readyRow]), () => cardNode(card, reasons.get(card.id), id, mark, readyRow));
+        const pin = id === "pinned", mark = pin ? marks.get(card.id) : null;
+        const readyRow = pin && ready.pinnedReady.has(card.id) ? pulls.find(p=>p.status === "ready" && p.sessionIds.includes(card.id)) : null;
+        return cached(cards, pin ? pinKey(card.id) : card.id, JSON.stringify([state.pins.has(card.id), card, state.query, reasons.get(card.id), id, mark, readyRow]), () => cardNode(card, reasons.get(card.id), id, mark, readyRow));
       }));
       for (const node of list.children) if (node.draggable !== (id === "pinned")) node.draggable = id === "pinned";
     }
-    for (const id of cards.keys()) if (!state.byId.has(id)) cards.delete(id);
+    for (const [key, {node}] of cards) {
+      const id = node.dataset.id;
+      if (!state.byId.has(id) || (key !== id && !state.pins.has(id))) cards.delete(key);
+    }
     const pullIds = new Set(pulls.map(p=>p.id)); for (const id of pullNodes.keys()) if (!pullIds.has(id)) pullNodes.delete(id);
     renderSearchInfo(found, partial, missing);
     visible($("placeholder"), !found && !grouped.ready.length && (!state.query || reading));
@@ -441,22 +447,31 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (projectSignature === signature) return;
     projectSignature=signature;
     let rowId=0;
-    const choice=(item,kind,selected)=>{
+    const choice=(item,kind,selected,repeated)=>{
       const box=element("input",{type:"checkbox",[`data-${kind}`]:item.id,checked:selected.has(item.id)});
       if (kind === "project") return element("label",{},box,item.name);
-      const type=({repository:"Repository",folder:"Folder",collection:"Collection"})[item.kind], tip=`${type || "Location type not recorded"}: ${item.name}\nPath: ${item.path || "Not recorded"}\nRepository URL: ${item.repositoryUrl || "Not recorded"}`;
+      const path=item.displayPath ?? item.path, type=({repository:"Repository",folder:"Folder",collection:"Collection"})[item.kind];
+      const tip=`${type || "Location type not recorded"}: ${item.name}\nPath: ${path || "Not recorded"}\nRepository URL: ${item.repositoryUrl || "Not recorded"}`;
       const info=element("button",{type:"button","data-tip":tip,"data-cmd":"tip","aria-label":tip,class:"location-kind"},icon(({repository:"repository",folder:"folder",collection:"collection"})[item.kind] || "info"));
       box.id=`location-choice-${rowId++}`;
       // Approved order: checkbox, type icon, then name. The icon is a button, so it sits outside the label.
-      return element("div",{class:"location-row"},box,info,element("label",{for:box.id},item.name));
+      const detail = repeated ? element("small",{},path || item.repositoryUrl || "Path not recorded") : null;
+      return element("div",{class:"location-row"},box,info,element("label",{for:box.id},item.name,detail));
     };
     const selections = [];
     for (const [kind,list,selected,container] of [["project",projectRows,state.projects,"projects"],["location",locations,state.locations,"locations"]]) {
       const rows = new Map(list.map(row=>[row.id,row]));
       for (const id of selected) { const label=`${kind === "project" ? "Project" : "Location"}: ${rows.get(id)?.name || id}`; selections.push([kind,id,label]); }
-      const options=[...list].sort(filterOrder).filter(r=>r.name.toLocaleLowerCase().includes(q));
+      const sorted=[...list].sort(filterOrder);
+      const options=[];
+      for (const [i,item] of sorted.entries()) {
+        if (!item.name.toLocaleLowerCase().includes(q)) continue;
+        const repeated=kind==="location" && ((i>0 && !compareFilterNames(item,sorted[i-1])) ||
+          (i+1<sorted.length && !compareFilterNames(item,sorted[i+1])));
+        options.push(choice(item,kind,selected,repeated));
+      }
       const el=$(container), focused=document.activeElement?.dataset[kind];
-      el.replaceChildren(...options.map(r=>choice(r,kind,selected)));
+      el.replaceChildren(...options);
       if (!options.length) el.append(element("p",{class:"note"},q ? "No matching names." : "None recorded."));
       if (focused) [...el.querySelectorAll("input")].find(n=>n.dataset[kind]===focused)?.focus({preventScroll:true});
     }
@@ -505,7 +520,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   function costSection(cost) {
     const models = (cost?.models || []).map(model => element("li", {},
-      element("div", { class: "model-line" }, element("strong", {}, model.model || "Model not recorded"), costTotal(model)),
+      element("div", { class: "model-line" }, element("span", {}, model.model || "Model not recorded"), element("strong", {}, costTotal(model,cost))),
       element("p", { class: "note" }, [`${count.format(model.calls)} ${model.calls === 1 ? "call" : "calls"}`,
         ...[["input", "input tokens"], ["output", "output tokens"], ["cacheRead", "cached tokens read"], ["cacheWrite", "tokens written to cache"]]
           .filter(([key]) => Number.isFinite(model[key]) && (!key.startsWith("cache") || model[key] > 0)).map(([key, label]) => `${count.format(model[key])} ${label}`)].join(" · "))));
@@ -518,7 +533,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   function fact(label, value) { return value ? [element("dt", {}, label), element("dd", {}, value)] : []; }
   function facts(card) {
-    const folder = card.cwd || card.localDirectory;
+    const folder = card.displayFolder || card.localDirectory;
     const note = (action, value) => value && !allowed(card, action) ? why(card, action) : "";
     const branchNote = note("open-branch", card.branch), folderNote = note("open-folder", folder);
     // One reason that blocks both the branch and the folder is said once, under the folder.
@@ -577,7 +592,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   // Background boards change text in place, so open explanations, focus and scroll stay where they are.
   function updatesClient() {
     const u = updates;
-    return { boardError, disconnected: u.disconnected, invalid: u.invalid, lastValidAt: u.lastValidAt, recovered: u.recovered, requestFailure: u.requestFailure, retrying: u.retrying, waiting: u.waiting, resolvedProblem: u.resolvedProblem };
+    return { boardError, mac, disconnected: u.disconnected, invalid: u.invalid, lastValidAt: u.lastValidAt, recovered: u.recovered, requestFailure: u.requestFailure, retrying: u.retrying, waiting: u.waiting, resolvedProblem: u.resolvedProblem };
   }
   function renderConnection() {
     // A source marked recovered by Check again stops counting as recovered once a later board shows a new problem for it.
@@ -630,7 +645,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (document.activeElement !== $("visualEffects") && !pending.has("pref:visualEffects")) $("visualEffects").value = prefs.visualEffects || "windows";
     $("visualEffects").disabled = !board;
     for (const id of ["needsSound","finishedSound"])
-      if (document.activeElement !== $(id)) $(id).value = prefs[id] ?? "";
+      if (document.activeElement !== $(id)) selectSound($(id), prefs[id] ?? "");
     renderTimingRows();
     text($("source-note"), recordsNote(board));
     visible($("perf"), Boolean(board));
@@ -730,7 +745,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   const changedPins = new Map(), pinEffects = new Map();
   function highlightPins() {
     for (const [id,lane] of changedPins) {
-      const node = cards.get(id)?.node;
+      const node = cards.get(pinKey(id))?.node;
       if (!node?.matches("#list-pinned > article") || node.dataset.lane !== lane) continue;
       for (const effect of pinEffects.get(id) || []) effect.cancel();
       const style = getComputedStyle(node), color = style.getPropertyValue("--c"), border = style.borderColor;
@@ -812,7 +827,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     sessionMove = false;
     // Scrolled down, a redraw keeps the card being read in place (focused, under the pointer, or in the middle of the window) before any glide. See docs/ux/motion.md.
     const restoreScroll = live ? captureScroll() : null;
-    const focused = document.activeElement;
+    const focused = focusOrigin();
     renderConnection(); renderSettings();
     if (state.board) { renderBoard(); renderActivity(); renderDetail(); renderPalette(); }
     else if (boardError) text($("placeholder"), updatesView.boardText);
@@ -822,9 +837,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     restoreScroll?.();
     if (before) glide(before);
     if (changedPins.size) highlightPins();
-    if (focused && focused !== document.body && document.activeElement === document.body) {
-      (focused.isConnected && focused.getClientRects().length ? focused : topDialog()?.querySelector('[data-cmd="close"], input') || $("search")).focus({ preventScroll: true });
-    }
+    if (focused.trigger && focused.trigger !== document.body && document.activeElement === document.body) restoreFocus(focused);
     if (state.board) measure("render.update", performance.now() - started, { cards: state.board.cards.length });
     // A message posted inside the drawing frame runs once that frame has rendered, so the acknowledgment asks for no extra frame.
     if (perf.ackFrom && live) { perf.ackDrawn = perf.ackFrom; perf.ackFrom = 0; perf.ack.port2.postMessage(0); }
@@ -914,27 +927,43 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     } catch { notify(copying ? "Could not copy. Refresh the board and try again." : "Could not open this destination. Refresh the board and check its details."); }
     finally { if (copying) pending.delete(lock); else setTimeout(() => pending.delete(lock), 900); }
   }
-  function show(dialog, trigger) {
+  // A live update can replace the opener inside a card before the dialog closes.
+  function focusOrigin(trigger = document.activeElement) {
+    const card = trigger?.closest(".card");
+    return {trigger, id:card?.dataset.id ?? trigger?.dataset.related, group:card?.closest(".group")?.dataset.group};
+  }
+  function show(dialog, back) {
     if (dialog.open) return;
-    returnTo.set(dialog, trigger || document.activeElement);
+    returnTo.set(dialog, back);
     const toast = $("toast"); visible(toast, false);
     // Flyouts do not need to make every board card inert when they open.
     if (dialog.popover) { dialog.show(); dialog.showPopover(); }
     else dialog.showModal();
   }
-  function details(id, key, trigger) {
+  function restoreFocus({trigger, id, group} = {}) {
+    if (trigger?.isConnected && trigger.getClientRects().length) return trigger.focus({preventScroll:true});
+    if (id) {
+      const ordinary = cards.get(id)?.node, shortcut = cards.get(pinKey(id))?.node;
+      const next = (group === "pinned" ? [shortcut, ordinary] : [ordinary, shortcut]).find(node => node?.isConnected);
+      const title = next?.querySelector(".session-title"), link = readySessionLink(id);
+      const target = group === "ready" ? link ?? title : title ?? link;
+      if (target) return target.focus({preventScroll:true});
+    }
+    (topDialog()?.querySelector('[data-cmd="close"], input') || $("search")).focus({preventScroll:true});
+  }
+  function details(id, key, back) {
     if (!id) return;
     setSessionFind(false);
     state.detail = { id, key, item: key && state.events.find(e => e.key === key) }; detailSignature = null;
-    show($("detail"), trigger); renderDetail(); $("detail-scroll").scrollTop = 0;
+    show($("detail"), back); renderDetail(); $("detail-scroll").scrollTop = 0;
     markRead(key);
   }
   function openPalette(trigger) {
     const palette = $("palette"), input = $("palette-input");
     if (palette.open) { input.focus(); input.select(); return; }
     // Closing a drawer first returns focus to the board control that opened it, not to the closed drawer.
-    let back = trigger || document.activeElement;
-    for (const dialog of document.querySelectorAll("dialog[open]")) { if (dialog.contains(back)) back = returnTo.get(dialog) || back; dialog.close(); }
+    let back = focusOrigin(trigger);
+    for (const dialog of document.querySelectorAll("dialog[open]")) { if (dialog.contains(back.trigger)) back = returnTo.get(dialog) || back; dialog.close(); }
     input.value = ""; paletteIndex = 0; paletteIds = []; paletteSignature = null;
     show(palette, back); renderPalette(); input.focus();
   }
@@ -969,10 +998,24 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   function choosePalette(index, open) {
     const palette = $("palette"), card = state.byId.get(paletteIds[index]);
     if (!card) return;
-    const back = returnTo.get(palette);
+    let back = returnTo.get(palette);
     palette.close();
-    if (open && allowed(card, "open-session")) void launch("open-session", card);
-    else details(card.id, null, back);
+    if (open && allowed(card, "open-session")) return void launch("open-session", card);
+    const group = pinDestinations.get(card.id);
+    if (group) {
+      const {toggle} = sections.get(group);
+      if (toggle.getAttribute("aria-expanded") !== "true") {
+        (state.query ? searchFolds : folds).set(group, true);
+        draw(); saveView();
+      }
+      const target = group === "ready" ? readySessionLink(card.id) : cards.get(card.id)?.node.querySelector(".session-title");
+      if (target?.isConnected) {
+        target.scrollIntoView({block:"center"});
+        target.focus({focusVisible:true,preventScroll:true});
+        back = focusOrigin(target);
+      }
+    }
+    details(card.id, null, back);
   }
   function setStatus(id) { state.status = id; draw(); saveView(); $("workspace").scrollTop = 0; }
   function resetSearch(search) {
@@ -1028,17 +1071,23 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   function chooseScope(all) {
     for (const dialog of document.querySelectorAll("dialog[open]")) {
-      returnTo.set(dialog, $("search")); dialog.close();
+      returnTo.set(dialog, focusOrigin($("search"))); dialog.close();
     }
     $("scope-options").hidePopover(); updateScope(all);
     runBoardSearch(); saveView(); $("workspace").scrollTop = 0; $("search").focus(); $("search").select();
   }
+  const narrowSearch = matchMedia("(width < 560px)");
+  function searchPrompt() {
+    $("search").placeholder = narrowSearch.matches ? "Find…" : wide ? "Find text…" : "Find session titles…";
+  }
+  narrowSearch.addEventListener("change", searchPrompt);
+  searchPrompt();
   function updateScope(all) {
     wide = all;
     text($("scope-label"), all ? "All text" : "Titles");
     const label = all ? "Search all available text" : "Find session titles";
     attr($("scope"), "aria-label", `Search scope: ${all ? "All available text" : "Titles"}`);
-    attr($("search"), "aria-label", label); $("search").placeholder = all ? "Find text…" : "Find session titles…";
+    attr($("search"), "aria-label", label); searchPrompt();
     text($("search-key"), shortcut(all ? "Shift F" : "F"));
     for (const button of $("scope-options").querySelectorAll("button")) attr(button, "aria-pressed", all === (button.dataset.cmd === "find-all"));
   }
@@ -1110,14 +1159,14 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       state.status = "all"; state.locations.clear(); state.projects.clear(); state.chats = false; state.withPr = false;
       draw(); saveView(); ($("filter-options").matches(":popover-open") ? $("filter-search") : $("search")).focus(); return;
     }
-    if (cmd === "find-match" && card) { details(id, null, button); setSessionFind(true, state.query); return; }
+    if (cmd === "find-match" && card) { details(id, null, focusOrigin(button)); setSessionFind(true, state.query); return; }
     if (cmd === "close") { button.closest("dialog").close(); return; }
     if (cmd === "tip") { showTip(button); return; }
     if (cmd === "open-pull") {
       const pullId = button.closest("[data-pull]").dataset.pull;
       void post("ready-pull/open",{id:pullId}).then(()=>notify("Open request sent."),()=>notify("Could not open this pull request. Refresh the board and try again.")); return;
     }
-    if (cmd === "related") { details(button.dataset.related,null,button); return; }
+    if (cmd === "related") { details(button.dataset.related, null, focusOrigin(button)); return; }
     if (cmd === "palette" || cmd === "refresh") {
       const more = $("board-actions").matches(":popover-open");
       if (more) $("board-actions").hidePopover();
@@ -1128,12 +1177,12 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (cmd === "read-all") { void change("inbox/read", { all: true }, "Notifications marked read."); return; }
     if (cmd === "read") { markRead(key); return; }
     if (cmd === "details" || (!cmd && row?.matches("article") && !target.closest("button, summary, input, .pr-text") && !window.getSelection()?.toString())) {
-      details(id, key, button || row.querySelector(".details-link")); return;
+      details(id, key, focusOrigin(button || row.querySelector(".details-link"))); return;
     }
     if (!card || !cmd) return;
     if (Object.hasOwn(actionLabels, cmd)) {
       if (allowed(card, cmd)) void launch(cmd, card, key);
-      else if (cmd === "open-session" && !$("detail").open) details(id, key, button);
+      else if (cmd === "open-session" && !$("detail").open) details(id, key, focusOrigin(button));
       else notify("This action is no longer available.");
     } else if (cmd === "pin") {
       const pinned = !state.pins.has(id);
@@ -1152,18 +1201,19 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     });
     dialog.addEventListener("close", () => {
       if (dialog.open) return;
+      const back = returnTo.get(dialog);
+      returnTo.delete(dialog);
       if (dialog.matches(":popover-open")) dialog.hidePopover();
       if (dialog === $("detail") && !dialog.open) { setSessionFind(false); state.detail = null; detailSignature = null; }
       if (dialog === $("settings")) aboutPoll();
       if (dialog.contains($("toast"))) { visible($("toast"), false); document.body.append($("toast")); }
       if ((topDialog() && !dialog.classList.contains("confirm")) || (dialog.popover && document.activeElement !== document.body && !dialog.contains(document.activeElement))) return;
-      const trigger = returnTo.get(dialog), fallback = $("search");
-      (trigger?.isConnected && trigger.getClientRects().length ? trigger : fallback).focus({ preventScroll: true });
+      restoreFocus(back);
     });
   }
-  $("activity-button").onclick = event => { show($("activity"), event.currentTarget); if (state.board) renderActivity(); };
+  $("activity-button").onclick = event => { show($("activity"), focusOrigin(event.currentTarget)); if (state.board) renderActivity(); };
   let soundAction = 0;
-  $("settings-button").onclick = event => { show($("settings"), event.currentTarget); renderSettings(); void loadSounds(++soundAction); aboutPoll(); };
+  $("settings-button").onclick = event => { show($("settings"), focusOrigin(event.currentTarget)); renderSettings(); void loadSounds(++soundAction); aboutPoll(); };
   $("filter-options").addEventListener("toggle", event => attr($("choose-filters"), "aria-expanded", event.newState === "open"));
   function filtersChanged() { draw(); saveView(); }
   for (const [kind,list,selected] of [["location","locations","locations"],["project","projects","projects"]]) $(list).onchange = e => {
@@ -1265,7 +1315,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       $("perf-preview-text").textContent = preview.text;
       const range = preview.intervals ? ` from ${new Date(preview.start).toLocaleString()} to ${new Date(preview.end).toLocaleString()}` : "";
       perfMessage($("perf-export-message"), `${preview.intervals} saved ${preview.intervals === 1 ? "interval" : "intervals"}${range}, ${(preview.bytes / 1024).toFixed(1)} KiB.`);
-      show($("perf-export-dialog"), button);
+      show($("perf-export-dialog"), focusOrigin(button));
     } catch { perfMessage($("perf-message"), "The performance report could not be prepared.", true); }
     finally { pending.delete("perf-export"); button.disabled = false; }
   };
@@ -1279,7 +1329,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     } catch (error) { perfMessage($("perf-export-message"), error.detail || "The performance report was not saved.", true); }
     finally { pending.delete("perf-save"); $("perf-save").disabled = false; }
   };
-  $("perf-clear").onclick = e => show($("perf-clear-dialog"), e.currentTarget);
+  $("perf-clear").onclick = e => show($("perf-clear-dialog"), focusOrigin(e.currentTarget));
   $("perf-clear-confirm").onclick = async () => {
     if (pending.has("perf-clear")) return;
     pending.add("perf-clear"); $("perf-clear-confirm").disabled = true;
@@ -1335,6 +1385,18 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   function soundNote(action, message) {
     if (action === soundAction) text($("sound-note"), message);
   }
+  function selectSound(select, value) {
+    select.value = value;
+    const choice = select.selectedOptions[0]?.text;
+    if (!choice) {
+      select.removeAttribute("data-tip");
+      if (tipOwner === select) hideTip();
+      return;
+    }
+    if (choice === select.dataset.tip) return;
+    attr(select, "data-tip", choice);
+    if (tipOwner === select || (!tipOwner && select.matches(":hover, :focus"))) showTip(select);
+  }
   async function loadSounds(action) {
     try {
       const {choices,note} = await post("sounds");
@@ -1343,13 +1405,14 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         if (selected === "custom") values.push({value:"custom",label:"Selected sound file"});
         else if (selected && !values.some(c => c.value === selected)) values.push({value:selected,label:`${selected} (missing)`});
         $(key).replaceChildren(...values.map(c => element("option",{value:c.value},c.label)), element("option",{value:"pick"},"Choose a sound file…"));
-        $(key).value = selected;
+        selectSound($(key), selected);
       }
       soundNote(action, note || "A missing sound uses a Windows sound instead.");
     } catch { soundNote(action, "Sound choices could not be read. Reopen the menu to try again."); }
   }
   for (const key of ["needsSound","finishedSound"]) $(key).onchange = async e => {
     const action = ++soundAction;
+    selectSound(e.target, e.target.value);
     if (e.target.value === "pick") {
       try { await post("sound/pick",{key}); } catch { notify("Could not select the sound file."); }
     } else await setPref(key,e.target.value);
@@ -1366,7 +1429,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   };
   document.querySelectorAll(".windows-only").forEach(node => visible(node, /win/i.test(navigator.userAgentData?.platform || navigator.platform)));
   let dragging = null;
-  let tipOwner = null, pressedIcon = null;
+  let tipOwner = null, pressedIcon = null, pressedPin = null;
   function hideTip() {
     $("board-tooltip").hidePopover(); visible($("board-tooltip"),false);
     tipOwner?.removeAttribute("aria-describedby"); tipOwner = null;
@@ -1377,9 +1440,11 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const tip = $("board-tooltip"); tipOwner = owner;
     attr(owner,"aria-describedby","board-tooltip"); text(tip,owner.dataset.tip);
     visible(tip,true); tip.showPopover();
-    const r = owner.getBoundingClientRect();
+    const soundRow = owner.matches("#needsSound, #finishedSound") && owner.closest(".menu-row");
+    const r = (soundRow || owner).getBoundingClientRect();
+    const above = r.top-tip.offsetHeight-5;
     tip.style.left = `${Math.max(4,Math.min(innerWidth-tip.offsetWidth-4,r.left))}px`;
-    tip.style.top = `${r.bottom+tip.offsetHeight+6<innerHeight ? r.bottom+5 : Math.max(4,r.top-tip.offsetHeight-5)}px`;
+    tip.style.top = `${(soundRow && above>=4) || r.bottom+tip.offsetHeight+6>=innerHeight ? Math.max(4,above) : r.bottom+5}px`;
   }
   for (const name of ["pointerover","focusin"]) document.addEventListener(name,e=>{const b=e.target.closest?.("[data-tip]"); if(b) showTip(b);});
   for (const name of ["pointerout","focusout"]) document.addEventListener(name,e=>{
@@ -1391,6 +1456,8 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   },true);
   document.addEventListener("keydown",e=>{if(e.key==="Escape" && tipOwner) hideTip();});
   document.addEventListener("pointerdown",e=>{
+    pressing = true;
+    pressedPin = e.target.closest?.("#list-pinned > article");
     const b = e.target.closest?.("[data-tip]");
     pressedIcon = b?.closest("article[draggable=true]") || null;
     if (pressedIcon) pressedIcon.draggable=false;
@@ -1481,7 +1548,8 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   $("groups").ondragstart = e => {
     const pin = e.target.closest("#list-pinned > .card");
     if (!pin) return;
-    if (pressedIcon === pin) {e.preventDefault(); return;}
+    // A live glide can put another card under the press point before Chromium starts the drag.
+    if (pin !== pressedPin || pressedIcon === pin) {e.preventDefault(); return;}
     hideTip(); dragging = pin.dataset.id; e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain",dragging);
   };
@@ -1517,8 +1585,12 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     text($("search-key"), "\u2318 F"); text($("palette-key"), "\u2318 K");
     text($("palette-hint"), "Enter opens details. \u2318 Enter opens the session.");
   }
-  function release() { pressing = false; if (pressedIcon?.matches("#list-pinned > article")) pressedIcon.draggable=true; pressedIcon=null; if (drawPending) scheduleDraw(); }
-  document.addEventListener("pointerdown", () => { pressing = true; }, true);
+  function release() {
+    pressing = false; pressedPin = null;
+    if (pressedIcon?.matches("#list-pinned > article")) pressedIcon.draggable = true;
+    pressedIcon = null;
+    if (drawPending) scheduleDraw();
+  }
   window.addEventListener("pointerup", release, true);
   window.addEventListener("pointercancel", release, true);
   window.addEventListener("blur", release);

@@ -6,7 +6,7 @@ For 0.1.6 the intervals below are defaults. The board reads them, and the Still 
 
 ## Decision
 
-Hover over or focus the Live control in the header for a short summary; select it, or its arrow, to open the Board updates panel. The panel shows session reading and pull-request checking separately. For session reading, and for each GitHub host, it keeps the last attempt, the last success and the current failure apart, so a failure never hides when the last good result arrived. The board scan time is not taken as proof that a read worked; with no success the panel says No successful check recorded. A cause such as an authentication failure, access denial or a timed-out command is named only when it was recorded, and a host is named only when it is known.
+Hover over or focus the Live control in the header for a short summary; select it, or its arrow, to open the Board updates panel. The panel shows session reading and pull-request checking separately. For session reading, and for each GitHub host, it keeps the last attempt, the last success and the current failure apart, so a failure never hides when the last good result arrived. The board scan time is not taken as proof that a read worked; with no success the panel says No successful check recorded. Name only recorded causes: a command that could not start, authentication failure, access denial or timeout. Name only known hosts. A missing GitHub command line is different: Control Tower searches only at startup, so a new installation requires a restart, not Check again.
 
 A change to a session file normally updates the board directly. The reader also checks for missed changes every minute and rereads all sessions every ten minutes, by default; both are saved settings. Before the first result, the control says Reading instead of displaying the current clock time or zero counts.
 
@@ -23,3 +23,9 @@ On 24 November 2026, Gabo said the checking banner moved the screen and was disr
 ## Samples
 
 The [Live panel](assets/live-panel.png) is the approved historical placement sample, kept unchanged. The current panel also contains pull-request progress and failure details. Go to and Refresh stay next to search when they fit; both are in the actions menu in a narrow window.
+
+## Review record
+
+**21 December 2026, finished.** See the [board review](cards.md#review-record) for narrow search with both notification marks and the [Board updates review](board-updates.md#review-record) for the command line warnings. Neither review called for a change to the check intervals.
+
+**18 December 2026, proposed.** [Narrow search](assets/narrow-search.html) and [GitHub command line failures](assets/board-updates-0.1.6.html). See the [combined review and recheck](assets/board-display-review.html#review).

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound names in Alerts and sounds | Control Tower</title>
+<style>
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1925;
+  --page: radial-gradient(85% 70% at 0% 6%, rgba(54, 158, 177, .34), transparent 76%), radial-gradient(73% 80% at 100% 30%, rgba(124, 112, 190, .26), transparent 76%), linear-gradient(135deg, #12293b, #172b40 55%, #132232);
+  --surface: rgba(26, 48, 65, .56);
+  --card: rgba(53, 87, 109, .56);
+  --border: rgba(166, 214, 235, .26);
+  --text: #f4faff;
+  --muted: #c4dbe8;
+  --faint: #bad1df;
+  --needs: #f09a97;
+  --failed: #ff9b9b;
+  --done: #8edbb2;
+  --waiting: #c5b2ee;
+  --archive: #e7c181;
+  --accent: #9cddf5;
+  --popover: #1b3447;
+  --pr-open: #7fe0a6;
+  --shadow: 0 6px 20px rgba(6, 18, 30, .20), inset 0 1px rgba(204, 241, 255, .20);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #dde8f2;
+  --page: radial-gradient(85% 70% at 2% 4%, rgba(103, 176, 230, .32), transparent 76%), radial-gradient(72% 78% at 100% 32%, rgba(175, 149, 220, .24), transparent 76%), linear-gradient(140deg, #f8fcff, #e6f0fa 60%, #f7f9ff);
+  --surface: rgba(255, 255, 255, .50);
+  --card: rgba(255, 255, 255, .56);
+  --border: rgba(53, 94, 135, .23);
+  --text: #172e43;
+  --muted: #3b536b;
+  --faint: #485e75;
+  --needs: #ad4354;
+  --failed: #b42332;
+  --done: #227047;
+  --waiting: #7252a0;
+  --archive: #80591f;
+  --accent: #175f8d;
+  --popover: #f8fcff;
+  --pr-open: #1c7a45;
+  --shadow: 0 5px 18px rgba(43, 82, 122, .08), inset 0 1px rgba(255, 255, 255, .93);
+}
+[data-theme="breeze"] {
+  color-scheme: light;
+  --bg: #cde8e0;
+  --page: radial-gradient(86% 76% at 0% 6%, rgba(53, 182, 170, .37), transparent 76%), radial-gradient(72% 80% at 100% 32%, rgba(89, 169, 207, .27), transparent 76%), linear-gradient(145deg, #f0fcf8, #dbf2ee 58%, #f2faf3);
+  --surface: rgba(245, 255, 252, .45);
+  --card: rgba(249, 255, 253, .54);
+  --border: rgba(34, 114, 109, .24);
+  --text: #163b3b;
+  --muted: #315958;
+  --faint: #3c6062;
+  --needs: #ac4352;
+  --failed: #b42332;
+  --done: #186d4d;
+  --waiting: #705595;
+  --archive: #77591e;
+  --accent: #116967;
+  --popover: #f2fcf8;
+  --pr-open: #176c46;
+  --shadow: 0 5px 18px rgba(18, 94, 91, .09), inset 0 1px rgba(255, 255, 255, .94);
+}
+
+* { box-sizing:border-box }
+body { margin:0; color:var(--text); background:var(--bg); font:14px/1.45 "Segoe UI Variable","Segoe UI",system-ui,sans-serif }
+main { max-width:1045px; margin:auto; padding:24px 32px }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:24px; line-height:1.25 }
+h2 { font-size:17px }
+h3 { font-size:15px }
+main > p { max-width:76ch; margin-block:8px; color:var(--muted) }
+a { color:var(--accent); text-underline-offset:3px }
+nav,.controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin-block:16px }
+.controls { border-block:1px solid var(--border); padding:12px 0 }
+.controls label { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:100% }
+button,input,select { font:inherit; color:inherit; min-width:0 }
+button,select { background:var(--card); border:1px solid var(--border); border-radius:10px; height:36px; padding:0 12px; max-width:100%; cursor:pointer }
+option { background:var(--popover) }
+button:hover,select:hover { border-color:var(--accent) }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+svg { display:inline-block; vertical-align:middle; width:16px; height:16px; flex:none }
+.note { color:var(--muted); font-size:13px }
+.scroll { overflow:auto; padding-block:4px }
+.window { width:981px; height:760px; container-type:inline-size; margin:auto; border-radius:14px; background:var(--page); overflow:auto; scrollbar-width:thin }
+.pair { min-height:100%; align-content:start }
+.window.minimum { width:450px; height:420px; border-radius:10px }
+.window:focus-visible { outline-offset:-2px }
+.pair { display:grid; gap:22px; padding:20px; justify-content:center; align-items:start }
+.sample { min-width:0; max-width:100% }
+.sample > h3 { margin-bottom:8px; color:var(--muted); font-size:14px; font-weight:600 }
+.after > h3 { color:var(--accent) }
+.pane { background:var(--popover); box-shadow:var(--shadow); border:1px solid var(--border); border-radius:14px; overflow-wrap:anywhere }
+.square { width:36px; padding:0; flex:none; display:inline-grid; place-items:center }
+.line { display:flex; align-items:center; gap:8px }
+.end { margin-left:auto }
+.link { color:var(--accent); font-weight:600 }
+#rules { margin-top:18px }
+@container (max-width:760px) { .pair { gap:14px; padding:12px } }
+@container (max-width:560px) { .pair { grid-template-columns:1fr; padding:10px } }
+@media(max-width:760px) { main { padding:16px 12px } }
+@media(max-width:560px) { main { padding:12px 0 } main > :not(.scroll) { margin-inline:12px } h1 { font-size:21px } }
+@media(forced-colors:active) { .pane,.card,button,input,select { border-color:CanvasText } }
+
+.pair { grid-template-columns:repeat(2,433px) }
+.pane { padding:18px 30px 18px 18px }
+.pane h4 { margin:0 0 12px; font-size:16px }
+.sound,.alert { display:flex; align-items:center; gap:8px; margin-block:9px; font-weight:550 }
+.alert { min-height:32px; justify-content:space-between }
+.alert input { accent-color:var(--accent); width:16px; height:16px; margin:0 }
+.sound select { flex:1 1 90px; max-width:60% }
+.sound { position:relative }
+.sound:has(select:focus-visible)::before { content:attr(data-choice); position:absolute; bottom:calc(100% + 6px); left:0; max-width:100%; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--popover); box-shadow:var(--shadow); font-size:13px; font-weight:400 }
+.before .sound::before { display:none }
+.note + .note { margin-top:9px }
+@container (max-width:760px) { .pair { grid-template-columns:minmax(0,414px) } }
+@container (max-width:559px) {
+  .after .sound { display:grid; grid-template-columns:1fr auto; gap:4px 8px }
+  .after select { grid-column:1 / -1; grid-row:2; width:100%; max-width:none }
+  .after button { grid-column:2; grid-row:1 }
+}
+
+</style>
+</head>
+<body>
+<main>
+<h1>Sound names in Alerts and sounds <span class="note">(not built)</span></h1>
+<p>Below 560 px, each sound gets a full row. Hover over a proposed list or press Tab to reach it and read the entire selected option. Choose another sound to change the text.</p>
+<nav aria-label="Contents"><strong>Contents</strong></nav>
+<h2 id="compare">Comparison</h2>
+<div class="controls">
+  <label>Theme<select id="theme"><option value="light">Light</option><option value="dark" selected>Dark</option><option value="breeze">Cool Breeze</option></select></label>
+  <label>Window<select id="size"><option value="normal">981 by 760 px</option><option value="minimum">450 by 420 px</option></select></label>
+
+  <a href="#before">See before</a><a href="#after">See after</a>
+</div>
+<div class="scroll">
+<div class="window" tabindex="0" role="region" aria-label="Comparison">
+<div class="pair">
+  <section id="before" class="sample before"><h3>Before</h3>
+<div class="pane"><h4>Alerts and sounds</h4>
+<label class="alert">Needs you alerts<input type="checkbox" checked></label>
+  <div class="sound"><label for="old0">Needs you sound</label>
+  <select id="old0"><option>Windows: Workshop task finished.wav</option><option>Selected sound file</option><option>None</option><option>Workshop.wav (missing)</option></select>
+  <button class="square" aria-label="Play Needs you sound"><svg class="play" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 13 8-13 8z"/></svg></button></div>
+<label class="alert">Finished turn alerts<input type="checkbox"></label>
+  <div class="sound"><label for="old1">Finished sound</label>
+  <select id="old1"><option>Windows: Workshop task finished.wav</option><option selected>Selected sound file</option><option>None</option><option>Workshop.wav (missing)</option></select>
+  <button class="square" aria-label="Play Finished sound"><svg class="play" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 13 8-13 8z"/></svg></button></div>
+<p class="note">Alerts play only when this window is not active. Notifications keeps the history even when alerts are off.</p>
+<p class="note" role="status">A missing sound uses a Windows sound instead.</p></div>
+  </section>
+  <section id="after" class="sample after"><h3>After</h3>
+<div class="pane"><h4>Alerts and sounds</h4>
+<label class="alert">Needs you alerts<input type="checkbox" checked></label>
+  <div class="sound"><label for="next0">Needs you sound</label>
+  <select id="next0"><option>Windows: Workshop task finished.wav</option><option>Selected sound file</option><option>None</option><option>Workshop.wav (missing)</option></select>
+  <button class="square" aria-label="Play Needs you sound"><svg class="play" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 13 8-13 8z"/></svg></button></div>
+<label class="alert">Finished turn alerts<input type="checkbox"></label>
+  <div class="sound"><label for="next1">Finished sound</label>
+  <select id="next1"><option>Windows: Workshop task finished.wav</option><option selected>Selected sound file</option><option>None</option><option>Workshop.wav (missing)</option></select>
+  <button class="square" aria-label="Play Finished sound"><svg class="play" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 13 8-13 8z"/></svg></button></div>
+<p class="note">Alerts play only when this window is not active. Notifications keeps the history even when alerts are off.</p>
+<p class="note" role="status">A missing sound uses a Windows sound instead.</p></div>
+  </section>
+</div>
+</div>
+</div>
+<h2 id="rules">Display rules</h2>
+<p>A custom selection says “Selected sound file”. The board never receives its file name. Play in these examples only changes the message, without playing audio.</p>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const preview = document.querySelector(".window");
+for (const heading of document.querySelectorAll("main > h2")) {
+  const link = document.createElement("a");
+  link.href = "#" + heading.id;
+  link.textContent = heading.textContent;
+  document.querySelector("nav").append(link);
+}
+get("theme").onchange = () => document.documentElement.dataset.theme = get("theme").value;
+get("size").onchange = () => {
+  preview.classList.toggle("minimum", get("size").value === "minimum");
+  preview.scrollTop = 0;
+  preview.parentElement.scrollLeft = 0;
+};
+get("size").value = "minimum";
+get("size").onchange();
+for (const row of document.querySelectorAll(".sound")) {
+  const list = row.querySelector("select"), note = row.parentElement.querySelector("[role=status]");
+  list.onchange = () => {
+    if (list.closest(".after")) row.dataset.choice = list.title = list.value;
+    note.textContent = "A missing sound uses a Windows sound instead.";
+  };
+  list.onchange();
+  row.querySelector("button").onclick = () => {
+    note.textContent = list.value === "None" ? "No sound is selected." :
+      list.value.endsWith("(missing)") ? "The selected sound could not be played. Choose another sound." : "Playing the selected sound.";
+  };
+}
+</script>
+</body>
+</html>

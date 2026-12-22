@@ -38,7 +38,7 @@
     </div>
     <div class="search-box">
       <span data-icon="find"></span>
-      <input id="search" name="find" type="search" aria-label="Find session titles" placeholder="Find session titles…" maxlength="512" autocomplete="off" spellcheck="false">
+      <input id="search" name="find" type="search" aria-label="Find session titles" placeholder="Find…" maxlength="512" autocomplete="off" spellcheck="false">
       <kbd id="search-key" aria-hidden="true">Ctrl F</kbd>
       <button id="scope" type="button" popovertarget="scope-options" aria-label="Search scope: Titles" title="Choose what to search"><span id="scope-label">Titles</span><span data-icon="chevron"></span></button>
     </div>
@@ -211,7 +211,7 @@
   <dialog id="perf-clear-dialog" class="confirm" aria-labelledby="perf-clear-title">
     <h2 id="perf-clear-title">Clear saved measurements?</h2>
     <p class="note">This removes performance measurements only. It does not remove preferences or Copilot records.</p>
-    <div class="dialog-actions"><button type="button" class="quiet-button" data-cmd="close">Cancel</button><button type="button" class="quiet-button primary" id="perf-clear-confirm">Clear measurements</button></div>
+    <div class="dialog-actions"><button type="button" class="quiet-button" data-cmd="close">Cancel</button><button type="button" class="quiet-button danger" id="perf-clear-confirm">Clear measurements</button></div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-atomic="true" hidden></div>
   <div id="board-tooltip" role="tooltip" popover="manual" hidden></div>

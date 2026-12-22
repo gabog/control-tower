@@ -5,9 +5,11 @@ import { feedbackText, stillWaitingText, timingText } from "../../board/board-up
 // The approved mock holds the exact words for every state; the pilot compares the real window with it.
 async function mockCatalogue() {
   const html = await readFile(new URL("../../docs/ux/assets/board-updates-0.1.6.html", import.meta.url), "utf8");
-  const start = html.indexOf("const common="), end = html.indexOf("};", html.indexOf("const warningImpacts=")) + 2;
-  if (start < 0 || end < 2) throw new Error("The board updates mock no longer holds its state catalogue");
-  return new Function(`${html.slice(start, end)};return {common,cases,warningImpacts}`)();
+  const start = html.indexOf("const common="), end = html.indexOf("function baseData(");
+  if (start < 0 || end <= start) throw new Error("The board updates mock no longer holds its state catalogue");
+  return new Function("$", `${html.slice(start, end)}
+    for (const key of commandExamples) Object.assign(cases[key], commandDetails(key));
+    return {common,cases,warningImpacts}`)(id => id === "version" ? {selectedIndex:1} : {value:process.platform === "darwin" ? "macOS" : "Windows"});
 }
 
 // The mock's times are fixed examples, so only the wording around them can match.
@@ -51,6 +53,8 @@ export async function updateStates({ page, cdp, base, pulls, refresh, update, ch
     account: now => { base.pullStatus = outcome("account", now); },
     discovery: now => { base.pullStatus = outcome("discovery", now, { checkedAt: now - 420000, discovery: { cause: "" } }); },
     cli: now => { base.pullStatus = outcome("cli", now); },
+    start: now => { base.pullStatus = outcome("failed", now, {hosts:[{name:"github.com", failure:"list", cause:"start", successAt:0}]}); },
+    mixed: now => { states.start(now); base.pullStatus.hosts.push({name:"example.ghe.com", failure:"account", cause:"auth", successAt:now-360000}); },
     session: now => { base.sessionRead = failedSession(now); },
     database: () => { Object.assign(base, { desktopDbStatus: "unavailable", desktopDbReason: "The session database could not be opened." }); },
     duplicates: () => { base.desktopDbDuplicates = 2; },
@@ -136,9 +140,8 @@ export async function updateStates({ page, cdp, base, pulls, refresh, update, ch
   const fits = (g, box) => !box || (box.x >= 0 && box.y >= 0 && box.right <= g.width + 1 && box.bottom <= g.height + 1);
   const anchors = {};
   const hover = async () => {
-    const box = await loc("#connection").boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height + 220); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.waitForFunction(() => document.querySelector("#updates-tip:popover-open") !== null);
+    await loc("#connection").hover();
+    await page.waitForFunction(() => document.querySelector("#connection:hover") && document.querySelector("#updates-tip:popover-open"));
   };
   const openPanel = async () => { if (!await page.evaluate(() => document.querySelector("#updates-panel:popover-open") !== null)) await loc("#connection").click(); await page.waitForFunction(() => document.querySelector("#updates-panel:popover-open") !== null); };
   const away = () => page.mouse.move(2, 400);
@@ -184,6 +187,51 @@ export async function updateStates({ page, cdp, base, pulls, refresh, update, ch
     }
     await leave(key);
   };
+  const checkRetryButton = async () => {
+    const button = loc("#updates-retry"), calls = refresh.calls;
+    const colours = selector => button.evaluate((n, state) => {
+      n.getAnimations().forEach(a => a.finish());
+      if (!n.matches(state)) return null;
+      // In high contrast a translucent hover fill can look identical to the solid system colour.
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const paint = colour => {
+        ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data.join();
+      };
+      paint(getComputedStyle(n.closest(".updates-panel")).backgroundColor);
+      const style = getComputedStyle(n), fill = paint(style.backgroundColor), label = paint(style.color);
+      return label !== fill ? `${label} on ${fill}` : null;
+    }, selector);
+    const cancelled = async input => {
+      await frames();
+      check(await button.isVisible() && await button.isEnabled() && refresh.calls === calls, `Cancelling ${input} closed the panel or started a retry`);
+    };
+    const normal = await colours(":enabled:not(:hover, :active)");
+    check(normal, "Check again needs a visible label before interaction");
+    await loc("#updates-timing summary").focus(); await page.keyboard.press("Tab");
+    check(await button.evaluate(n => {
+      const style = getComputedStyle(n), box = n.getBoundingClientRect(), footer = n.closest("footer").getBoundingClientRect();
+      const outline = parseFloat(style.outlineWidth);
+      const room = Math.min(box.left - footer.left, footer.right - box.right, box.top - footer.top, footer.bottom - box.bottom);
+      return n.matches(":focus-visible") && outline > 0 && room >= outline + parseFloat(style.outlineOffset);
+    }), "Check again lost part of its keyboard focus outline");
+    await page.keyboard.down("Space");
+    try {
+      check(await colours(":focus-visible:active:not(:hover)") === normal, "Check again lost its label or fill while holding Space");
+    } finally {
+      await button.blur(); await page.keyboard.up("Space");
+    }
+    await cancelled("Space");
+    await button.hover();
+    check(await colours(":hover:not(:active)") === normal, "Check again lost its label or fill on hover");
+    await page.mouse.down();
+    try {
+      check(await colours(":hover:active") === normal, "Check again lost its label or fill while holding the mouse button");
+    } finally {
+      await loc("#updates-close").hover(); await page.mouse.up();
+    }
+    await cancelled("the mouse press");
+  };
   // Keyboard: Tab to the control shows the summary at once, Enter opens the panel on Close, Escape closes it and returns focus.
   const keyboard = async (key, theme, size = "") => {
     const name = `updates-${key}-${theme}${size && `-${size}`}`;
@@ -193,7 +241,9 @@ export async function updateStates({ page, cdp, base, pulls, refresh, update, ch
     await page.keyboard.press("Enter"); await page.waitForFunction(() => document.activeElement?.id === "updates-close");
     const unreachable = await outside(), opened = await geometry();
     check(!unreachable.length && fits(opened, opened.panel), `Board updates panel opened from the keyboard does not fit in state ${key} ${theme} ${size || "981x660"}: ${unreachable.join(", ")}`);
-    await shoot(`${name}-focus-panel`); await page.keyboard.press("Escape");
+    await shoot(`${name}-focus-panel`);
+    if (key === "start") await checkRetryButton();
+    await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.activeElement?.id === "connection" && document.querySelector("#updates-panel:popover-open") === null);
     results.keyboard.push({ key, theme, size: size || "981x660" }); await leave(key);
   };

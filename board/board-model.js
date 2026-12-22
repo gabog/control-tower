@@ -1,8 +1,30 @@
 const names = new Intl.Collator(undefined,{numeric:true,sensitivity:"base"});
+const usd = {style:"currency",currency:"USD"};
+const money = new Intl.NumberFormat(undefined, usd);
+const cents = new Intl.NumberFormat(undefined, {...usd,roundingMode:"floor"});
+const subcent = new Intl.NumberFormat(undefined, {...usd,roundingMode:"floor",maximumSignificantDigits:1});
+
+/** Rounds down both a partial session and its models. Only a charge missing calls gets the lower-bound label. */
+export function costTotal(cost, session = cost) {
+  if (!(cost?.pricedCalls > 0) || !Number.isFinite(cost.dollars)) return "Not recorded";
+  const {dollars, pricedCalls, calls} = cost;
+  const partial = pricedCalls < calls;
+  if (partial || session.pricedCalls < session.calls) {
+    // Undo addition error at the usage store's $0.00000000001 precision before rounding down.
+    const recorded = Number(dollars.toFixed(11));
+    const amount = (recorded > 0 && recorded < 0.01 ? subcent : cents).format(recorded);
+    return partial ? `At least ${amount}` : amount;
+  }
+  return dollars > 0 && dollars < 0.005 ? `< ${money.format(0.01)}` : money.format(dollars);
+}
+
 const compareValue = (a,b) => a && b ? names.compare(a,b) : Number(!a) - Number(!b);
+/** Compares filter names the same way for sorting and identifying repeated labels. */
+export const compareFilterNames = (a,b) => names.compare(a.name,b.name);
 /** Sorts named records naturally, using location details and the stable ID to break ties. */
 export function filterOrder(a,b) {
-  return names.compare(a.name,b.name) || compareValue(a.path,b.path) || compareValue(a.repositoryUrl,b.repositoryUrl) || (a.id < b.id ? -1 : Number(a.id > b.id));
+  return compareFilterNames(a,b) || compareValue(a.displayPath ?? a.path,b.displayPath ?? b.path)
+    || compareValue(a.repositoryUrl,b.repositoryUrl) || (a.id < b.id ? -1 : Number(a.id > b.id));
 }
 
 /**
@@ -16,20 +38,21 @@ export function matchesFilters(card,filters) {
 }
 
 const pullOrder = (a,b) => compareValue(a.host,b.host) || compareValue(a.repo,b.repo) || (a.number ?? Infinity) - (b.number ?? Infinity) || (a.id < b.id ? -1 : Number(a.id > b.id));
-// Status not confirmed comes before Ready to merge in the decision table, so such a session keeps its own place.
-const settled = new Set(["needs","failed","stopped","working"]);
+// A related pull request never displaces local work, even when the session is pinned.
+const localWork = new Set(["needs","failed","stopped","working"]);
+const held = p => p.previousStatus === "ready" && Boolean(p.pending || p.stale);
 /**
  * Places pull requests and their sessions in Ready to merge.
  * @returns The rows to show, confirmed ones first, the IDs of sessions whose only place is Ready to merge, and the pinned sessions whose own pull request is confirmed ready.
  * @remarks
  * Only a pull request whose current status is ready counts; a previous ready result never does. Each session is linked
- * from at most one row: confirmed rows first, then by host, repository and number. A pinned, hidden, or Needs you, Failed,
- * Stopped, Working or Status not confirmed session keeps its own place, and a row whose linked sessions are all hidden is dropped.
- * Rules in docs/ux/cards.md, "Ready to merge", and docs/ux/session-transitions.md, "One card and one count".
+ * from at most one row: confirmed rows first, then by host, repository and number. Needs you, Failed, Stopped and Working
+ * keep their own card. A pin keeps its shortcut. A row whose linked sessions are all hidden is dropped.
+ * Rules in docs/ux/cards.md, "Ready to merge", and docs/ux/session-transitions.md.
  */
 export function readyPlacement(pulls, cards, {pins, hidden, lane}) {
   // A pull request that was ready keeps its place while it is checked again or its refresh failed; it still never counts as ready.
-  const shown = new Set(), sessions = new Set(), held = p => p.previousStatus === "ready" && Boolean(p.pending || p.stale);
+  const shown = new Set(), sessions = new Set();
   const placed = p => p.status === "ready" && !p.pending && !p.stale || held(p);
   const rows = [...pulls].sort((a,b)=>Number(placed(b)) - Number(placed(a)) || pullOrder(a,b)).flatMap(p => {
     const linked = p.sessionIds.filter(id=>cards.has(id));
@@ -38,7 +61,7 @@ export function readyPlacement(pulls, cards, {pins, hidden, lane}) {
     for (const id of sessionIds) {
       shown.add(id);
       const card = cards.get(id);
-      if (placed(p) && card && !hidden(card) && !pins.has(id) && !settled.has(lane(card))) sessions.add(id);
+      if (placed(p) && card && !hidden(card) && !pins.has(id) && !localWork.has(lane(card))) sessions.add(id);
     }
     return [{...p, sessionIds}];
   });
@@ -58,15 +81,18 @@ export const requestOf = card => card?.lane === "needs" ? [card.question, card.p
 export const laneOf = card => !card || isRemote(card) || !boardLanes.has(card.lane) || (card.lane === "needs" && !requestOf(card) && !card.action) ? "unknown" : card.lane;
 
 /**
- * The one place a session card is shown, and the coloured mark a pinned card gets instead of moving.
- * @remarks A pinned card never leaves Pinned on its own: Needs you, Failed and Stopped become a mark and the card keeps its spot.
- * Snoozed and Dismissed win because the person chose to hide the card. Rules in docs/ux/pinned.md and docs/ux/session-transitions.md.
+ * Places the session and, for a visible pin, its ordinary status card unless a ready row takes that place.
+ * @returns The group to show and the shortcut's urgent mark or null. For a visible pin, status names
+ * the ordinary card's group and is absent when a ready row replaces that card.
+ * @remarks Snoozed and Dismissed win over both placements. See docs/ux/pinned.md.
  */
-export function cardPlace(card, {pins, hidden, lane}) {
+export function cardPlace(card, {pins, hidden, lane, ready}) {
   const status = lane(card);
   if (hidden(card)) return {group: card.dismissed || !card.snoozedUntil ? "dismissed" : "snoozed", mark: null};
   if (!pins.has(card.id)) return {group: status, mark: null};
-  return {group: "pinned", mark: ["needs","failed","stopped"].includes(status) ? status : null};
+  const pin = {group: "pinned", mark: ["needs","failed","stopped"].includes(status) ? status : null};
+  if (!localWork.has(status) && (ready?.pinnedReady.has(card.id) || ready?.rows.some(p=>held(p) && p.sessionIds.includes(card.id)))) return pin;
+  return {...pin, status};
 }
 
 // The title-bar icon's tooltip and accessible name; the version comes from the running package, as in About.

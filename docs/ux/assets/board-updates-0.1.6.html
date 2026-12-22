@@ -13,24 +13,43 @@
 .examples{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}.examples button{font-size:13px;text-align:left}.examples button[aria-pressed=true]{border-color:var(--accent);outline:1px solid var(--accent)}.examples .warning-example{color:var(--warn)}.examples .error-example{color:var(--bad)}.condition{padding:10px 12px;border:1px solid var(--warn);border-radius:8px;color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--panel));margin:12px 0}.condition.error{color:var(--bad);border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--panel))}.condition p{margin:4px 0;font-size:13px}.dot.warn,.dot.bad{width:14px;height:14px;line-height:14px;text-align:center;color:var(--bg);font-size:11px;font-weight:800}.dot.warn{border-radius:3px}.dot.bad{border-radius:50%}.badge.neutral{color:var(--muted)}.frame.narrow .search{display:none}.frame.narrow .window-icons{margin-left:auto}.panel header{position:sticky;top:-18px;padding:12px 0;background:var(--panel);z-index:1}.scenario-spec{border-top:1px solid var(--border);padding:16px 0}.scenario-spec h3{margin:0 0 6px}.scenario-spec p{font-size:14px}.scenario-spec .preview-case{margin:8px 0}.contract-list{padding-left:22px}.feedback:not(:empty){border:1px solid var(--border);border-radius:8px;padding:8px}.status[data-severity=warning]{border-color:var(--warn)}.status[data-severity=error]{border-color:var(--bad)}.frame.short{height:420px;min-height:420px}.source-copy{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;max-height:160px;overflow:auto;padding:10px;border:1px solid var(--border);border-radius:8px}#case-contract{overflow-wrap:anywhere}
 .panel{height:calc(100% - 70px);display:flex;flex-direction:column;overflow:hidden}.panel header{position:static;flex-shrink:0;padding:0 0 10px;margin-bottom:0}.panel-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:4px}.panel footer{flex-shrink:0;max-height:44%;overflow:auto;padding-top:8px}.panel .actions{padding-top:10px}.panel .foot{margin-bottom:0}.panel .feedback:empty{display:none}.panel [tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .timestamp:focus::after,.timestamp:hover::after{content:attr(data-full);display:block;color:var(--text);font-size:12px}
+nav{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:12px}
+#jumps{margin-block:12px}
+#jumps a{display:inline-block;margin-right:12px}
+a{color:var(--accent);text-underline-offset:3px}
+.tools label,.tools select{min-width:0;max-width:100%}
+.frame-scroll{overflow:auto}
+.frame{width:981px;height:760px}
+.panel-body,.scenario-spec{overflow-wrap:anywhere;scrollbar-width:thin}
+.frame.narrow .panel{left:10px}
+.panel .close:focus-visible{outline-offset:-2px}
+.panel footer{margin-inline-start:-8px;padding-inline-start:8px}
+@media(forced-colors:none){.panel .primary:hover{background:var(--accent)}}
+@media(max-width:560px){.frame-scroll{margin-inline:-12px}}
 </style>
 </head>
 <body><main>
-<h1>Make board updates understandable</h1>
-<p>Recommendation: keep a clickable control, make the arrow visible, and replace the technical paragraph with separate session and pull request status. Hover gives a quick answer. Click opens the full explanation and recovery actions.</p>
-<p class="notice"><strong>Interactive proposal only.</strong> All board content, states and times below are examples. These controls do not read sessions, contact GitHub, sign in or change the installed app. Approved for 0.1.6 planning; not built. Implementation remains on hold.</p>
-<div class="tools">
+<h1>Board updates: GitHub command line</h1>
+<p>Compare a missing program with one that cannot start. Read Problem details for the reason and next step. Check again is available only when a new read can help.</p>
+<p class="notice"><strong>Proposed wording, not built.</strong> These examples do not read sessions, contact GitHub, install anything or sign in.</p>
+<nav aria-label="Contents"><strong>Contents</strong></nav>
+<div class="tools" id="comparison">
+<label>Version<select id="version"><option>Before</option><option selected>After</option></select></label>
+<label>System<select id="platform"><option>Windows</option><option>macOS</option></select></label>
 <label>Example state<select id="scenario">
+<optgroup label="GitHub command line"><option value="cli">GitHub command line not found</option><option value="start">GitHub command line cannot start</option><option value="mixed">Two hosts with different failures</option></optgroup>
 <optgroup label="Normal and checking"><option value="healthy">Updating normally</option><option value="checking">Checking pull requests</option><option value="starting">Starting: no first read yet</option><option value="empty">Read succeeded: no sessions or pull requests</option><option value="cliOnly">Copilot CLI only: no app database expected</option></optgroup>
-<optgroup label="Warnings"><option value="partial">One GitHub host could not be checked</option><option value="account">No signed-in GitHub account</option><option value="discovery">Could not read GitHub accounts</option><option value="cli">GitHub CLI not available</option><option value="session">Some session files could not be read</option><option value="database">Copilot app records unavailable</option><option value="duplicates">Duplicate Copilot app records</option><option value="stale">Pull request results expired</option><option value="unknownPull">One pull request has incomplete checks</option><option value="unsupported">Unsupported pull request host</option><option value="untrusted">GitHub host not permitted</option></optgroup>
+<optgroup label="Warnings"><option value="partial">One GitHub host could not be checked</option><option value="account">No signed-in GitHub account</option><option value="discovery">Could not read GitHub accounts</option><option value="session">Some session files could not be read</option><option value="database">Copilot app records unavailable</option><option value="duplicates">Duplicate Copilot app records</option><option value="stale">Pull request results expired</option><option value="unknownPull">One pull request has incomplete checks</option><option value="unsupported">Unsupported pull request host</option><option value="untrusted">GitHub host not permitted</option></optgroup>
 <optgroup label="Errors"><option value="both">Session and GitHub reads both failed</option><option value="reconnect">Connection lost</option><option value="firstfail">First read failed: no board to show</option><option value="invalid">Unreadable update received</option></optgroup>
 </select></label>
 <label>Theme<select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="breeze">Cool Breeze</option></select></label>
+<label>Window<select id="size"><option>981 by 760 px</option><option>450 by 420 px</option><option>450 by 760 px</option><option>981 by 420 px</option></select></label>
+</div>
+<details><summary>More examples and retry options</summary>
+<div class="tools">
 <label>Behavior comparison<select id="behavior"><option value="recommended">Recommended: hover summary + click details</option><option value="hover">Alternative: hover or focus only</option></select></label>
 <label>Example retry outcome<select id="outcome"><option value="failure">Problem remains</option><option value="success">Both reads succeed</option><option value="sessionsOnly">Sessions succeed; keep the GitHub outcome</option><option value="pullsOnly">GitHub succeeds; keep the session outcome</option><option value="requestError">Request fails before results arrive</option><option value="timeout">No result after 15 seconds</option></select></label>
 <label>Example copying<select id="copy-outcome"><option value="normal">Use the local clipboard</option><option value="blocked">Clipboard blocked: show manual copy</option></select></label>
-<button id="narrow" aria-pressed="false">Narrow window</button>
-<button id="short" aria-pressed="false">Short window</button>
 <button id="late" disabled>Deliver late successful result</button>
 <button id="tour">Show full panel</button>
 </div>
@@ -38,6 +57,9 @@
 <p class="muted">Choose an example to open its panel immediately. These are simulated failures, not problems detected on your computer.</p>
 <div class="examples" id="examples" aria-label="Warning and error examples"></div>
 <p id="guide" class="muted">Try hovering the status, clicking it, opening the explanations, and selecting Check again. Escape or a click outside closes the panel.</p>
+</details>
+<div id="jumps">In the sample: <a href="#condition">Impact</a><a href="#reason">Reason</a><a href="#recovery">How to fix it</a></div>
+<div class="frame-scroll">
 <section class="frame" id="frame" aria-label="Interactive Control Tower mockup">
 <div class="bar">
 <svg class="tower" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m3 9 13-5 13 5-4 9H7zM3 9l13 4 13-4M16 13v5m-6-7 2 7m10-7-2 7M12 18l-2 10h12l-2-10M8 28h16"/></svg>
@@ -54,10 +76,10 @@
 <header><h2 id="paneltitle">Board updates</h2><button class="close" id="close" aria-label="Close board updates">×</button></header>
 <div class="panel-body" id="panel-body">
 <p id="intro"></p>
-<aside class="condition" id="condition" hidden><strong id="condition-title"></strong><p id="condition-impact"></p></aside>
+<aside class="condition" id="condition" tabindex="-1" hidden><strong id="condition-title"></strong><p id="condition-impact"></p></aside>
 <div class="row"><div class="rowtop"><strong>Sessions</strong><span class="badge" id="sessionbadge"></span></div><p id="sessiontext"></p><p class="timestamp" id="sessiontime" tabindex="0"></p></div>
 <div class="row"><div class="rowtop"><strong>Pull request checks</strong><span class="badge" id="pullbadge"></span></div><p id="pulltext"></p><p class="timestamp" id="pulltime" tabindex="0"></p></div>
-<details id="problem" hidden><summary id="problem-summary">Problem details</summary><p id="reason"></p><p id="recovery"></p></details>
+<details id="problem" hidden><summary id="problem-summary">Problem details</summary><p id="reason" tabindex="-1"></p><p id="recovery" tabindex="-1"></p></details>
 <details id="dbdetails" hidden><summary>Copilot app record details</summary><p id="db-reason"></p><p>This is illustrative diagnostic text, not the reason on your computer. The proposed panel would reuse the actual database reason already available in About Control Tower.</p></details>
 <details id="timing"><summary>How updates work</summary><p>Session changes normally appear automatically after Copilot saves them.</p><p>With the default settings shown here, Control Tower checks for missed session changes every minute and rereads all session records every 10 minutes.</p><p>Pull request results are kept for up to 5 minutes before another check by default. Check again requests a full session read and new pull request checks.</p><p>Change these times in Board menu &gt; Session timing &gt; Advanced. The panel shows your saved values. A successful read does not prove that Copilot has saved every recent change.</p></details>
 </div>
@@ -69,6 +91,7 @@
 </footer>
 </section>
 </section>
+</div>
 <section class="spec">
 <h2>Implementation contract</h2>
 <p>This section and the state catalogue below define the proposed behavior. They are not approval to build it. State copy is generated from the same definitions used by the mock, so an implementer has one source for the words.</p>
@@ -77,13 +100,14 @@
 <li><strong>Header and summary:</strong> errors use an error symbol and Updates failed, except an interrupted connection uses Reconnecting. Warnings use an exclamation symbol and Check updates. Healthy uses Live. The same label and source summaries appear on hover and in the accessible name. Color is additional information, never the only distinction. The button width stays fixed.</li>
 <li><strong>First read and empty results:</strong> show Reading and a loading message until a usable board arrives. A first-read error shows no fabricated sessions, zero counts or successful timestamps. A successful empty read says nothing matched. If Copilot desktop is not installed and the user only uses Copilot CLI, absence of the app database is expected, not an error.</li>
 <li><strong>Visible warnings:</strong> the panel opens with a short colored message naming what is unavailable and what still works. The consequence is visible without expanding Problem details. Source-specific explanations and recovery instructions follow. No black warning tile, no disruptive banner inserted above the session cards, no sound or desktop notification for routine checks.</li>
-<li><strong>Check again:</strong> use the existing operation that rereads sessions and checks pull requests. Disable duplicate requests while one is outstanding. Do not clear existing failures at the start. Invalidate merge-readiness facts while checks run. Show each actual result independently; recovery of one source never clears another source's failure.</li>
+<li><strong>Check again:</strong> use the existing operation that rereads sessions and checks pull requests. Keep the accent fill and contrasting label on hover and while Space or the mouse button is held. Keep the whole keyboard focus outline visible without moving the buttons. Disable duplicate requests while one is outstanding. Do not clear existing failures at the start. Invalidate merge-readiness facts while checks run. Show each actual result independently; recovery of one source never clears another source's failure.</li>
 <li><strong>Slow or failed requests:</strong> after the saved delay without completion (default 15 seconds, as illustrated here), say Still waiting, not failed. This is a notice, not a network timeout or automatic repeat. Keep the request disabled until it completes, explicitly fails or the app reports its cancellation. If the request itself fails, report that failure and re-enable Check again, leaving the last known source failures intact. A late valid result replaces the waiting message without a second request.</li>
 <li><strong>Connection recovery:</strong> an open transport connection is not enough. Keep Reconnecting until a fresh valid board arrives. Old source-read success does not confirm current session activity. In this mock, changing the example state to Updating normally represents receipt of that fresh board; retrying while disconnected cannot turn it green.</li>
 <li><strong>Read timestamps:</strong> store last attempt, last completed successful read and any current failure separately for sessions and each checked GitHub host. Do not use the board's scan timestamp as proof of success. With no success, show No successful check recorded. A past success never overwrites a newer failure. Display a local time with a date when not today; disclose the full date and timezone on focus or hover. Mark examples as examples in this proposal.</li>
 <li><strong>Pull request truth:</strong> distinguish checked source data from a passing check on one pull request. Never say a pull request is ready when any required readiness information is unknown, expired or being rechecked. Do not duplicate its session card. Show its session once in the appropriate session group; use Status not confirmed if no session state is available. Preserve pin order, board scroll and unrelated cards.</li>
 <li><strong>Configuration recovery:</strong> do not offer a retry as a cure for missing tools, unsupported providers or a blocked host. Show the exact known limitation and the action outside this panel. There is no sign-in, install, restart, host-edit or external-page launch button here. This panel never changes accounts or trusted hosts. Any future sign-in action requires separate approval.</li>
-<li><strong>Known versus unknown causes:</strong> only show authentication failure, access denial or a timed-out command when that specific reason was recorded. A generic failed account-read command remains Could not read GitHub accounts. A failed request on one host names that host without claiming that all GitHub access or local session updates stopped.</li>
+<li><strong>Known versus unknown causes:</strong> only show authentication failure, access denial, a timed-out command or a program that could not start when that specific reason was recorded. A generic failed account-read command remains Could not read GitHub accounts. A failed request on one host names that host without claiming that all GitHub access or local session updates stopped.</li>
+<li><strong>GitHub command line:</strong> when the search found nothing, list the search locations without personal folder names. Explain installation, sign-in and restart without a retry. When the program was found but could not start, keep Check again. Suggest reinstalling only when every failed host recorded a start failure. With no account and no attempt to run the program, keep the no-account explanation.</li>
 <li><strong>Copying and privacy:</strong> copy only the user-visible source summary, approved host name and a reviewed error category. Do not copy raw command output, tokens, account identity, session text, local paths or database contents. Keep the text selectable. Clipboard failure reveals the exact safe text for manual copy and is never reported as success.</li>
 <li><strong>Hover, keyboard and touch:</strong> show the tooltip after 350 milliseconds, retain it while the pointer is over it, and dismiss 250 milliseconds after leaving both trigger and tooltip. Focus shows the same summary immediately; Escape dismisses it. Click, Enter, Space or tap opens the persistent panel and focuses Close. Escape, Close or the second click closes it and returns focus without reopening. Clicking outside closes without stealing focus. No hover interaction is required on touch.</li>
 <li><strong>Panel lifetime and layout:</strong> background updates change text in place and preserve expanded explanations, keyboard focus and panel scroll. Keep a recovered problem's expanded explanation until it is closed, with Resolved and the original reason, so its focused control does not disappear. No animation is used for status text or layout changes. The header, Close and action footer stay visible; the body and an unusually long footer scroll independently inside narrow or short windows. All three themes and reduced-motion behavior remain available.</li>
@@ -129,7 +153,9 @@ checking:{intro:"Sessions are updating. Pull request checks are in progress.",pb
 partial:{label:"Check updates",intro:"Sessions are updating, but some pull request information is unavailable.",pbadge:"Partly checked",ptext:"github.com: checked successfully. example.ghe.com: could not check. Pull requests from the failed host are not marked ready.",ptime:"github.com: checked 12:54 PM. example.ghe.com: last succeeded 12:48 PM (examples).",reason:"example.ghe.com: Control Tower could not read all pull requests. The current error does not identify whether access or the connection caused the failure.",recovery:"Try Check again. If it keeps failing, check access to this host with the GitHub command line. Control Tower will not start sign-in."},
 account:{label:"Check updates",intro:"Sessions are updating. Pull request information is unavailable.",pbadge:"Not checked",ptext:"No active signed-in GitHub account was found.",ptime:"No successful check recorded.",reason:"No active account was found for github.com or a supported GitHub Enterprise host.",recovery:"If you want pull request checks, set up the GitHub command line account outside Control Tower, then select Check again. Local session monitoring still works."},
 discovery:{label:"Check updates",intro:"Sessions are updating. GitHub account discovery failed.",pbadge:"Unknown",ptext:"Control Tower could not read the saved GitHub accounts. This does not prove that you are signed out.",ptime:"Last successful check: 12:48 PM (example).",reason:"The account-read command failed. The current source does not preserve a more specific reason.",recovery:"Select Check again. If it repeats, check the GitHub command line accounts outside Control Tower. Do not start a sign-in just because this read failed."},
-cli:{label:"Check updates",intro:"Sessions are updating. Pull request checks are unavailable.",pbadge:"Unavailable",ptext:"Control Tower could not use the GitHub command line.",ptime:"No successful check recorded.",reason:"The GitHub command line could not be used. The existing error does not prove whether it is missing or could not start.",recovery:"Check that the GitHub command line is installed and available to Control Tower, then restart Control Tower. Check again cannot fix a missing program.",restart:true},
+cli:{label:"Check updates",intro:"Sessions are updating. Pull request checks are unavailable.",pbadge:"Unavailable",ptext:"Control Tower did not find the GitHub command line.",ptime:"No successful check recorded.",restart:true},
+start:{label:"Check updates",intro:"Sessions are updating, but some pull request information is unavailable.",pbadge:"Not confirmed",ptext:"github.com: could not check. Pull requests from the failed host are not marked ready.",ptime:"github.com: no successful check recorded."},
+mixed:{label:"Check updates",intro:"Sessions are updating, but some pull request information is unavailable.",pbadge:"Not confirmed",ptext:"github.com: could not check. example.ghe.com: could not check. Pull requests from the failed hosts are not marked ready.",ptime:"github.com: no successful check recorded. example.ghe.com: last succeeded 12:48 PM (example)."},
 session:{label:"Check updates",intro:"Some session information may be out of date.",sbadge:"Read incomplete",stext:"Some local session records could not be read. Other session updates can still arrive.",stime:"Last attempt: 12:54:33 PM. Last complete read: 12:48 PM (examples).",reason:"Some local session records could not be read. The current source does not identify the affected records here.",recovery:"Select Check again to reread the session records. A successful pull request check does not resolve this session-read failure."},
 database:{label:"Check updates",intro:"Some information from the Copilot app may be out of date.",sbadge:"Read incomplete",stext:"Control Tower cannot read the Copilot app's session list. Available session files can still be read; app membership cannot be confirmed.",stime:"Last complete session read: 12:48 PM (example).",reason:"Copilot app records are unavailable. About Control Tower contains the database-read reason.",recovery:"Read the Copilot record explanation below, then select Check again after resolving the reported problem.",db:true},
 reconnect:{label:"Reconnecting",intro:"The board lost its connection to Control Tower.",sbadge:"Not connected",stext:"Showing the last information received. Session updates cannot be confirmed.",stime:"Last successful session read: 12:48 PM (example).",pbadge:"Not confirmed",ptext:"The last pull request results may be out of date. No unconfirmed result counts as ready to merge.",ptime:"Last successful check: 12:48 PM (example).",reason:"The board's update connection is closed. This does not establish that the Copilot app or internet connection is down.",recovery:"Control Tower is trying to reconnect automatically. Select Check again to request a new read. If it still cannot connect, close and reopen the Control Tower window."},
@@ -152,6 +178,8 @@ partial:"Local session updates still work. Readiness from the failed GitHub host
 account:"Local session monitoring still works. Ready to merge cannot be confirmed from GitHub.",
 discovery:"An account-read failure is not proof that you are signed out. Local sessions still update.",
 cli:"Local sessions still update. Pull request checking needs a working GitHub command line.",
+start:"Local session updates still work. Readiness from the failed GitHub host is unknown.",
+mixed:"Local session updates still work. Readiness from the failed GitHub hosts is unknown.",
 session:"Pull request checks still work. Some session changes may be missing.",
 database:"Session files still update. Copilot app membership and some details cannot be confirmed.",
 duplicates:"Only affected app records are ambiguous. Do not remove their cards or guess which record to open.",
@@ -165,9 +193,34 @@ firstfail:"There is no confirmed board yet. A failed read must not look like zer
 invalid:"The last valid board stays visible. The unreadable update cannot confirm current status."
 };
 const isError=c=>["Updates failed","Reconnecting"].includes(c.label);
-function baseData(key){const c={...common,...cases[key]};c.severity=isError(c)?"error":c.label==="Check updates"?"warning":"normal";c.impact=warningImpacts[key]||"";c.dbReason=key==="duplicates"?"Example recorded diagnosis: the database was read, but some session identifiers appear more than once.":"Example recorded reason: the session database could not be opened.";return c}
+const commandExamples = new Set(["cli","start","mixed"]);
+function commandDetails(key) {
+  const before = $("version").selectedIndex === 0, mac = $("platform").value === "macOS";
+  const install = mac ? "brew install gh" : "winget install --id GitHub.cli";
+  if (key === "cli") {
+    if (before) return {
+      ptext:"Control Tower could not use the GitHub command line.",
+      reason:"The GitHub command line could not be used. The existing error does not prove whether it is missing or could not start.",
+      recovery:"Check that the GitHub command line is installed and available to Control Tower, then restart Control Tower. Check again cannot fix a missing program."
+    };
+    const places = mac ? "gh in the folders on its PATH, in /opt/homebrew/bin and in /usr/local/bin"
+      : "gh.exe in the folders on its PATH, in %LOCALAPPDATA%\\Microsoft\\WindowsApps, in %ProgramFiles%\\GitHub CLI and in %ProgramFiles%\\Git\\cmd";
+    return {
+      reason:`Control Tower looked for ${places}. A gh that works in a Copilot terminal can be the Copilot app's own copy, which Control Tower cannot use.`,
+      recovery:`Install the GitHub command line from cli.github.com, or run ${install} in a terminal. Sign in there with gh auth login, then restart Control Tower. Check again cannot find a program installed after Control Tower started.`
+    };
+  }
+  const cause = before ? "The current error does not identify whether access or the connection caused the failure."
+    : "The recorded cause is that the GitHub command line was found but could not start.";
+  const other = key === "mixed" ? " example.ghe.com: Control Tower could not read all pull requests. The recorded cause is an authentication failure." : "";
+  return {
+    reason:`github.com: Control Tower could not read all pull requests. ${cause}${other}`,
+    recovery:before || other ? cases.partial.recovery : `Reinstall the GitHub command line from cli.github.com, or run ${install} in a terminal, then restart Control Tower.`
+  };
+}
+function baseData(key){const c={...common,...cases[key]};if(commandExamples.has(key))Object.assign(c,commandDetails(key));c.severity=isError(c)?"error":c.label==="Check updates"?"warning":"normal";c.impact=warningImpacts[key]||"";c.dbReason=key==="duplicates"?"Example recorded diagnosis: the database was read, but some session identifiers appear more than once.":"Example recorded reason: the session database could not be opened.";return c}
 const sessionProblems=new Set(["session","database","duplicates"]),boardProblems=new Set(["reconnect","firstfail","invalid"]);
-let state="both",opened=true,pinned=true,retrying=false,waiting=false,requestFailure=false,restoringFocus=false,resolvedProblem=null,hoverTimer,closeTimer,runTimer;
+let state="cli",opened=true,pinned=true,retrying=false,waiting=false,requestFailure=false,restoringFocus=false,resolvedProblem=null,hoverTimer,closeTimer,runTimer;
 const recoveredSources=new Set();
 function remainingProblems(c){
 if(state==="both")return [
@@ -193,6 +246,7 @@ return c;
 function setText(id,value){$(id).textContent=value||""}
 function render(){
 const c=data(),hover=$("behavior").value==="hover";
+$("jumps").hidden=!commandExamples.has(state)||!c.reason;
 setText("label",c.label);$("dot").className="dot"+(c.severity==="warning"?" warn":c.severity==="error"?" bad":c.busy?" wait":"");setText("dot",c.severity==="normal"?"":"!");
 $("status").dataset.severity=c.severity;$("status").setAttribute("aria-label",`${c.label}. Sessions: ${c.sbadge}. Pull request checks: ${c.pbadge}. Open board update details.`);
 $("arrow").hidden=hover;$("status").setAttribute("aria-expanded",String(opened));
@@ -214,7 +268,28 @@ $("board-state").hidden=!["firstfail","starting","empty"].includes(state);$("boa
 }
 function show(pin=false){clearTimeout(closeTimer);clearTimeout(hoverTimer);opened=true;pinned=pin;$("tip").hidden=true;$("status").removeAttribute("aria-describedby");render()}
 function hide(restore=false){clearTimeout(hoverTimer);clearTimeout(closeTimer);opened=false;pinned=false;$("tip").hidden=true;$("status").removeAttribute("aria-describedby");render();if(restore){restoringFocus=true;$("status").focus({preventScroll:true});restoringFocus=false}}
-function selectState(key,open=false){clearTimeout(runTimer);retrying=false;waiting=false;requestFailure=false;resolvedProblem=null;recoveredSources.clear();state=key;$("scenario").value=key;setText("feedback","");$("manual-copy").hidden=true;$("problem").open=false;$("dbdetails").open=false;render();if(open){show(true);$("panel-body").scrollTop=0;$("frame").scrollIntoView({block:"start",behavior:"instant"})}}
+for(const link of $("jumps").querySelectorAll("a")){
+  link.onclick=event=>{
+    event.preventDefault();
+    show(true);
+    $("problem").open=true;
+    const target=$(link.hash.slice(1));
+    target.scrollIntoView({block:"center"});
+    target.focus({preventScroll:true});
+  };
+}
+function selectState(key,open=false){
+  clearTimeout(runTimer);
+  retrying=false;waiting=false;requestFailure=false;resolvedProblem=null;recoveredSources.clear();
+  state=key;
+  $("scenario").value=key;
+  setText("feedback","");
+  $("manual-copy").hidden=true;
+  $("dbdetails").open=false;
+  $("problem").open=commandExamples.has(key);
+  if(open)show(true);else render();
+  $("panel-body").scrollTop=0;
+}
 function closeTip(){$("tip").hidden=true;$("status").removeAttribute("aria-describedby")}
 $("status").onmouseenter=()=>{clearTimeout(closeTimer);hoverTimer=setTimeout(()=>{if($("behavior").value==="hover")show();else if(!opened){$("tip").hidden=false;$("status").setAttribute("aria-describedby","tip")}},350)};
 $("status").onmouseleave=()=>{clearTimeout(hoverTimer);if($("behavior").value==="hover")closeTimer=setTimeout(()=>{if(!pinned)hide()},250);else closeTimer=setTimeout(closeTip,250)};
@@ -225,11 +300,14 @@ $("tip").onmouseenter=()=>clearTimeout(closeTimer);$("tip").onmouseleave=()=>{cl
 $("panel").onmouseenter=()=>clearTimeout(closeTimer);$("panel").onmouseleave=()=>{if($("behavior").value==="hover"&&!$("panel").contains(document.activeElement))closeTimer=setTimeout(()=>hide(),250)};
 $("panel").addEventListener("focusout",e=>{if($("behavior").value==="hover"&&!$("panel").contains(e.relatedTarget)&&e.relatedTarget!==$("status"))hide()});
 $("close").onclick=()=>hide(true);document.addEventListener("keydown",e=>{if(e.key==="Escape"&&(opened||!$("tip").hidden)){e.preventDefault();hide(true)}});
-document.addEventListener("pointerdown",e=>{if(!$("panel").contains(e.target)&&!$("control").contains(e.target)&&!e.target.closest(".tools,.examples,.preview-case"))hide()});
+document.addEventListener("pointerdown",e=>{if($("frame").contains(e.target)&&!$("panel").contains(e.target)&&!$("control").contains(e.target))hide()});
 $("scenario").onchange=()=>selectState($("scenario").value,true);
 $("theme").onchange=()=>document.documentElement.dataset.theme=$("theme").value;
 $("behavior").onchange=()=>{hide();setText("guide",$("behavior").value==="hover"?"Hover or focus to see the full panel. Click has no additional effect. Compare reading or reaching the actions with the recommended version.":"Try hovering the status, clicking it, opening the explanations, and selecting Check again. Escape or a click outside closes the panel.");render()};
-for(const [id,cls,on,off]of[["narrow","narrow","Wide window","Narrow window"],["short","short","Tall window","Short window"]])$(id).onclick=()=>{const v=$("frame").classList.toggle(cls);$(id).setAttribute("aria-pressed",String(v));setText(id,v?on:off)};
+$("size").onchange=()=>{
+  $("frame").classList.toggle("narrow",$("size").value.startsWith("450"));
+  $("frame").classList.toggle("short",$("size").value.includes("420"));
+};
 $("tour").onclick=()=>{show(true);$("close").focus({preventScroll:true})};
 function finishRetry(outcome){
 const before=data();
@@ -247,14 +325,29 @@ function safeCopy(c){return["Control Tower board updates (illustrative mock)","S
 $("copy").onclick=async()=>{const current=data(),text=safeCopy(!current.reason&&resolvedProblem?{...resolvedProblem,intro:"Resolved: "+resolvedProblem.intro}:current);setText("copy-text",text);if($("copy-outcome").value==="blocked"){$("manual-copy").hidden=false;setText("feedback","Clipboard access is blocked in this example. The exact safe text is shown below for manual copying.");return}try{await navigator.clipboard.writeText(text);$("manual-copy").hidden=true;setText("feedback","Problem details copied. No session content, local paths or account identity included.")}catch{$("manual-copy").hidden=false;setText("feedback","Could not copy. Select the safe problem details shown below and copy them manually.")}};
 $("problem").addEventListener("toggle",()=>{if(!$("problem").open&&resolvedProblem){resolvedProblem=null;render()}});
 const board=$("frame").querySelector(".board"),boardContent=document.createElement("div"),boardState=document.createElement("p");boardContent.id="board-content";while(board.firstChild)boardContent.append(board.firstChild);boardState.id="board-state";boardState.className="muted";board.append(boardState,boardContent);
+function catalogue(){
+$("examples").replaceChildren();
+$("case-contract").replaceChildren();
 for(const option of $("scenario").options){
 const key=option.value,c=baseData(key);
-if(c.severity!=="normal"){const button=document.createElement("button");button.type="button";button.className=c.severity==="error"?"error-example":"warning-example";button.dataset.state=key;button.textContent=(c.severity==="error"?"Error: ":"Warning: ")+option.textContent;button.onclick=()=>selectState(key,true);$("examples").append(button)}
+if(c.severity!=="normal"){const button=document.createElement("button");button.type="button";button.className=c.severity==="error"?"error-example":"warning-example";button.dataset.state=key;button.textContent=(c.severity==="error"?"Error: ":"Warning: ")+option.textContent;button.onclick=()=>{selectState(key,true);$("frame").scrollIntoView({block:"start"})};$("examples").append(button)}
 const section=document.createElement("section");section.className="scenario-spec";section.dataset.case=key;
 const heading=document.createElement("h3");heading.textContent=option.textContent;section.append(heading);
 for(const [label,value] of [["Header",c.label+" ("+c.severity+")"],["Summary",c.intro],["Sessions",c.sbadge+". "+c.stext+" "+c.stime],["Pull request checks",c.pbadge+". "+c.ptext+" "+c.ptime],["Impact",c.impact||"No failure is reported."],["Problem details",c.reason||"Not shown."],["Recovery",c.recovery||"No corrective action needed."],["Actions",c.busy?"Check again disabled while this read is in progress. How updates work and Close remain available.":c.restart?"Problem details, Copy problem details, How updates work and Close. No retry for this configuration limitation.":c.reason?"Check again, Problem details, Copy problem details, How updates work and Close.":"Check again, How updates work and Close."]]){const p=document.createElement("p"),strong=document.createElement("strong");strong.textContent=label+": ";p.append(strong,document.createTextNode(value));section.append(p)}
-const preview=document.createElement("button");preview.type="button";preview.className="preview-case";preview.textContent="Preview this state";preview.onclick=()=>selectState(key,true);section.append(preview);$("case-contract").append(section);
+const preview=document.createElement("button");preview.type="button";preview.className="preview-case";preview.textContent="Preview this state";preview.onclick=()=>{selectState(key,true);$("frame").scrollIntoView({block:"start"});$("close").focus({preventScroll:true})};section.append(preview);$("case-contract").append(section);
 }
-$("scenario").value=state;render();
+}
+for(const [i,heading] of [$("comparison"),...document.querySelectorAll(".spec > h2")].entries()){
+  heading.id ||= "section-"+i;
+  const link=document.createElement("a");
+  link.href="#"+heading.id;
+  link.textContent=i ? heading.textContent : "Comparison";
+  document.querySelector("nav").append(link);
+}
+$("version").onchange=$("platform").onchange=()=>{catalogue();selectState(state,true)};
+if(matchMedia("(max-width:1040px)").matches)$("size").selectedIndex=1;
+catalogue();
+selectState(state,true);
+$("size").onchange();
 </script>
 </body></html>

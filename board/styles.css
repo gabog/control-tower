@@ -23,6 +23,7 @@
   --faint: #bad1df;
   --needs: #f09a97;
   --failed: #ff9b9b;
+  --on-failed: #102c3c;
   --working: #80cdef;
   --done: #8edbb2;
   --waiting: #c5b2ee;
@@ -56,6 +57,7 @@
   --faint: #485e75;
   --needs: #ad4354;
   --failed: #b42332;
+  --on-failed: white;
   --working: #226e9e;
   --done: #227047;
   --waiting: #7252a0;
@@ -89,6 +91,7 @@
   --faint: #3c6062;
   --needs: #ac4352;
   --failed: #b42332;
+  --on-failed: white;
   --working: #1f6c94;
   --done: #186d4d;
   --waiting: #705595;
@@ -136,7 +139,7 @@ button, select, input, summary, label { touch-action: manipulation; }
 button { padding: 0; border: 0; background: none; }
 button:disabled { opacity: .6; cursor: default; }
 :where(button, summary, select, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-button:active:not(:disabled), summary:active { color: var(--accent); }
+button:active:not(:disabled, .primary, .danger), summary:active { color: var(--accent); }
 summary { list-style: none; }
 summary::-webkit-details-marker { display: none; }
 /* The 0.1.6 panels keep the browser's expand triangle, as in their approved mockups. */
@@ -204,11 +207,20 @@ option { background: var(--popover); color: var(--text); }
 .updates-time:is(:focus, :hover)::after { content: attr(data-full); display: block; color: var(--text); }
 .updates-panel details { margin: 12px 0; font-size: 13px; }
 .updates-panel summary { padding: 4px 0; color: var(--accent); list-style: revert; }
-.updates-panel [tabindex]:focus-visible, .updates-panel summary:focus-visible, .updates-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.updates-panel footer { flex-shrink: 0; max-height: calc(var(--updates-room, 70vh) * .44); overflow: auto; padding-top: 8px; }
+.updates-panel [tabindex]:focus-visible, .updates-panel summary:focus-visible, .updates-close:focus-visible,
+.icon-button[data-cmd="close"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.updates-panel footer {
+  flex-shrink: 0; max-height: calc(var(--updates-room, 70vh) * .44); overflow: auto; padding-top: 8px;
+  /* Leave room for the focus outline inside the scroll area without shifting the buttons. */
+  margin-inline-start: -8px; padding-inline-start: 8px;
+}
 .updates-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
 .updates-actions .tool { min-height: 34px; padding: 0 12px; }
 .updates-actions .updates-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* Preserve the filled button's contrast without replacing the system's high-contrast hover border. */
+@media (forced-colors: none) {
+  .updates-actions .updates-primary:enabled:is(:hover, :active) { background: var(--accent); color: var(--on-accent); }
+}
 .updates-actions .updates-primary:disabled { cursor: wait; }
 .updates-feedback { margin: 10px 0 0; color: var(--accent); font-size: 13px; }
 .updates-feedback:not(:empty) { padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
@@ -301,6 +313,12 @@ kbd { flex: none; padding: 0 5px; border: 1px solid var(--border); border-bottom
   .search-box { min-width: 64px; }
   .topbar :is(.attention, #activity-button) { padding: 0 8px; }
 }
+@media (width < 480px) {
+  /* Keep Find visible beside All text even with both notification marks and 1,000 unread. */
+  .search-box { gap: 4px; padding-inline: 6px 4px; }
+  #scope { gap: 2px; padding-left: 4px; }
+  .topbar #activity-button { padding-inline: 4px; }
+}
 
 /* The board sits in a rounded panel inset from the window frame, as in Teams and the Copilot app, also when the window is maximized. */
 #workspace {
@@ -391,11 +409,13 @@ kbd { flex: none; padding: 0 5px; border: 1px solid var(--border); border-bottom
 .excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .card[data-lane="needs"] .excerpt { -webkit-line-clamp: 3; color: var(--text); }
 .card-foot, .event-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; margin-top: auto; color: var(--faint); font-size: 12px; }
-.card-foot { flex-wrap: nowrap; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.card-foot { padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.ready-card .card-foot { flex-wrap: nowrap; }
+.card-actions { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
 .card-foot :is(.pr-link, .pr-text, .details-link, .small-link) { flex-shrink: 0; }
-/* The model gives way first, then the project name; the PR and Details never shrink, so Details stays inside the card at every width. */
-.project-name { flex-shrink: 1; min-width: 0; max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-model { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 0; max-width: max-content; overflow: hidden; white-space: nowrap; cursor: help; }
+/* Wrap the model and Details together before shortening a name that cannot fit even on its own line. */
+.project-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-model { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 auto; max-width: max-content; overflow: hidden; white-space: nowrap; cursor: help; }
 .card-model .symbol { width: 13px; height: 13px; }
 .model-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -509,6 +529,8 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 .models { display: grid; gap: 6px; padding-bottom: 12px; }
 .models li { padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--card) 60%, transparent); }
 .model-line, .event-top, .activity-tools, .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.model-line span { overflow-wrap: anywhere; }
+.model-line strong { flex: none; }
 .history > ol { padding-bottom: 12px; }
 .history > ol > li { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .history .message-block { margin-top: 4px; padding: 0; border: 0; background: none; }
@@ -560,7 +582,7 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 .activity-text :is(code,pre) { background: var(--card); border-radius: 4px; }
 .activity-text pre { padding: 8px; overflow-x: auto; white-space: pre-wrap; }
 #board-tooltip, #board-actions { position: fixed; inset: auto; margin: 0; max-width: min(320px,calc(100vw - 16px)); padding: 10px 12px; color: var(--text); background: var(--popover); box-shadow: var(--float-shadow); border: 1px solid var(--border); border-radius: 10px; app-region: no-drag; }
-#board-tooltip { pointer-events: none; white-space: pre-line; font-size: 13px; }
+#board-tooltip { pointer-events: none; white-space: pre-line; overflow-wrap: anywhere; font-size: 13px; }
 #filter-options h2 { font-size: 16px; }
 #more-actions { display: none; anchor-name: --more-button; }
 #board-actions { position-anchor: --more-button; top: anchor(bottom); right: anchor(right); padding: 4px; }
@@ -585,6 +607,11 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 .settings-section :is(p,.menu-row) { margin-block: 9px; }
 .settings-section .menu-row { flex-wrap:wrap; }
 .settings-section .menu-row select { flex: 1 1 90px; max-width: 60%; }
+@media (width < 560px) {
+  .menu-row:has([data-preview]) { display:grid; grid-template-columns:1fr auto; gap:4px 8px; }
+  .menu-row:has([data-preview]) select { grid-column:1 / -1; grid-row:2; width:100%; max-width:none; }
+  .menu-row [data-preview] { grid-column:2; grid-row:1; }
+}
 #theme { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 #theme button { padding: 5px 5px 7px; min-width:0; border-radius:8px; border: 1px solid var(--border); color:var(--text); background:var(--popover); }
 #theme [aria-pressed=true] { outline: 2px solid currentColor; outline-offset: -2px; font-weight:650; }
@@ -601,7 +628,8 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 /* The area below the button is the panel's containing block, so a short window shortens the panel instead of moving it over the button. */
 #filter-options { inset:auto; position-area:bottom span-left; margin:4px 0 0; max-height:min(65vh,600px,100% - 12px); }
 .location-row { display:flex; align-items:center; gap:6px; padding-inline-start:4px; }
-.location-row label { flex:1; }
+#filter-options .location-row label { display:block; flex:1; padding-inline:0; }
+.location-row small { display:block; color:var(--faint); font-size:12px; }
 #filter-options summary { padding:4px; color:var(--accent); }
 #filter-options summary::before { content:"+"; display:inline-block; width:1.2em; }
 #filter-options details[open] > summary::before { content:"-"; }
@@ -682,6 +710,8 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 .dialog-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:14px; }
 .quiet-button.primary { background:var(--accent); color:var(--bg); border-color:transparent; }
 .quiet-button.primary:hover:not(:disabled) { background:color-mix(in srgb, var(--accent) 86%, var(--text)); }
+.quiet-button.danger { background:var(--failed); color:var(--on-failed); border-color:transparent; }
+.quiet-button.danger:hover:not(:disabled) { background:color-mix(in srgb, var(--failed) 88%, var(--text)); }
 @media (max-width: 760px) { .perf-metrics { grid-template-columns:1fr; } }
 
 /* Pressed text links move from the accent toward the text colour, so their contrast never drops. */
@@ -700,6 +730,7 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 [data-effects="reduced"] :is(.tool, .icon-button, .attention, .quiet-button, .pr-filter, .filter):active, [data-effects="reduced"] .card:hover { transform: none; }
 
 @media (forced-colors: active) {
+  .quiet-button.danger, .quiet-button.danger:hover:not(:disabled) { background:ButtonFace; color:ButtonText; border-color:ButtonText; }
   .dot, .updates-dot, .filter::before, .event[data-read="false"] .event-kind::before { forced-color-adjust: none; background: CanvasText; }
   .card, .group, dialog, .filter, .search-box, .pr-link, .pr-text, #workspace, .perf-metric, .perf-row, .perf-pill, .code { border-color: CanvasText; }
   #workspace, .panel-body, .settings-section, #palette-list, .updates-body, .updates-panel footer, #filter-options, .perf-fields pre, .confirm { scrollbar-color: CanvasText Canvas; }

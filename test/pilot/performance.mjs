@@ -19,6 +19,29 @@ function summary(kind) {
   return base;
 }
 
+async function checkPressedLabel(page, button, check) {
+  await page.mouse.move(0,0);
+  await button.focus();
+  const label = () => button.evaluate(n => {
+    n.getAnimations().forEach(a=>a.finish());
+    return {pressed:n.matches(":active"), color:getComputedStyle(n).color};
+  });
+  const normal = await label();
+  for (const input of ["Space","mouse"]) {
+    if (input === "Space") await page.keyboard.down("Space");
+    else { await button.hover(); await page.mouse.down(); }
+    try {
+      const active = await label();
+      check(active.pressed && active.color === normal.color, `${await button.innerText()} lost its label colour while pressed with ${input}`);
+    } finally {
+      // Release away from the action so the pilot never deletes data or opens a native Save dialog here.
+      if (input === "Space") { await button.evaluate(n=>n.blur()); await page.keyboard.up("Space"); }
+      else { await button.locator("..").locator("[data-cmd=close]").hover(); await page.mouse.up(); }
+    }
+    check(await button.isVisible(), `Releasing ${input} closed the confirmation`);
+  }
+}
+
 /** About > Performance on this computer: every state, themes, widths, keyboard, export preview with a stubbed save, and clear. */
 export async function performanceChecks({ page, cdp, root, shot, check, report, section }) {
   const loc = s => page.locator(s), perf = loc("#perf");
@@ -77,6 +100,23 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 760, deviceScaleFactor: 1, mobile: false });
         await loc("#perf-processes").scrollIntoViewIfNeeded();
         check(await fits(), `Expanded performance details spill out of About in ${theme} at ${width}px`);
+        check((await perf.innerText()).includes("100% means one processor fully busy"), "Processor use does not explain 100%");
+        await loc("#perf-clear").click();
+        check(await loc("#perf-clear-confirm").evaluate(button => {
+          const style=getComputedStyle(button), color=getComputedStyle(button).getPropertyValue("--failed").trim();
+          const ctx=document.createElement("canvas").getContext("2d");
+          ctx.fillStyle=style.backgroundColor;
+          return ctx.fillStyle===color && style.backgroundColor!==getComputedStyle(document.querySelector("#perf-save")).backgroundColor;
+        }), "Clear and Save must not look alike");
+        await checkPressedLabel(page, loc("#perf-clear-confirm"), check);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(()=>document.activeElement.id==="perf-clear");
+        await loc("#perf-export").click();
+        await loc("#perf-save:enabled").waitFor();
+        await checkPressedLabel(page, loc("#perf-save"), check);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(()=>document.activeElement.id==="perf-export");
+        await loc("#perf-processes").scrollIntoViewIfNeeded();
         report.performance.themes.push({ theme, width, processRows: rows[0], workRows: rows[1] });
         await shot(`perf-details-${theme}-${width}`);
       }

@@ -1,12 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createActions, present, repositoryOf } from "./actions.mjs";
+import { createActions, executable, present, repositoryOf } from "./actions.mjs";
 import { createReadyPulls } from "./ready-pulls.mjs";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, posix, resolve, win32 } from "node:path";
+import { commandSearch } from "../board/command-search.js";
 
 const card = { id: "041b27bc-2c22-4712-ac4c-e090913b46de", source: "desktop", canOpenDesktop: true,
     localDirectory: resolve("example folder"), branch: "topic/one", pr: { repo: "example/project", number: 7 } };
+
+for (const [label, windows, env, absolutePath] of [
+    ["Windows", true, { PATH: "C:\\bin;relative;D:\\other", LOCALAPPDATA: "C:\\local", ProgramFiles: "C:\\apps" }, ["C:\\bin", "D:\\other"]],
+    ["Windows without environment variables", true, {}, []],
+    ["macOS", false, { PATH: "/bin:relative:/opt/bin" }, ["/bin", "/opt/bin"]]
+]) test(`${label}: the command search checks absolute PATH entries and the folders described in Board updates in order`, () => {
+    const paths = windows ? win32 : posix, { file, folders } = commandSearch("gh", windows);
+    const expected = folders.flatMap(({variable, path}) => {
+        if (variable === "PATH") return absolutePath;
+        if (!variable) return [path];
+        return env[variable] ? [paths.join(env[variable], path)] : [];
+    });
+    const tried = [];
+    executable("gh", windows, env, candidate => { tried.push(candidate); return false; });
+    assert.deepEqual(tried, expected.map(dir => paths.join(dir, file)));
+});
 // reads lists the branches each repository read asked about; pushed lists the branches origin has.
 function fake(overrides = {}) {
     const calls = [], branchReads = [], reads = [], pushed = new Set(["topic/one"]);

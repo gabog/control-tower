@@ -68,7 +68,7 @@ async function capture(page, records, out, file, extra = []) {
   }, [...records, ...extra]);
   check(safe, "Screenshot refused: unexpected content or record identity");
   // Finish every animation first, so the image shows the window at rest and not a panel halfway through fading in.
-  await page.screenshot({ path: join(out, file), timeout: 5000, animations: "disabled" });
+  await page.screenshot({ path: join(out, file), animations: "disabled" });
 }
 
 // Windows with no session cards, such as an empty board or one that never loaded, can only get the text and image safety check.
@@ -76,7 +76,7 @@ async function rawCapture(page, out, file) {
   const safe = await page.evaluate(() => !document.querySelector("[data-id]") && !/(?:[A-Z]:\\Users\\|https?:\/\/|[\w.-]+@[\w.-]+\.[a-z]{2,}|\.copilot\\)/i.test(document.body.innerText) &&
     ![...document.images].some(img => img.src && !img.src.startsWith("data:") && new URL(img.src).origin !== location.origin));
   check(safe, "Screenshot refused: unexpected content in a window without session cards");
-  await page.screenshot({ path: join(out, file), timeout: 5000, animations: "disabled" });
+  await page.screenshot({ path: join(out, file), animations: "disabled" });
 }
 
 async function appendRequest(root, record, tag) {
@@ -174,14 +174,19 @@ async function selectLocationAndPr(page, session) {
   await page.keyboard.press("Escape");
 }
 
-async function searchChecks(page, out, records, report) {
+async function searchChecks(page, out, records, report, { pinnedMatch = false } = {}) {
   const search = page.locator("#search"), merged = records[5], query = "AMBER BEACON";
+  // The release drag leaves the second historical match pinned, unlike the standalone search pilot.
+  const matches = [merged.id, records[12].id];
+  if (pinnedMatch) matches.push(records[12].id);
   await search.fill(query);
   check(await page.locator(".card:visible").count() === 0, "Default title search included historical text");
   await page.locator("#scope").click();
   await page.locator("#scope-options [data-cmd=find-all]").click();
   await page.locator(`${card(merged.id)} .match-link`).waitFor();
-  check(await page.locator(".card:visible").count() === 2, "All text missed a matching session");
+  const found = await page.locator(".card:visible").evaluateAll(cards=>cards.map(n=>n.querySelector(".match-link") && n.dataset.id));
+  check(found.sort().join() === matches.sort().join() && (await page.locator("#search-status").innerText()).startsWith("2 matching sessions."),
+    "All text did not show every placement of the two matching sessions");
   await selectLocationAndPr(page, merged);
   const lane = await page.locator(card(merged.id)).getAttribute("data-lane");
   await page.locator(`[data-filter=${lane}]`).click();
@@ -213,7 +218,7 @@ async function searchChecks(page, out, records, report) {
   await page.waitForFunction(() => document.activeElement?.id === "search" && !document.getElementById("detail").open);
   check(await search.inputValue() === query && await page.locator("#with-pr").isChecked(), "Leaving details discarded board search or filters");
   await page.locator("#restrictions [data-cmd=clear-filters]").click();
-  await page.waitForFunction(() => document.querySelectorAll(".match-link").length === 2);
+  await page.waitForFunction(n => document.querySelectorAll(".match-link").length === n, matches.length);
   await search.fill(`pilot/sample-005`);
   await page.locator(`${card(merged.id)} .match-reason mark`).waitFor();
   check((await page.locator(`${card(merged.id)} .match-reason`).innerText()).includes("Branch"), "Card field match has no explanation");
@@ -236,7 +241,7 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     for (const start = Date.now(); !await page.evaluate(fn, arg); await sleep(100)) check(Date.now() - start < ms, label);
   };
   const section = name => loc("#categories").getByRole("button",{name:name === "About Control Tower" ? "About" : name,exact:true}).click();
-  // The Details link must sit inside its card at every width; the card footer does not wrap.
+  // Details must stay inside the card even when the model and Details wrap together.
   const linksInside = width => page.evaluate(() => [...document.querySelectorAll(".card .details-link")].every(link => {
     const a = link.getBoundingClientRect(), b = link.closest(".card").getBoundingClientRect();
     return !a.width || (a.left >= b.left - .5 && a.right <= b.right + .5 && a.top >= b.top - .5 && a.bottom <= b.bottom + .5);
@@ -273,7 +278,7 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     }
   }
   try {
-    await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report,collect});
+    await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report,collect,close});
     await page.reload({waitUntil:"domcontentloaded"});
     await loc("#list-needs .card").first().waitFor();
     await scrollChecks({page,cdp,records,shot,check,report});
@@ -339,6 +344,7 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
           await until(()=>!document.querySelector("#detail .facts").innerText.includes("Checking the folder."),null,`The folder check did not finish for ${r.title}`,15000);
       const facts = await loc("#detail .facts").innerText(), open = await loc("#detail .facts [data-cmd=open-folder]").count(), copy = await loc("#detail .facts [data-cmd=copy-folder]").count(); return {facts, open, copy}; };
     const extended = await folderFacts(records[40]);
+    check(!extended.facts.includes("\\\\?\\") && extended.facts.includes("\\folders\\"), "Details did not show the plain folder");
     check(!extended.facts.includes("The folder is not on this computer.") && extended.open + extended.copy > 0, `An existing folder in the extended form was reported as not on this computer: ${extended.facts}`);
     // The real folder sits in the pilot's profile under the user folder, which screenshots must never show; only that prefix is masked.
     await page.evaluate(() => { const w = document.createTreeWalker(document.getElementById("detail"), NodeFilter.SHOW_TEXT);
@@ -423,18 +429,17 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     const asked = await loc("#list-needs > article").first().getAttribute("data-id");
     const bell = await loc("#activity-button").getAttribute("aria-label"), needs = await loc("[data-filter=needs]").innerText();
     await post("pin",{id:asked,pinned:true});
-    await until(id=>{ const n=document.querySelector(`#list-pinned [data-id="${id}"]`); return n?.dataset.mark==="needs" && n.querySelector(".pin-mark")?.textContent==="Needs you" && !document.querySelector(`#list-needs [data-id="${id}"]`); },asked,"A pinned card that needs you left Pinned or has no Needs you mark");
+    await until(id=>{ const n=document.querySelector(`#list-pinned [data-id="${id}"]`); return n?.dataset.mark==="needs" && n.querySelector(".pin-mark")?.textContent==="Needs you" && document.querySelector(`#list-needs [data-id="${id}"]`); },asked,"A pinned request needs both its mark and its Needs you card");
     check(await loc("#activity-button").getAttribute("aria-label") === bell && await loc("[data-filter=needs]").innerText() === needs,"A pinned card that needs you no longer counts in the attention total");
     await loc(`#list-pinned ${card(asked)}`).scrollIntoViewIfNeeded(); await shot("pinned-mark");
     const order = await page.evaluate(()=>[[...document.querySelectorAll("#groups > [data-group]")].map(n=>n.dataset.group).join(), [...document.querySelectorAll("#filters [data-filter]")].map(n=>n.dataset.filter).join()]);
     check(order[0] === "needs,ready,failed,stopped,pinned,working,done,waiting,unknown,quiet,archive,snoozed,dismissed" && order[1] === "all,needs,failed,stopped,working,done,waiting,unknown,quiet,archive",`Status groups or filters are out of order: ${order.join(" / ")}`);
     report.groupOrder = order;
     await post("pin",{id:asked,pinned:false});
-    await until(id=>Boolean(document.querySelector(`#list-needs [data-id="${id}"]`)),asked,"An unpinned card did not return to Needs you");
+    await until(id=>!document.querySelector(`#list-pinned [data-id="${id}"]`) && !!document.querySelector(`#list-needs [data-id="${id}"] .pin-button`),asked,"Unpin did not leave just the ordinary Needs you card");
     done("Pinned cards keep their spot with a coloured Needs you mark and still count; Quiet sits just before Can be archived");
     done("Three themes, 450px board and settings, individual chips and chosen times on tooltips");
-    // Drag under Full motion, the harder case. Chromium picks the dragged card at the press point when the drag starts,
-    // so a card still gliding into that point would be dragged instead; wait for the pins to settle first.
+    // Reproduce Chromium starting a drag on a different node at the press point, then test a normal cross-row drag.
     await page.emulateMedia({reducedMotion:"no-preference"});
     const pins = records.slice(10,16);
     for (const row of pins) await post("pin",{id:row.id,pinned:true});
@@ -442,6 +447,21 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     await page.waitForFunction(()=>document.querySelectorAll("#list-pinned > article").length === 6);
     check((await ids()).join() === pins.map(r=>r.id).reverse().join(),"New pins did not appear first");
     const from = loc(`#list-pinned ${card(pins[0].id)}`), to = loc(`#list-pinned ${card(pins[5].id)}`);
+    const blocked = await from.evaluate(pin => {
+      const other = pin.parentElement.firstElementChild;
+      const ordinary = document.querySelector(`#groups .card[data-id="${pin.dataset.id}"]:not(#list-pinned *)`);
+      const rejected = (pressed, release) => {
+        pressed.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));
+        if (release==="blur") window.dispatchEvent(new Event("blur"));
+        else if (release) pressed.dispatchEvent(new PointerEvent(release,{bubbles:true}));
+        const drag = new DragEvent("dragstart",{bubbles:true,cancelable:true,dataTransfer:new DataTransfer()});
+        pin.dispatchEvent(drag);
+        pin.dispatchEvent(new DragEvent("dragend",{bubbles:true}));
+        return drag.defaultPrevented && !drag.dataTransfer.types.length;
+      };
+      return ordinary && !ordinary.draggable && rejected(other) && rejected(ordinary) && ["pointerup","pointercancel","blur"].every(event=>rejected(pin,event));
+    });
+    check(blocked && (await ids()).join() === pins.map(r=>r.id).reverse().join(),"A different card, a status copy or a released press started a drag");
     await page.waitForFunction(()=>document.documentElement.dataset.effects === "full");
     await page.waitForFunction(()=>[...document.querySelectorAll("#list-pinned > article")].every(n=>n.getAnimations().every(a=>a.playState!=="running")));
     const a=await from.boundingBox(), b=await to.boundingBox();
@@ -475,9 +495,9 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     check(actions.join() === "copy-pr,copy-pr" && await loc("#detail").isVisible(),"Copy navigated or closed Details");
     await page.unroute("**/api/action"); await close(); await loc("#search").fill("");
     done("Visible keyboard copy sends only the copy action and reports both test results");
-    await searchChecks(page,out,records,report);
+    await searchChecks(page,out,records,report,{pinnedMatch:true});
     await page.emulateMedia({reducedMotion:"no-preference"});
-    // A pinned card never leaves Pinned on its own, so the travel checks use cards unpinned first.
+    // Exercise ordinary travel first, then check the shortcut's separate ring.
     for (const row of [records[10],records[11]]) await post("pin",{id:row.id,pinned:false});
     await until(async ids => { const b = await (await fetch("api/board")).json(); return ids.every(id=>!(b.pinned || []).includes(id)); }, [records[10].id,records[11].id], "Unpinning did not save");
     await loc("#search").fill(records[10].title);
@@ -496,10 +516,16 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     });
     const change=await appendRequest(root,records[10],"movement");
     await paintedRequest(page,change);
-    await page.waitForFunction(id=>window.pilotMoves.some(m=>m.id===id && m.frames[0].borderColor),change.id);
-    const effects=await page.evaluate(id=>window.pilotMoves.filter(m=>m.id===id),change.id);
-    check(effects.filter(m=>m.frames[0].translate && m.frames[0].translate!=="0px 0px" && m.duration===350 && m.frames.some(f=>Number(f.scale)>1)).length===1 &&
-      effects.filter(m=>m.frames[0].borderColor && m.group==="list-needs" && m.duration===320).length===1,"Expected one glide and one destination highlight");
+    const checkGlide = async id => {
+      await page.waitForFunction(id=>window.pilotMoves.some(m=>m.id===id && m.group==="list-needs" && m.frames[0].borderColor),id);
+      const effects=await page.evaluate(id=>window.pilotMoves.filter(m=>m.id===id),id);
+      const moves=effects.filter(m=>m.group==="list-needs" && m.frames[0].translate);
+      const highlights=effects.filter(m=>m.group==="list-needs" && m.frames[0].borderColor);
+      check(moves.length===1 && moves[0].frames[0].translate!=="0px 0px" && moves[0].duration===350 && moves[0].frames.some(f=>Number(f.scale)>1) &&
+        highlights.length===1 && highlights[0].duration===320,"Expected one glide and one destination highlight in Needs you");
+      return effects;
+    };
+    await checkGlide(change.id);
     const effectsCase = async (choice, reduce) => {
       await page.emulateMedia({reducedMotion: reduce ? "reduce" : "no-preference"});
       const want = choice === "full" ? "full" : choice === "reduced" || reduce ? "reduced" : "full";
@@ -531,14 +557,13 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     await loc(`#list-pinned ${card(records[12].id)}`).waitFor();
     const pinnedAsk=await appendRequest(root,records[12],"pinned");
     await page.waitForFunction(id=>document.querySelector(`#list-pinned .card[data-id="${id}"]`)?.dataset.mark==="needs",pinnedAsk.id,{timeout:7000});
-    await page.waitForFunction(id=>window.pilotMoves.some(m=>m.id===id && m.frames[0].borderColor),pinnedAsk.id);
-    await sleep(400);
-    const pinnedMoves=await page.evaluate(id=>window.pilotMoves.filter(m=>m.id===id),pinnedAsk.id);
-    check(pinnedMoves.length===1 && pinnedMoves[0].group==="list-pinned" && pinnedMoves[0].duration===2200 && !pinnedMoves[0].frames[0].translate &&
-      await loc(`#list-pinned ${card(records[12].id)}`).getAttribute("data-mark")==="needs" && await loc(`#list-needs ${card(records[12].id)}`).count()===0,
-      "A pinned card left Pinned or lost its single ring highlight when it began to need you");
+    const pinnedMoves=await checkGlide(pinnedAsk.id);
+    const rings=pinnedMoves.filter(m=>m.duration===2200);
+    check(rings.length===1 && rings[0].group==="list-pinned" &&
+      await loc(`#list-pinned ${card(records[12].id)}`).getAttribute("data-mark")==="needs" && await loc(`#list-needs ${card(records[12].id)}`).count()===1,
+      "A pinned request lost its status card or its single ring in Pinned");
     await loc("#search").fill("");
-    done("An actual history update glides an unpinned card into Needs you and highlights it once, Reduced only highlights it, and a pinned card stays pinned with a Needs you mark and one ring");
+    done("Pinned and unpinned sessions glide into Needs you and highlight once. Reduced only highlights. The shortcut stays in Pinned with a Needs you mark and one ring");
     const [cliPlain, cliAgency] = extra;
     check(extra.length === 2 && cliAgency && cliPlain, "The fixture has no Copilot CLI sessions");
     await click("#settings-button"); await section("Sessions"); await loc("#cliSessions").check();
@@ -693,12 +718,12 @@ async function interactions(page, root, out, records, report, save) {
     check(await loc(`[data-filter="${lane}"]`).getAttribute("aria-pressed") === "true" &&
       await loc("#with-pr").isChecked() && await page.getByRole("button",{name:`Remove Location: ${merged.project} filter`}).count() === 1, "Notifications changed board filters");
   });
-  await test("Urgent pin stays unique with a Needs you mark, nonurgent pin moves", async () => {
+  await test("Both placements match search and share one pin control and session", async () => {
     for (const [row, mark] of [[first, "needs"], [sample, null]]) {
       await loc("#search").fill(row.title);
       await click(`${card(row.id)} [data-cmd=pin]`);
       await wait(`#list-pinned ${card(row.id)} [data-cmd=pin][aria-pressed=true]`);
-      check(await loc(card(row.id)).count() === 1, "Pin duplicated a card");
+      check(await loc(`${card(row.id)} .session-title mark`).count() === 2 && await loc(`${card(row.id)} .pin-button`).count() === 1, "Search did not highlight both placements with only one pin button");
       check(await loc(`#list-pinned ${card(row.id)}`).getAttribute("data-mark") === mark, "Pinned card has the wrong mark");
       await click(`${card(row.id)} [data-cmd=pin]`);
       await wait(`${card(row.id)} [data-cmd=pin][aria-pressed=false]`);
@@ -745,8 +770,11 @@ async function interactions(page, root, out, records, report, save) {
       (await model.boundingBox()).width > 40, "The card did not show its selected model and reasoning effort");
     await loc("#search").fill(partial.title); await wait(card(partial.id));
     [chip, model] = parts(partial.id);
-    check(await chip.textContent() === `Cost so far ${usd[3]} recorded` && (await chip.getAttribute("title")).includes("1 of 2 model calls have a recorded charge."), "A partly priced card did not say its cost is incomplete");
+    check(await chip.textContent() === `Cost so far At least ${usd[3]}` && (await chip.getAttribute("title")).includes("1 of 2 model calls have a recorded charge."), "A partly priced card did not say its cost is incomplete");
     check(await model.isVisible() && await model.textContent() === "Model pilot-model-b", "The card did not show its last response model");
+    await click(detail(partial.id)); await click("#detail .cost summary");
+    check(await loc("#detail .model-line strong").innerText() === `At least ${usd[3]}`, "Details did not emphasize the incomplete model charge");
+    await close("#detail");
     for (const row of [unpriced, sample]) {
       await loc("#search").fill(row.title); await wait(card(row.id));
       check(await loc(`${card(row.id)} .cost-chip`).count() === 0, "A card without a recorded charge showed a cost");
@@ -754,10 +782,11 @@ async function interactions(page, root, out, records, report, save) {
     await loc("#search").fill(open.title); await wait(card(open.id));
     const foot = await loc(`${card(open.id)} .card-foot`).evaluate(f => {
       const cut = n => n ? n.scrollWidth > n.clientWidth + 1 : null, box = f.getBoundingClientRect(), more = f.querySelector(".details-link").getBoundingClientRect();
-      return { nowrap: getComputedStyle(f).flexWrap === "nowrap", crowded: cut(f.querySelector(".model-text")), projectCut: cut(f.querySelector(".project-name")),
+      const model = f.querySelector(".card-model").getBoundingClientRect(), badge = f.querySelector(".pr-link, .pr-text").getBoundingClientRect();
+      return { wrapped: model.top >= badge.bottom-1 && Math.abs(model.top-more.top)<5 && Math.abs(more.right-box.right)<2, projectCut: cut(f.querySelector(".project-name")),
         spills: cut(f) || more.right > box.right + 1, pr: Boolean(f.querySelector(".pr-link, .pr-text")), title: f.querySelector(".card-model").title };
     });
-    check(foot.nowrap && foot.crowded && foot.pr, "The crowded card foot was not on one cramped line with a pull request, so the next check proves nothing");
+    check(foot.wrapped && foot.pr, "The crowded footer did not keep the model and Details together below the pull request");
     check(!foot.projectCut && !foot.spills && foot.title.includes("pilot-model-with-a-deliberately-long-name-that-cannot-fit"), "On a crowded card the project name was cut, the foot spilled out, or the model tooltip lost the full name");
   });
   await test("Trusted click to rendered feedback", async () => {

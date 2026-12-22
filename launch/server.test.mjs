@@ -25,6 +25,7 @@ test("only the private address serves the operating board", async t => {
     const updates = await fetch(url + "board-updates.js");
     assert.equal(updates.status, 200);
     assert.match(updates.headers.get("content-type"), /text\/javascript/);
+    assert.equal((await fetch(url + "command-search.js")).status, 200, "Board updates can load the public command search locations");
     assert.equal((await fetch(url + "timing-rows.js")).status, 200, "the Board menu timing rows module is served");
 });
 test("actions require the board origin and a session still present", async t => {

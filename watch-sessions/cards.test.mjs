@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { applyPullState, buildCard, decide, existingDirectory, lanes, localPath, settle } from "./cards.mjs";
-import { addRelationships } from "./relationships.mjs";
+import { addRelationships, sortedLocations } from "./relationships.mjs";
 
 test("an extended local path finds the same folder as its plain form, while network and device paths stay rejected", { skip: process.platform !== "win32" }, async () => {
     const dir = await mkdtemp(join(tmpdir(), "ct path "));
@@ -37,6 +37,24 @@ const fresh = (value = {}) => ({ status: "fresh", value: { state: "open", title:
 const base = (extra = {}) => ({ lane: "", localLane: "", reason: "", stateSince: 0, action: null, finishedUntil: 0, lastTurnEndAt: 0, lastActivityAt: 1, pr: null, ...extra });
 const lane = (card, live = null, now = 10 * D, p = prefs) => decide(card, live, now, p);
 const entry = facts => ({ workspace: {}, live: false, events: { facts: { start: {}, questions: new Map(), permissions: new Map(), ...facts } } });
+
+for (const [kind, cwd, display, verified] of [
+    ["drive", "\\\\?\\D:\\src\\Sample.Workshop", "D:\\src\\Sample.Workshop", "D:\\verified"],
+    ["network", "\\\\?\\UNC\\server\\share", "\\\\?\\UNC\\server\\share", ""]
+]) test(`Details and Filters show the ${kind} path without changing the recorded folder or verified action target`, {skip:process.platform !== "win32"}, () => {
+    const app = {visible:true,execution_location:"local",worktree_path:cwd};
+    const card = buildCard("s", entry({}), app, true, null, 0, D, verified);
+    assert.deepEqual([card.displayFolder,card.cwd,card.localDirectory],[display,cwd,verified]);
+    const locations = new Map([["a",{id:"a",name:"Workshop",path:cwd}],["b",{id:"b",name:"Workshop",path:""}]]);
+    const shown = sortedLocations(locations).find(item=>item.id==="a");
+    assert.equal(shown.displayPath, display);
+    assert.equal(locations.get("a").path, cwd);
+});
+
+test("the reader sorts repeated locations by the drive shown in Filters", {skip:process.platform !== "win32"}, () => {
+    const locations = new Map([["a",{id:"a",name:"Kit",path:"\\\\?\\D:\\src"}],["b",{id:"b",name:"kit",path:"C:\\src"}]]);
+    assert.deepEqual(sortedLocations(locations).map(item=>item.displayPath), ["C:\\src","D:\\src"]);
+});
 
 test("the work status order puts Status not confirmed after the active groups and Quiet just before Can be archived", () => {
     assert.deepEqual(lanes, ["needs", "failed", "stopped", "working", "unknown", "waiting", "done", "quiet", "archive"]);
