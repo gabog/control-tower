@@ -74,7 +74,7 @@ function newFacts(whole) {
         lastEventAt: 0, lastTurnEndAt: 0, lastBoundaryAt: 0, lastTurnSource: null, turnSource: null, turnStartedAt: 0,
         openTurn: false, lastText: "", lastRawText: undefined, lastHumanText: "", hasHumanMessage: false, tool: "", failure: null, lastResponseModel: null,
         selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, boundary: whole,
-        finishKey: null, pendingPrompts: new Map(), alternateFinishKeys: new Map(),
+        finishKey: null, pendingPrompts: new Map(), promptCheckKeys: new Set(), alternateFinishKeys: new Map(),
         jobsFrom: whole ? 0 : null, completionKnown: whole, originKnown: whole, missingOrigin: false, afterLifecycle: false, start: {}, mismatch: false, agency: false };
 }
 
@@ -124,21 +124,16 @@ function consume(f, event, id) {
     const subagent = helperEvent(event, d);
     f.lastEventAt = Math.max(at, f.lastEventAt);
     if (subagent) return;
-    const takePrompt = (forNewTurn = false) => {
+    const takePrompt = () => {
         if (!f.pendingPrompts.size) return null;
         const prompt = f.pendingPrompts.values().next().value;
         if (at && at < prompt.at) return null;
-        // Older readers could use a later check's ID when the prompt was outside the read window.
-        if (forNewTurn && f.pendingPrompts.size > 1) {
-            const keys = Array.from(f.pendingPrompts.values(), p => `done:${p.key}`);
-            remember(f.alternateFinishKeys, keys[0], keys.slice(1), 300);
-        }
         f.pendingPrompts.clear();
         return prompt.key;
     };
     const begin = (source, requirePrompt = false) => {
         if (at && at < f.lastBoundaryAt) return;
-        const promptKey = takePrompt(!source && !f.openTurn);
+        const promptKey = takePrompt();
         if (requirePrompt && !promptKey) return;
         f.failure = null;
         // Without an earlier turn boundary, this check could be inside a turn that started before the read.
@@ -166,15 +161,24 @@ function consume(f, event, id) {
         if (at && at < f.lastBoundaryAt) return;
         takePrompt();
         for (const key of [...f.questions.keys(), ...f.permissions.keys()]) closeCall(key);
-        if (completed && (f.openTurn || !f.lastTurnEndAt)) {
-            f.lastTurnEndAt = f.failure ? 0 : at; f.lastTurnSource = f.turnSource;
+        if (completed) {
+            // The read window can split agentStop and turn_end. The second marker still identifies the first finish.
+            if (f.openTurn || !f.lastTurnEndAt) {
+                f.lastTurnEndAt = f.failure ? 0 : at;
+                f.lastTurnSource = f.turnSource;
+            }
             f.completionKnown = true;
             f.missingOrigin ||= !f.originKnown;
-            if (at && !f.failure && ![...f.jobs.keys()].some(key => !f.detached.has(key)) && f.turnSource !== "system") {
-                const key = `done:${f.finishKey || at}`;
-                if (!f.history.has(key)) remember(f.history, key, { kind: "finished", text: f.lastText || "Finished its turn.", rawText: f.lastRawText, at }, 300);
+            const key = `done:${f.finishKey || f.lastTurnEndAt}`;
+            if (f.openTurn && f.lastTurnEndAt && f.promptCheckKeys.size && !f.alternateFinishKeys.has(key)) {
+                f.promptCheckKeys.delete(key);
+                if (f.promptCheckKeys.size) remember(f.alternateFinishKeys, key, [...f.promptCheckKeys], 300);
+            }
+            if (f.lastTurnEndAt && !f.failure && ![...f.jobs.keys()].some(key => !f.detached.has(key)) && f.lastTurnSource !== "system") {
+                if (!f.history.has(key)) remember(f.history, key, { kind: "finished", text: f.lastText || "Finished its turn.", rawText: f.lastRawText, at: f.lastTurnEndAt }, 300);
             }
         }
+        f.promptCheckKeys.clear();
         f.openTurn = false; f.tool = ""; f.boundary = true; f.lastBoundaryAt = at;
     };
     const request = (callId, name, args) => {
@@ -190,6 +194,7 @@ function consume(f, event, id) {
     };
     const fail = (summary, error = false, rawText) => {
         takePrompt();
+        f.promptCheckKeys.clear();
         f.failure = { at, summary, ...(error ? { error } : {}) };
         if (at >= f.lastTurnEndAt) { f.lastTurnEndAt = 0; f.completionKnown = true; }
         remember(f.history, `failed:${at}`, { kind: "failed", text: summary || "Task failed.", rawText: activityText(rawText), at }, 100);
@@ -239,6 +244,7 @@ function consume(f, event, id) {
         case "session.shutdown": end(false); f.afterLifecycle = true; f.jobs.clear(); f.detached.clear(); f.shellCalls.clear(); f.jobsFrom = 0; break;
         case "session.idle":
             takePrompt();
+            if (!f.openTurn) f.promptCheckKeys.clear();
             for (const key of [...f.jobs.keys()]) if (!f.detached.has(key)) f.jobs.delete(key);
             for (const key of [...f.detached]) if (!f.jobs.has(key)) f.detached.delete(key);
             f.shellCalls.clear(); f.jobsFrom = 0; break;
@@ -251,7 +257,10 @@ function consume(f, event, id) {
             const human = humanMessage(event, d);
             if (human) { f.hasHumanMessage = true; [f.lastHumanText] = human; }
             f.tool = "";
-            if (at >= f.lastBoundaryAt) f.finishKey = event.id || String(at);
+            if (at >= f.lastBoundaryAt) {
+                f.finishKey = event.id || String(at);
+                f.promptCheckKeys.clear();
+            }
             begin(source);
             break;
         }
@@ -289,10 +298,11 @@ function consume(f, event, id) {
                 for (const c of calls) if (c) { f.tool = c.name || ""; shellCall(c.id, c.name, object(c.args)); request(c.id, c.name, object(c.args)); }
             } else if (["postToolUse", "postToolUseFailure"].includes(d.hookType)) closeCall(input.toolCallId);
             else if (d.hookType === "agentStop") end(true);
-            else if (promptHooks.has(d.hookType) && !f.openTurn && at >= f.lastBoundaryAt) {
-                // Both checks can run for one prompt. Keep the first surviving ID without starting a turn.
-                const invocation = promptId(d);
-                if (!f.pendingPrompts.has(invocation)) remember(f.pendingPrompts, invocation, {key: event.id || String(at), at}, 64);
+            else if (promptHooks.has(d.hookType) && at >= f.lastBoundaryAt) {
+                const invocation = promptId(d), key = event.id || String(at);
+                // Older readers could save even a failed check's ID. Only pending checks can identify new work.
+                if (f.promptCheckKeys.size < 64) f.promptCheckKeys.add(`done:${key}`);
+                if (!f.openTurn && !f.pendingPrompts.has(invocation)) remember(f.pendingPrompts, invocation, {key, at}, 64);
             }
             break;
         }
@@ -449,7 +459,7 @@ async function recoverTurn(file, first, tail, facts, id) {
         break;
     }
     // Keep the original tail's other facts, including the earliest time its shell evidence covers.
-    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","alternateFinishKeys","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
+    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompts","promptCheckKeys","alternateFinishKeys","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
     for (const [k,e] of facts.history) if (e.kind === "finished") facts.history.delete(k);
     for (const [k,e] of turn.history) if (e.kind === "finished") remember(facts.history,k,e,300);
     facts.missingOrigin = false; facts.originKnown = true;

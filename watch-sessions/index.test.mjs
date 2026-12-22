@@ -1261,23 +1261,29 @@ test("a prompt hook gets a new Finished entry only when later work confirms the 
     });
 });
 
-function checkedPrompt(id) {
-    return event("session.start", {sessionId:id}, 1) + promptHook("userPromptSubmitted", "submitted", 2)
-        + promptHook("userPromptTransformed", "transformed", 4) + event("assistant.turn_start", {}, 6, {id:"assistant-start"})
+function checkedPrompt(id, checks = promptHook("userPromptSubmitted", "submitted", 2) + promptHook("userPromptTransformed", "transformed", 4)) {
+    return event("session.start", {sessionId:id}, 1) + checks + event("assistant.turn_start", {}, 6, {id:"assistant-start"})
         + event("assistant.message", {content:"Saved reply"}, 7);
 }
 
 test("an upgrade keeps a read Finished notification under its original prompt hook key", async t => {
+    const short = event("assistant.turn_end", {}, 8), long = pastWindow(8);
     const cases = [
-        ["short log", "submitted", event("assistant.turn_end", {}, 8)],
-        ["both checks before the read window", "transformed", pastWindow(8)],
-        ["an earlier upgrade already added an unread copy", "transformed", pastWindow(8), true],
+        ["short log", "submitted", short],
+        ["both checks before the read window", "transformed", long],
+        ["an earlier upgrade already added an unread copy", "transformed", long, undefined, true],
+        ...["userPromptSubmitted", "userPromptTransformed"].map(type =>
+            [`${type} failed before a retry`, "failed", short, promptHook(type, "failed", 2, false) + promptHook(type, "retry", 4)]),
+        ["a failed second check before the window", "failed", long,
+            promptHook("userPromptSubmitted", "submitted", 2) + promptHook("userPromptTransformed", "failed", 4, false)],
+        ["a check inside a recorded user turn", "inside", long,
+            event("user.message", {content:"Start"}, 2, {id:"user"}) + promptHook("userPromptSubmitted", "inside", 4, false)],
     ];
-    for (const [name, savedHook, end, duplicate] of cases) await t.test(name, async t => {
+    for (const [name, savedHook, end, checks, duplicate] of cases) await t.test(name, async t => {
         let clock = when + 100;
         t.mock.method(Date, "now", () => clock);
         const f = await fixture(t), id = randomUUID(), key = `${id}:done:${savedHook}`;
-        await f.disk(id, {}, checkedPrompt(id) + end);
+        await f.disk(id, {}, checkedPrompt(id, checks) + end);
         const saved = {id, key, kind:"finished", text:"Saved reply", at:when+8, read:true, resolved:false};
         const inbox = [saved];
         if (duplicate) inbox.push({...saved, key:`${id}:done:submitted`, read:false});
@@ -1373,6 +1379,27 @@ test("recovering an older turn for context does not bring back expired read noti
     const m = await f.start();
     assert.deepEqual(finishedEntries(m), [[key, "Recent reply", true]]);
     assert.equal(m.getBoard().inbox.unread, 0);
+});
+
+test("a second end marker in the read window preserves the original finish time and full reply", async t => {
+    const reply = "Original **reply** ".padEnd(1000, "x");
+    const later = event("user.message", {content:"Next"}, 6, {id:"next"})
+        + event("assistant.message", {content:"New reply"}, 7) + event("assistant.turn_end", {}, 8);
+    for (const [name, suffix] of [["last turn", ""], ["another turn follows", later]]) await t.test(name, async t => {
+        const f = await fixture(t), id = randomUUID();
+        // Start the last 256 KiB inside agentStop, so turn_end is the first complete record.
+        const tail = event("assistant.turn_end", {}, 5) + suffix;
+        const bytes = 256 * 1024 - 20 - Buffer.byteLength(tail + event("fixture.padding", {data:""}, 9));
+        await f.disk(id, {}, event("user.message", {content:"Earlier"}, -1, {id:"unrelated"}) + event("assistant.turn_end", {}, 0)
+            + event("user.message", {content:"First"}, 1, {id:"first"})
+            + event("fixture.padding", {data:"x".repeat(65536)}, 2).repeat(6)
+            + event("assistant.message", {content:reply}, 3) + event("hook.start", {hookType:"agentStop"}, 4)
+            + tail + event("fixture.padding", {data:"x".repeat(bytes)}, 9));
+        const m = await f.start();
+        const expected = [[`${id}:done:first`, when+4, reply]];
+        if (suffix) expected.unshift([`${id}:done:next`, when+8, "New reply"]);
+        assert.deepEqual(m.getBoard().inbox.items.map(item => [item.key, item.at, item.rawText]), expected);
+    });
 });
 
 test("Finished cold replay finds an older completion before shutdown and does not restore a superseded turn", async t => {
