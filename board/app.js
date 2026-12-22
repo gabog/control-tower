@@ -45,6 +45,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   const state = { board: null, byId: new Map(), pins: new Set(), events: [], status: "all", locations: new Set(), projects: new Set(), chats: false, query: "", withPr: false, connected: false, loaded: false, detail: null };
   const cards = new Map(), pullNodes = new Map(), eventRows = new Map(), sections = new Map(), filters = new Map();
   const pinKey = id => `pinned:${id}`;
+  const readySessionLink = id => sections.get("ready").list.querySelector(`[data-related="${CSS.escape(id)}"]`);
   const pinDestinations = new Map();
   const folds = new Map(), searchFolds = new Map(), pending = new Set(), returnTo = new WeakMap();
   let detailSignature, projectSignature, pendingToast, toastTimer, clock, frame, pressing = false, drawPending = false, boardError = false, boardDrawn = false, loadingDrawn = false;
@@ -942,7 +943,8 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (card) {
       const id = card.dataset.id;
       const next = [card, cards.get(id)?.node, cards.get(pinKey(id))?.node].find(node => node?.isConnected);
-      if (next) return next.querySelector(".session-title").focus({preventScroll:true});
+      const target = next?.querySelector(".session-title") ?? readySessionLink(id);
+      if (target) return target.focus({preventScroll:true});
     }
     (topDialog()?.querySelector('[data-cmd="close"], input') || $("search")).focus({preventScroll:true});
   }
@@ -998,12 +1000,12 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (open && allowed(card, "open-session")) return void launch("open-session", card);
     const group = pinDestinations.get(card.id);
     if (group) {
-      const {toggle,list} = sections.get(group);
+      const {toggle} = sections.get(group);
       if (toggle.getAttribute("aria-expanded") !== "true") {
         (state.query ? searchFolds : folds).set(group, true);
         draw(); saveView();
       }
-      const target = group === "ready" ? list.querySelector(`[data-related="${CSS.escape(card.id)}"]`) : cards.get(card.id)?.node.querySelector(".session-title");
+      const target = group === "ready" ? readySessionLink(card.id) : cards.get(card.id)?.node.querySelector(".session-title");
       if (target?.isConnected) {
         target.scrollIntoView({block:"center"});
         target.focus({focusVisible:true,preventScroll:true});

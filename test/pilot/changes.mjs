@@ -532,23 +532,33 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     base.preferences.animateMoves=false;
     // A wrapping Restore footer would change the scroll offset to hold the next card still, independently of focus.
     base.cards=records.slice(40,58).map(({id,title},i)=>({...first,id,name:title,lane:"working",lastActivityAt:now+i,lastUpdatedAt:now+i,pr:null,project:"Kit"}));
-    const subject=base.cards[0];
-    base.pinned=[subject.id]; await update();
-    const keyboardAction=async (group,cmd)=>{
+    const subject=base.cards[0], workingTitle=`#list-working [data-id="${subject.id}"] .session-title`;
+    const keyboardAction=async (group,cmd,target)=>{
       const control=loc(`#list-${group} [data-id="${subject.id}"] [data-cmd="${cmd}"]`);
       await control.evaluate(n=>{n.scrollIntoView({block:"center"});n.focus()});
       const scroll=()=>loc("#workspace").evaluate(n=>n.scrollTop), before=await scroll();
       await page.keyboard.press("Enter"); await control.waitFor({state:"detached"});
       const after=await scroll();
-      check(await loc(`#list-working [data-id="${subject.id}"] .session-title`).evaluate(n=>n===document.activeElement) &&
-        Math.abs(after-before)<2,`Keyboard ${cmd} lost the session or scrolled from ${before} to ${after}`);
+      check(await loc(target).evaluate(n=>n===document.activeElement) && Math.abs(after-before)<2,
+        `Keyboard ${cmd} missed ${target} or scrolled from ${before} to ${after}`);
     };
-    await keyboardAction("pinned","pin");
+    // Put the session second on a shared row, above the window, so the wrong link and a scroll jump both fail.
+    const shared=[base.cards[1].id,subject.id];
+    subject.lane="waiting";
+    base.readyPulls.items=[{...readyPin,sessionIds:shared}];
+    for (const expanded of [true,false]) {
+      base.pinned=shared; await update();
+      await keyboardAction("pinned","pin",expanded ? `#list-ready [data-related="${subject.id}"]` : "#search");
+      check(await loc("[data-toggle=ready]").getAttribute("aria-expanded")===String(expanded),"Unpin changed the Ready to merge group expansion");
+      await click("[data-toggle=ready]");
+    }
+    subject.lane="working"; base.readyPulls.items=[]; base.pinned=[subject.id]; await update();
+    await keyboardAction("pinned","pin",workingTitle);
     // Leave more snoozed cards below the control so removing it cannot shorten the page past the reading position.
     for (const c of base.cards.slice(0,6)) Object.assign(c,{hidden:true,snoozedUntil:now+60000});
     subject.lastUpdatedAt=now+50; await update();
     if (await loc("[data-toggle=snoozed]").getAttribute("aria-expanded")==="false") await click("[data-toggle=snoozed]");
-    await keyboardAction("snoozed","restore");
+    await keyboardAction("snoozed","restore",workingTitle);
     base.preferences.animateMoves=true;
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     finding(20,await loc(".tower").evaluate(n=>n.getAttribute("aria-hidden")==="true"&&!n.closest("button,a"))&&await loc("#about").count()===1,"Tower remains decorative as approved; About remains in Board menu.");
