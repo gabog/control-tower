@@ -189,7 +189,21 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
         const items = new Map(store.inbox.map(i => [i.key, { ...i }]));
         const retired = new Set(store.retiredInbox.filter(key=>typeof key === "string")), encountered = new Set();
         const open = new Set(), rawDetails = new Map();
-        const shownIds = new Set();
+        const shownIds = new Set(), represented = new Set();
+        const matchSavedFinish = (id, firstAt, {key, at, rawText, alternatives}) => {
+            const primary = `${id}:${key}`, keys = alternatives.map(suffix => `${id}:${suffix}`);
+            // Expiry applies to every copy of this finish, but not to an earlier reply to the same prompt.
+            if (firstAt === at) keys.unshift(primary);
+            const expired = keys.filter(k => retired.has(k));
+            for (const k of expired) encountered.add(k);
+            const copies = keys.map(k => items.get(k)).filter(item => item?.id === id && item.kind === "finished" && item.at === at);
+            const saved = expired[0] ?? copies.find(item => item.read)?.key ?? copies[0]?.key;
+            if (!saved) return;
+            encountered.add(saved);
+            for (const item of copies) if (expired.length || item.key !== saved) items.delete(item.key);
+            if (rawText) rawDetails.set(saved, rawText);
+            represented.add(primary);
+        };
         for (const c of cards) {
             shownIds.add(c.id);
             const facts = entries.get(c.id)?.events?.facts;
@@ -199,7 +213,7 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
                 encountered.add(key);
                 if (current) open.add(key);
                 if (rawText) rawDetails.set(key,rawText);
-                if (retired.has(key)) return;
+                if (retired.has(key) || represented.has(key)) return;
                 // v: 2 marks an entry of a session the app's records list, so it stays visible after its session is deleted.
                 // A failed read keeps the last rows, so an entry recorded meanwhile for a session no read listed stays unmarked.
                 if (!items.has(key)) items.set(key, { id: c.id, title: c.name, project: c.project, key, ...event,
@@ -207,6 +221,15 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
             };
             const currentDisk = !c.remote;
             if (currentDisk && facts) {
+                // Until a check ends, the earlier reply and the check IDs can still be replayed.
+                for (const finish of facts.deferredFinishes) {
+                    encountered.add(`${c.id}:done:${finish.key}`);
+                    for (const key of finish.checkKeys) encountered.add(`${c.id}:${key}`);
+                }
+                for (const finish of facts.legacyFinishes.values()) {
+                    const firstAt = history.get(finish.key)?.at ?? (finish.key === `done:${facts.finishKey}` ? c.lastTurnEndAt : 0);
+                    if (firstAt) matchSavedFinish(c.id, firstAt, finish);
+                }
                 for (const k of facts.questions.keys()) open.add(`${c.id}:ask:${k}`);
                 for (const k of facts.permissions.keys()) open.add(`${c.id}:perm:${k}`);
             }
@@ -227,7 +250,8 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
                 const stop = store.stoppedEvents[c.id];
                 add(`stopped:${stop.at}:${stop.reason}`, { kind: "stopped", text: stop.reason, at: stop.at });
             } else if (desktopDbStatus === "ok" && store.stoppedEvents[c.id]) { delete store.stoppedEvents[c.id]; dirty = true; }
-            if (c.lastTurnEndAt && !facts.openTurn && !c.failure && !c.remote && c.lane !== "stopped" && !c.backgroundRunning && !entries.get(c.id)?.checkingBackground && facts.lastTurnSource !== "system")
+            if (c.lastTurnEndAt && !facts.openTurn && !facts.waitingFinish && !c.failure && !c.remote && c.lane !== "stopped"
+                && !c.backgroundRunning && !entries.get(c.id)?.checkingBackground && facts.lastTurnSource !== "system")
                 add(`done:${facts.finishKey || c.lastTurnEndAt}`, { kind: "finished", text: c.lastText || "Finished its turn.", at: c.lastTurnEndAt });
             const oldPr = previousPulls.get(c.id), recorded = recordedPulls.get(c.id);
             if (desktopDbStatus === "ok" && oldPr && recorded && recorded.repo === oldPr.repo && recorded.number === oldPr.number && recorded.state !== oldPr.state) {
