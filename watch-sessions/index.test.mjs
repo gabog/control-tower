@@ -1131,6 +1131,46 @@ test("Finished keeps the original end, one alert and its read history across shu
     assert.deepEqual(sent, ["Finished a turn"]);
 });
 
+test("failed prompt hooks preserve the original Finished turn on incremental and cold reads", async t => {
+    for (const hookType of ["userPromptSubmitted", "userPromptTransformed"]) {
+        const f = await fixture(t), id = randomUUID();
+        const file = await f.disk(id, {}, event("user.message", {content:"Start"}, 1, {id:"first"})
+            + event("assistant.message", {content:"Finished"}, 2) + event("assistant.turn_end", {}, 3)
+            + event("filler", {padding:"x".repeat(66000)}, 4).repeat(5)
+            + event("session.shutdown", {}, 5) + event("session.resume", {}, 6));
+        let m = await f.start();
+        const finishedAt = when + 3, lock = join(f.home, "session-state", id, `inuse.${process.pid}.lock`), sent = [];
+        const off = watchAlerts({subscribe(fn) { fn(m.getBoard()); return m.subscribe(fn); }}, alert => sent.push(alert.event));
+        t.after(off);
+        await writeFile(lock, "");
+        await appendFile(file, event("hook.start", {hookType}, 7, {id:`start-${hookType}`})
+            + event("hook.end", {hookType, success:false}, 8, {id:`end-${hookType}`}));
+        await m.scan();
+        const checkFinished = () => {
+            assert.deepEqual([byId(m,id).lane, byId(m,id).lastTurnEndAt], ["done", finishedAt]);
+            assert.equal(m.getBoard().inbox.items.filter(item => item.kind === "finished").length, 1);
+            assert.equal(m.getBoard().inbox.items.filter(item => item.kind === "failed").length, 0);
+        };
+        checkFinished();
+        assert.deepEqual(sent, []);
+        await m.stop(); m = await f.start();
+        checkFinished();
+        assert.deepEqual(sent, []);
+    }
+});
+
+test("a failed prompt hook does not undo a turn independently confirmed as running", async t => {
+    const f = await fixture(t), id = randomUUID();
+    const file = await f.disk(id, {}, event("user.message", {content:"Start"}, 1)
+        + event("assistant.turn_end", {}, 2) + event("session.shutdown", {}, 3) + event("session.resume", {}, 4));
+    const m = await f.start(), lock = join(f.home, "session-state", id, `inuse.${process.pid}.lock`);
+    await writeFile(lock, "");
+    await appendFile(file, event("hook.start", {hookType:"userPromptSubmitted"}, 5)
+        + event("assistant.turn_start", {}, 6) + event("hook.end", {hookType:"userPromptSubmitted", success:false}, 7));
+    await m.scan();
+    assert.deepEqual([byId(m,id).lane, byId(m,id).lastTurnEndAt], ["working", 0]);
+});
+
 test("Finished cold replay finds an older completion before shutdown and does not restore a superseded turn", async t => {
     const f = await fixture(t), id = randomUUID(), file = await f.disk(id, {}, event("user.message", {content:"Start"}, 1, {id:"first"})
         + event("assistant.message", {content:"Old reply"}, 2) + event("assistant.turn_end", {}, 3)

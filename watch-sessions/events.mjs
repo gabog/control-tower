@@ -14,7 +14,7 @@ const agencyPath = /AppData[\\/]+(?:Local|Roaming)[\\/]+agency[\\/]/i;
 // The event types that choose the main model, quoted as they appear in a JSON line.
 const choiceTypes = ["session.model_change", "session.resume", "session.start"].map(type => Buffer.from(JSON.stringify(type)));
 const humanTypes = [Buffer.from('"user.message"')];
-const turnOrigins = [...humanTypes, ...["session.start","abort","userPromptSubmitted","userPromptTransformed"].map(type => Buffer.from(JSON.stringify(type)))];
+const turnOrigins = [...humanTypes, ...["session.start","abort"].map(type => Buffer.from(JSON.stringify(type)))];
 
 function activityText(text) {
     if (typeof text !== "string" || !text) return undefined;
@@ -265,8 +265,7 @@ function consume(f, event, id) {
             } else if (["postToolUse", "postToolUseFailure"].includes(d.hookType)) closeCall(input.toolCallId);
             else if (d.hookType === "agentStop") end(true);
             else if (["userPromptSubmitted", "userPromptTransformed"].includes(d.hookType)) {
-                if (!f.openTurn && at >= f.lastBoundaryAt) f.finishKey = event.id || String(at);
-                f.tool = ""; begin(null, true);
+                f.tool = "";
             }
             break;
         }
@@ -404,8 +403,7 @@ async function recoverTurn(file, first, size, facts, id) {
     const origin = await findBefore(file, first, turnOrigins, (event,offset) => {
         const d = object(event?.data);
         if (!event || helperEvent(event,d)) return null;
-        const prompt = event.type === "hook.start" && ["userPromptSubmitted","userPromptTransformed"].includes(d.hookType);
-        return prompt || ["user.message","session.start","abort"].includes(event.type) ? {offset} : null;
+        return ["user.message","session.start","abort"].includes(event.type) ? {offset} : null;
     });
     if (!origin) return;
     const turn = newFacts(true);
