@@ -45,6 +45,8 @@ Closing a dialog returns focus to its own opener, so the pilot waits for that ev
 
 The pilot checks the same rounded-down model charges in the tooltip and Details for incomplete sessions. Filters must list case variants together in plain drive order, show the plain path under each repeated name and in the folder tooltip, and search names only. In Performance the pilot holds Space and the mouse button on both confirmation buttons to check the label colours, then releases away from the action.
 
+When the GitHub command line cannot start, `release` checks that the keyboard focus outline fits around Check again and that the label and fill colours stay the same on hover and while Space or the mouse button is held. Cancelling either press must leave Board updates open without sending a request.
+
 The pilot also supplies known Project relationships and pull-request results to the real renderer, without contacting any host. It checks ready and unconfirmed counts, related sessions, filter combinations, overlays, expanded activity, theme previews, concurrent moves and one-time pinned highlights. A held setting save tests that a live update does not undo the switch. Synthetic screenshots include the three themes at both widths. The About version must equal the checkout's package version, including when testing a ZIP.
 
 `release` checks that an empty sound list has no tooltip or tooltip description while loading or after a failed request. It checks that a name arriving under the pointer or while the list has keyboard focus appears without leaving and returning, and that losing the selection closes its tooltip.

@@ -14,7 +14,7 @@ The [approved mock](assets/board-updates-0.1.6.html) is the source for exact wor
 2. **Header words:** Live, Check updates, Updates failed and Reconnecting, each with a symbol as well as color. The same words appear in the tooltip and the accessible name. The control keeps a fixed width.
 3. **First and empty reads:** show Reading until a usable board arrives. Before that first result, never show invented sessions, zero counts implying a successful read, or success times. An empty successful read says nothing matched. A CLI-only user without the desktop database is normal, not an error.
 4. **Warnings:** a short colored message in the panel says what is unavailable and what still works. No banner above the cards, no sound and no desktop notification for routine checks.
-5. **Check again:** uses the existing combined Refresh. Disabled while a request runs. It never clears a failure at the start, and one source recovering never clears another source's failure.
+5. **Check again:** uses the existing combined Refresh. Keep its accent fill and contrasting label on hover and while Space or the mouse button is held. In high contrast, keep the system colors. Show the whole keyboard focus outline without moving the buttons. Disable Check again while a request runs. It never clears a failure at the start, and one source recovering never clears another source's failure.
 6. **Slow requests:** after the saved delay (default 15 seconds) say Still waiting, not failed. This is a notice, not a timeout or a repeat. A late valid result replaces it. Use the actual saved check intervals in the panel; the mock illustrates the defaults. See [Session timing settings](session-transitions.md#session-timing-settings).
 7. **Connection and board recovery:** an open connection or completed retry is not enough. Keep Reconnecting, a first-read failure or an unreadable-response error until a fresh valid board arrives.
 8. **Timestamps:** keep last attempt, last success and current failure separately for sessions and for each GitHub host. The board scan time is not proof of success. With no success, say No successful check recorded. This is new data work.
@@ -46,6 +46,12 @@ Exercise every catalogue state with its exact copy, each source recovering alone
 The current panel does not say which source failed, what still works or what to do, and a generic failed command must not read as a sign-out. The approved design pairs a quick hover summary with a panel that opens on click, so details stay in place while they are read.
 
 ## Review record
+
+**22 December 2026, finished Check again correction.** Reviewer A scored the panel 37/40. Both reviewers found the label readable on hover and during a press, but the scrolling footer clipped the left side of the keyboard focus outline. Reviewer B's three border warnings were the approved [Pinned status marks](pinned.md#layout).
+
+The footer now leaves room for the outline without moving either button. In the example and the Windows app, all four sides were visible on Tab and while holding Space in Light, Dark and Cool Breeze at 981 by 760 and 450 by 420, with ordinary colors and emulated high contrast. The system hover border remained visible. Cancelling either press kept the panel open without starting a check.
+
+**22 December 2026, proposed Check again correction.** Reviewer A scored the [example](assets/board-updates-0.1.6.html) 37/40. Both reviewers found the label readable but saw the system hover border disappear in high contrast. Limiting the fill change to ordinary colors restored that border on hover and mouse press in all three themes at 981 by 760 and 450 by 420. Reviewer B's wording warning concerned existing instructions about actions the panel must not take. Those instructions stay.
 
 **21 December 2026, finished.** Neither reviewer found a problem with the three GitHub command line warnings. The [finished board review](cards.md#review-record) covers the other controls in the header. Gabo approved separate recovery text for a missing program, a program that cannot start and different failures across hosts.
 
