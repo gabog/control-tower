@@ -14,7 +14,8 @@ const agencyPath = /AppData[\\/]+(?:Local|Roaming)[\\/]+agency[\\/]/i;
 // The event types that choose the main model, quoted as they appear in a JSON line.
 const choiceTypes = ["session.model_change", "session.resume", "session.start"].map(type => Buffer.from(JSON.stringify(type)));
 const humanTypes = [Buffer.from('"user.message"')];
-const turnOrigins = [...humanTypes, ...["session.start","abort"].map(type => Buffer.from(JSON.stringify(type)))];
+const promptHooks = new Set(["userPromptSubmitted", "userPromptTransformed"]);
+const turnOrigins = [...humanTypes, ...["session.start", "abort", ...promptHooks].map(type => Buffer.from(JSON.stringify(type)))];
 
 function activityText(text) {
     if (typeof text !== "string" || !text) return undefined;
@@ -72,7 +73,7 @@ function newFacts(whole) {
     return { questions: new Map(), permissions: new Map(), history: new Map(), answered: new Map(), seen: new Map(), jobs: new Map(), detached: new Set(), shellCalls: new Map(),
         lastEventAt: 0, lastTurnEndAt: 0, lastBoundaryAt: 0, lastTurnSource: null, turnSource: null, turnStartedAt: 0,
         openTurn: false, lastText: "", lastRawText: undefined, lastHumanText: "", hasHumanMessage: false, tool: "", failure: null, lastResponseModel: null,
-        selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, finishKey: null, boundary: whole,
+        selectedModel: null, reasoningEffort: null, modelChosen: false, responseCall: null, needsSince: 0, finishKey: null, pendingPrompt: null, boundary: whole,
         jobsFrom: whole ? 0 : null, completionKnown: whole, originKnown: whole, missingOrigin: false, afterLifecycle: false, start: {}, mismatch: false, agency: false };
 }
 
@@ -122,16 +123,24 @@ function consume(f, event, id) {
     const subagent = helperEvent(event, d);
     f.lastEventAt = Math.max(at, f.lastEventAt);
     if (subagent) return;
-    const begin = (source, newPrompt = false) => {
+    const takePrompt = () => {
+        const prompt = f.pendingPrompt;
+        if (!prompt || (at && at < prompt.at)) return null;
+        f.pendingPrompt = null;
+        return prompt.key;
+    };
+    const begin = source => {
         if (at && at < f.lastBoundaryAt) return;
         f.failure = null;
         if (source) f.originKnown = true;
+        const promptKey = takePrompt();
         if (!f.openTurn) {
             f.openTurn = true;
             f.turnStartedAt = f.boundary ? at : 0;
-            if (source || newPrompt || f.afterLifecycle || !f.finishKey) {
+            if (promptKey) f.tool = "";
+            if (source || promptKey || f.afterLifecycle || !f.finishKey) {
                 f.turnSource = source || null;
-                f.finishKey = event.id || String(at);
+                f.finishKey = (!source && promptKey) || event.id || String(at);
             }
             f.afterLifecycle = false;
             f.lastTurnEndAt = 0; f.completionKnown = true;
@@ -146,6 +155,7 @@ function consume(f, event, id) {
     };
     const end = completed => {
         if (at && at < f.lastBoundaryAt) return;
+        takePrompt();
         for (const key of [...f.questions.keys(), ...f.permissions.keys()]) closeCall(key);
         if (completed && (f.openTurn || !f.lastTurnEndAt)) {
             f.lastTurnEndAt = f.failure ? 0 : at; f.lastTurnSource = f.turnSource;
@@ -170,6 +180,7 @@ function consume(f, event, id) {
         if (!f.history.has(key)) remember(f.history, key, { kind: isPlan ? "plan" : "asked", text: first.text, rawText: activityText(isPlan ? args.summary : args.question), at: first.at }, 100);
     };
     const fail = (summary, error = false, rawText) => {
+        takePrompt();
         f.failure = { at, summary, ...(error ? { error } : {}) };
         if (at >= f.lastTurnEndAt) { f.lastTurnEndAt = 0; f.completionKnown = true; }
         remember(f.history, `failed:${at}`, { kind: "failed", text: summary || "Task failed.", rawText: activityText(rawText), at }, 100);
@@ -218,6 +229,7 @@ function consume(f, event, id) {
             break;
         case "session.shutdown": end(false); f.afterLifecycle = true; f.jobs.clear(); f.detached.clear(); f.shellCalls.clear(); f.jobsFrom = 0; break;
         case "session.idle":
+            takePrompt();
             for (const key of [...f.jobs.keys()]) if (!f.detached.has(key)) f.jobs.delete(key);
             for (const key of [...f.detached]) if (!f.jobs.has(key)) f.detached.delete(key);
             f.shellCalls.clear(); f.jobsFrom = 0; break;
@@ -237,7 +249,10 @@ function consume(f, event, id) {
         case "assistant.turn_start": begin(null); break;
         case "assistant.turn_end": end(true); break;
         case "assistant.message":
-            if (d.content) { f.lastText = clean(d.content, 600); f.lastRawText = activityText(d.content); }
+            if (d.content) {
+                if (f.pendingPrompt) begin(null);
+                f.lastText = clean(d.content, 600); f.lastRawText = activityText(d.content);
+            }
             if (!d.apiCallId || d.apiCallId !== f.responseCall || !f.lastResponseModel) f.lastResponseModel = responseModel(d.model);
             f.responseCall = d.apiCallId || null;
             f.failure = null;
@@ -264,8 +279,9 @@ function consume(f, event, id) {
                 for (const c of calls) if (c) { f.tool = c.name || ""; shellCall(c.id, c.name, object(c.args)); request(c.id, c.name, object(c.args)); }
             } else if (["postToolUse", "postToolUseFailure"].includes(d.hookType)) closeCall(input.toolCallId);
             else if (d.hookType === "agentStop") end(true);
-            else if (["userPromptSubmitted", "userPromptTransformed"].includes(d.hookType)) {
-                f.tool = "";
+            else if (promptHooks.has(d.hookType) && !f.openTurn && at >= f.lastBoundaryAt) {
+                // A hook can provide the notification key, but it does not prove a new turn started.
+                f.pendingPrompt ??= { key: event.id || String(at), at };
             }
             break;
         }
@@ -398,18 +414,21 @@ async function findBefore(file, end, types, select) {
     return null;
 }
 
-/** A partial tail can end a turn whose user message and notification key are not in the window. */
+/** A partial tail can end a turn whose origin and notification key are not in the window. */
 async function recoverTurn(file, first, size, facts, id) {
+    let sawPrompt = false;
     const origin = await findBefore(file, first, turnOrigins, (event,offset) => {
         const d = object(event?.data);
         if (!event || helperEvent(event,d)) return null;
+        if (event.type === "hook.start" && promptHooks.has(d.hookType)) sawPrompt = true;
         return ["user.message","session.start","abort"].includes(event.type) ? {offset} : null;
     });
-    if (!origin) return;
+    if (!origin && !sawPrompt) return;
     const turn = newFacts(true);
-    await consumeRange(file, origin.offset, size, turn, id, false);
+    // A hook might be inside a confirmed turn. Replay from a known origin, or from the file start if there is only a hook.
+    await consumeRange(file, origin?.offset ?? 0, size, turn, id, false);
     // Keep the original tail's other facts, including the earliest time its shell evidence covers.
-    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
+    for (const k of ["lastTurnEndAt","lastTurnSource","finishKey","pendingPrompt","turnSource","lastText","lastRawText"]) facts[k] = turn[k];
     for (const [k,e] of facts.history) if (e.kind === "finished") facts.history.delete(k);
     for (const [k,e] of turn.history) if (e.kind === "finished") remember(facts.history,k,e,300);
     facts.missingOrigin = false; facts.originKnown = true;
