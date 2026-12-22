@@ -195,7 +195,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
 
   // Keep the focused control, native disclosures and unchanged text nodes in place on a live update.
-  const part = node => node.nodeType === 1 ? node.id || node.dataset.part || node.dataset.cmd || "" : "";
+  const part = node => node.nodeType === 1 ? node.id || node.dataset.part || node.dataset.related || node.dataset.cmd || "" : "";
   function morph(old, next) {
     if (old.nodeName !== next.nodeName) { old.replaceWith(next); return next; }
     if (old.nodeType === 3) { if (old.data !== next.data) old.data = next.data; return old; }
@@ -827,8 +827,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     sessionMove = false;
     // Scrolled down, a redraw keeps the card being read in place (focused, under the pointer, or in the middle of the window) before any glide. See docs/ux/motion.md.
     const restoreScroll = live ? captureScroll() : null;
-    const focused = document.activeElement;
-    const focusedCard = focused?.closest(".card[data-id]");
+    const focused = focusOrigin();
     renderConnection(); renderSettings();
     if (state.board) { renderBoard(); renderActivity(); renderDetail(); renderPalette(); }
     else if (boardError) text($("placeholder"), updatesView.boardText);
@@ -838,9 +837,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     restoreScroll?.();
     if (before) glide(before);
     if (changedPins.size) highlightPins();
-    if (focused && focused !== document.body && document.activeElement === document.body) {
-      restoreFocus(focused, focusedCard);
-    }
+    if (focused.trigger && focused.trigger !== document.body && document.activeElement === document.body) restoreFocus(focused);
     if (state.board) measure("render.update", performance.now() - started, { cards: state.board.cards.length });
     // A message posted inside the drawing frame runs once that frame has rendered, so the acknowledgment asks for no extra frame.
     if (perf.ackFrom && live) { perf.ackDrawn = perf.ackFrom; perf.ackFrom = 0; perf.ack.port2.postMessage(0); }
@@ -930,37 +927,43 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     } catch { notify(copying ? "Could not copy. Refresh the board and try again." : "Could not open this destination. Refresh the board and check its details."); }
     finally { if (copying) pending.delete(lock); else setTimeout(() => pending.delete(lock), 900); }
   }
-  function show(dialog, trigger) {
+  // A live update can replace the opener inside a card before the dialog closes.
+  function focusOrigin(trigger = document.activeElement) {
+    const card = trigger?.closest(".card");
+    return {trigger, id:card?.dataset.id ?? trigger?.dataset.related, group:card?.closest(".group")?.dataset.group};
+  }
+  function show(dialog, back) {
     if (dialog.open) return;
-    returnTo.set(dialog, trigger || document.activeElement);
+    returnTo.set(dialog, back);
     const toast = $("toast"); visible(toast, false);
     // Flyouts do not need to make every board card inert when they open.
     if (dialog.popover) { dialog.show(); dialog.showPopover(); }
     else dialog.showModal();
   }
-  function restoreFocus(trigger, card = trigger?.closest(".card[data-id]")) {
+  function restoreFocus({trigger, id, group} = {}) {
     if (trigger?.isConnected && trigger.getClientRects().length) return trigger.focus({preventScroll:true});
-    if (card) {
-      const id = card.dataset.id;
-      const next = [card, cards.get(id)?.node, cards.get(pinKey(id))?.node].find(node => node?.isConnected);
-      const target = next?.querySelector(".session-title") ?? readySessionLink(id);
+    if (id) {
+      const ordinary = cards.get(id)?.node, shortcut = cards.get(pinKey(id))?.node;
+      const next = (group === "pinned" ? [shortcut, ordinary] : [ordinary, shortcut]).find(node => node?.isConnected);
+      const title = next?.querySelector(".session-title"), link = readySessionLink(id);
+      const target = group === "ready" ? link ?? title : title ?? link;
       if (target) return target.focus({preventScroll:true});
     }
     (topDialog()?.querySelector('[data-cmd="close"], input') || $("search")).focus({preventScroll:true});
   }
-  function details(id, key, trigger) {
+  function details(id, key, back) {
     if (!id) return;
     setSessionFind(false);
     state.detail = { id, key, item: key && state.events.find(e => e.key === key) }; detailSignature = null;
-    show($("detail"), trigger); renderDetail(); $("detail-scroll").scrollTop = 0;
+    show($("detail"), back); renderDetail(); $("detail-scroll").scrollTop = 0;
     markRead(key);
   }
   function openPalette(trigger) {
     const palette = $("palette"), input = $("palette-input");
     if (palette.open) { input.focus(); input.select(); return; }
     // Closing a drawer first returns focus to the board control that opened it, not to the closed drawer.
-    let back = trigger || document.activeElement;
-    for (const dialog of document.querySelectorAll("dialog[open]")) { if (dialog.contains(back)) back = returnTo.get(dialog) || back; dialog.close(); }
+    let back = focusOrigin(trigger);
+    for (const dialog of document.querySelectorAll("dialog[open]")) { if (dialog.contains(back.trigger)) back = returnTo.get(dialog) || back; dialog.close(); }
     input.value = ""; paletteIndex = 0; paletteIds = []; paletteSignature = null;
     show(palette, back); renderPalette(); input.focus();
   }
@@ -1009,7 +1012,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       if (target?.isConnected) {
         target.scrollIntoView({block:"center"});
         target.focus({focusVisible:true,preventScroll:true});
-        back = target;
+        back = focusOrigin(target);
       }
     }
     details(card.id, null, back);
@@ -1068,7 +1071,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   function chooseScope(all) {
     for (const dialog of document.querySelectorAll("dialog[open]")) {
-      returnTo.set(dialog, $("search")); dialog.close();
+      returnTo.set(dialog, focusOrigin($("search"))); dialog.close();
     }
     $("scope-options").hidePopover(); updateScope(all);
     runBoardSearch(); saveView(); $("workspace").scrollTop = 0; $("search").focus(); $("search").select();
@@ -1156,14 +1159,14 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       state.status = "all"; state.locations.clear(); state.projects.clear(); state.chats = false; state.withPr = false;
       draw(); saveView(); ($("filter-options").matches(":popover-open") ? $("filter-search") : $("search")).focus(); return;
     }
-    if (cmd === "find-match" && card) { details(id, null, button); setSessionFind(true, state.query); return; }
+    if (cmd === "find-match" && card) { details(id, null, focusOrigin(button)); setSessionFind(true, state.query); return; }
     if (cmd === "close") { button.closest("dialog").close(); return; }
     if (cmd === "tip") { showTip(button); return; }
     if (cmd === "open-pull") {
       const pullId = button.closest("[data-pull]").dataset.pull;
       void post("ready-pull/open",{id:pullId}).then(()=>notify("Open request sent."),()=>notify("Could not open this pull request. Refresh the board and try again.")); return;
     }
-    if (cmd === "related") { details(button.dataset.related,null,button); return; }
+    if (cmd === "related") { details(button.dataset.related, null, focusOrigin(button)); return; }
     if (cmd === "palette" || cmd === "refresh") {
       const more = $("board-actions").matches(":popover-open");
       if (more) $("board-actions").hidePopover();
@@ -1174,12 +1177,12 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (cmd === "read-all") { void change("inbox/read", { all: true }, "Notifications marked read."); return; }
     if (cmd === "read") { markRead(key); return; }
     if (cmd === "details" || (!cmd && row?.matches("article") && !target.closest("button, summary, input, .pr-text") && !window.getSelection()?.toString())) {
-      details(id, key, button || row.querySelector(".details-link")); return;
+      details(id, key, focusOrigin(button || row.querySelector(".details-link"))); return;
     }
     if (!card || !cmd) return;
     if (Object.hasOwn(actionLabels, cmd)) {
       if (allowed(card, cmd)) void launch(cmd, card, key);
-      else if (cmd === "open-session" && !$("detail").open) details(id, key, button);
+      else if (cmd === "open-session" && !$("detail").open) details(id, key, focusOrigin(button));
       else notify("This action is no longer available.");
     } else if (cmd === "pin") {
       const pinned = !state.pins.has(id);
@@ -1198,17 +1201,19 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     });
     dialog.addEventListener("close", () => {
       if (dialog.open) return;
+      const back = returnTo.get(dialog);
+      returnTo.delete(dialog);
       if (dialog.matches(":popover-open")) dialog.hidePopover();
       if (dialog === $("detail") && !dialog.open) { setSessionFind(false); state.detail = null; detailSignature = null; }
       if (dialog === $("settings")) aboutPoll();
       if (dialog.contains($("toast"))) { visible($("toast"), false); document.body.append($("toast")); }
       if ((topDialog() && !dialog.classList.contains("confirm")) || (dialog.popover && document.activeElement !== document.body && !dialog.contains(document.activeElement))) return;
-      restoreFocus(returnTo.get(dialog));
+      restoreFocus(back);
     });
   }
-  $("activity-button").onclick = event => { show($("activity"), event.currentTarget); if (state.board) renderActivity(); };
+  $("activity-button").onclick = event => { show($("activity"), focusOrigin(event.currentTarget)); if (state.board) renderActivity(); };
   let soundAction = 0;
-  $("settings-button").onclick = event => { show($("settings"), event.currentTarget); renderSettings(); void loadSounds(++soundAction); aboutPoll(); };
+  $("settings-button").onclick = event => { show($("settings"), focusOrigin(event.currentTarget)); renderSettings(); void loadSounds(++soundAction); aboutPoll(); };
   $("filter-options").addEventListener("toggle", event => attr($("choose-filters"), "aria-expanded", event.newState === "open"));
   function filtersChanged() { draw(); saveView(); }
   for (const [kind,list,selected] of [["location","locations","locations"],["project","projects","projects"]]) $(list).onchange = e => {
@@ -1310,7 +1315,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       $("perf-preview-text").textContent = preview.text;
       const range = preview.intervals ? ` from ${new Date(preview.start).toLocaleString()} to ${new Date(preview.end).toLocaleString()}` : "";
       perfMessage($("perf-export-message"), `${preview.intervals} saved ${preview.intervals === 1 ? "interval" : "intervals"}${range}, ${(preview.bytes / 1024).toFixed(1)} KiB.`);
-      show($("perf-export-dialog"), button);
+      show($("perf-export-dialog"), focusOrigin(button));
     } catch { perfMessage($("perf-message"), "The performance report could not be prepared.", true); }
     finally { pending.delete("perf-export"); button.disabled = false; }
   };
@@ -1324,7 +1329,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     } catch (error) { perfMessage($("perf-export-message"), error.detail || "The performance report was not saved.", true); }
     finally { pending.delete("perf-save"); $("perf-save").disabled = false; }
   };
-  $("perf-clear").onclick = e => show($("perf-clear-dialog"), e.currentTarget);
+  $("perf-clear").onclick = e => show($("perf-clear-dialog"), focusOrigin(e.currentTarget));
   $("perf-clear-confirm").onclick = async () => {
     if (pending.has("perf-clear")) return;
     pending.add("perf-clear"); $("perf-clear-confirm").disabled = true;

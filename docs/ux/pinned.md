@@ -8,7 +8,9 @@ Pinned sessions use the same side-by-side cards as every group. A new pin goes f
 
 Search highlights both cards. Go to lists the session once, opens Details and returns focus to the current status card or the ready row that replaces it. Expand a folded destination. If search or filters exclude the session, keep them and return to the previous control instead. Details from either card returns to that card and offers Unpin. Only the shortcut can be dragged. During a glide a drag that starts on any card other than the one pressed is cancelled, without stopping the glide.
 
-If the original control disappears, focus the title on the same card without scrolling. If that card disappears, use the other copy. For example, when a ready row replaces the Waiting card while Details is open, closing Details returns to the shortcut. If Unpin removes the last card, focus that session's link in Ready to merge, even when the row lists several sessions. Keep the board still. If the group is folded, leave it folded and return to Search.
+If a live update replaces the focused control or the one that opened Details, focus the title on the same card without scrolling. For example, a title that opened Details can now open the session itself. Keep focus on the copy the person used, even if the title changed on both cards. If that card disappears, use the other copy. When a ready row replaces the Waiting card while Details is open, closing Details returns to the shortcut. If Unpin removes the last card, focus that session's link in Ready to merge. If the group is folded, leave it folded and return to Search.
+
+On a shared Ready to merge row, focus follows the session, not its position in the list. This applies both on the board and when closing Details. If the link moves to another row, use the new link. If the link disappears, use the status card, then the shortcut if that is the only card left. Keep the reading position.
 
 **Reason:** on 21 December 2026 Gabo replaced the single placement he chose on 2 December. The Working group should show all working sessions, even those pinned for quick access. The status filters count each session once. The title and bell count its request once. Each group counts its own cards, except [Ready to merge](cards.md#ready-to-merge), which counts only confirmed rows.
 
@@ -47,6 +49,10 @@ The icon is now a focusable button. Hover, focus or tapping it opens the board's
 **Reason:** session icons need the same explanation in Pinned as in other groups, including for someone using a keyboard.
 
 ## Review record
+
+**22 December 2026, closing Details after a live update.** Reviewer A scored the finished screen 35/40 and found no new problem. Reviewer B found only the three approved shortcut borders. Both checked the keyboard outlines and session names in 48 pictures across all three themes at 981 by 760 and 450 by 420. No layout change was needed.
+
+Rechecked both titles, a shared row with a link removed or reordered, a link moving to a different row and the row disappearing. The outline stayed with the original copy when both titles changed. When the row disappeared, it moved to the Working title. All 44 cases, including eight extra cases in Dark at minimum size, kept the reading position on close and reached the intended control in both the source app and the Windows package.
 
 **22 December 2026, keyboard Unpin on a shared Ready to merge row.** Reviewer A scored the finished screen 35/40 and found no new problem. Reviewer B flagged only the three approved shortcut borders, which are unchanged. In all three themes at 981 by 760 and 450 by 420, the focus outline moved to the correct second link. Its tooltip showed the full session name. Enter opened that session's Details and Escape returned to the same link. The board stayed still even when the link was above the window. A folded group stayed folded and focus returned to Search.
 

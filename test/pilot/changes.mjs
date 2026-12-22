@@ -56,7 +56,7 @@ async function settingsSizes(page,cdp,check,report,shot) {
 }
 
 // Feed the real packaged renderer a known board. No host account, sign-in or navigation is needed.
-export async function changedScreens({page,cdp,records,shot,rawShot,check,report,collect}) {
+export async function changedScreens({page,cdp,records,shot,rawShot,check,report,collect,close}) {
   const base = await page.evaluate(async()=> (await fetch("api/board")).json());
   const row = i=>records[i].id, find = i=>base.cards.find(c=>c.id===row(i)), now=Date.now();
   const linked=row(10), urgent=row(0), projects=[{id:row(30),name:"Project 10"},{id:row(31),name:"Project 2"}];
@@ -454,6 +454,31 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       await loc(`${selector} .details-link`).press("Enter"); await loc("#detail[open] [data-cmd=pin][aria-pressed=true]").waitFor();
       await escape(); await page.waitForFunction(s=>document.activeElement===document.querySelector(`${s} .details-link`),selector);
     }
+    const scroll=()=>loc("#workspace").evaluate(n=>n.scrollTop);
+    const afterDetailsUpdate=async (opener,change,target)=>{
+      await loc(opener).press("Enter");
+      await loc(`#detail[open] #detail-content[data-id="${first.id}"]`).waitFor();
+      change(); await update();
+      const before=await scroll();
+      await close();
+      const after=await scroll();
+      check(await loc(target).evaluate(n=>n===document.activeElement && n.matches(":focus-visible")) && Math.abs(after-before)<2,
+        `Closing Details from ${opener} missed ${target} or scrolled from ${before} to ${after}`);
+    };
+    const actions=first.actions;
+    for (const selector of [ordinary,shortcut]) {
+      first.actions={...actions,"open-session":false}; await update();
+      await afterDetailsUpdate(`${selector} .session-title[data-cmd=details]`,()=>{first.actions["open-session"]=true;},`${selector} .session-title[data-cmd=open-session]`);
+    }
+    first.actions=actions;
+    const readyPin={...originalPulls.items.find(p=>p.status==="ready"),sessionIds:[first.id]};
+    const link=`#list-ready [data-related="${first.id}"]`;
+    base.readyPulls.items=[{...readyPin,sessionIds:[first.id,second.id]}]; await update();
+    await afterDetailsUpdate(link,()=>{base.readyPulls.items[0].sessionIds.reverse();},link);
+    base.readyPulls.items=[readyPin]; await update();
+    check(await loc(link).evaluate(n=>n===document.activeElement),"Removing the preceding link moved focus off the selected session");
+    await afterDetailsUpdate(link,()=>{base.readyPulls.items=[{...readyPin,id:"c".repeat(64),number:12}];},link);
+    await afterDetailsUpdate(link,()=>{base.readyPulls.items=[];},`${ordinary} .session-title`);
     const originalCost=first.cost;
     for (const [dollars,amount,digits] of [[0.416,0.41,2],[0.007,0.007,3]]) {
       first.cost={calls:2,pricedCalls:1,dollars,models:[{model:"Kit",calls:1,pricedCalls:1,dollars},{model:"Workshop",calls:1,pricedCalls:0,dollars:null}]};
@@ -467,7 +492,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       await escape(); await page.waitForFunction(s=>document.activeElement===document.querySelector(`${s} .details-link`),ordinary);
     }
     first.cost=originalCost;
-    const actions=first.actions, pull=first.pr;
+    const pull=first.pr;
     Object.assign(first,{pr:{number:10},actions:{...actions,"open-pr":true}}); await update();
     await loc(`${shortcut} .pr-link`).focus();
     Object.assign(first,{pr:pull,actions}); await update();
@@ -495,7 +520,6 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     base.pinned=[first.id,second.id];
     Object.assign(first,{lane:"done",question:null,lastUpdatedAt:now+30}); Object.assign(second,{lane:"done",lastUpdatedAt:now+40});await update();
     check(await loc("#list-pinned article").first().getAttribute("data-id")===first.id && await loc("#list-done article").first().getAttribute("data-id")===second.id,"Pinned order overrode Finished order");
-    const readyPin={...originalPulls.items.find(p=>p.status==="ready"),sessionIds:[first.id]};
     const placements=()=>loc(`#groups .card[data-id="${first.id}"]`).evaluateAll(nodes=>nodes.map(n=>n.parentElement.id));
     first.lane="waiting"; await update();
     await loc(`#list-waiting [data-id="${first.id}"] .details-link`).press("Enter"); await loc("#detail[open]").waitFor();
@@ -505,12 +529,12 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
         await escape();
         await page.waitForFunction(s=>document.activeElement===document.querySelector(`${s} .session-title`),shortcut);
       }
-      const places=await placements(), linkedRows=await loc(`#list-ready [data-related="${first.id}"]`).count();
+      const places=await placements(), linkedRows=await loc(link).count();
       check(places.join()==="list-pinned" && linkedRows===1,`Expected Pinned and a ${status} row, got ${places.join()} and ${linkedRows} rows`);
       check(await loc(`${shortcut} .pr-row`).count()===Number(status==="ready") && await count("[data-toggle=ready] b")===Number(status==="ready"),`Wrong ready line or count while ${status}`);
-      if (status==="ready") await goToPin("ready",`#list-ready [data-related="${first.id}"]`);
+      if (status==="ready") await goToPin("ready",link);
       Object.assign(first,{lane:"needs",question:{at:now,text:"Which door?"}});await update();
-      check((await placements()).join()==="list-needs,list-pinned" && await loc(`#list-ready [data-related="${first.id}"]`).count()===1 &&
+      check((await placements()).join()==="list-needs,list-pinned" && await loc(link).count()===1 &&
         await count("[data-filter=needs] b")===1 && await page.title()==="(1) Control Tower" &&
         (await loc("#activity-button").getAttribute("aria-label")).endsWith(", 1 request waiting for you") &&
         !await loc("#list-needs .pr-row").count() && await loc(`${shortcut} .pr-row`).count()===Number(status==="ready"),
@@ -536,7 +560,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     const keyboardAction=async (group,cmd,target)=>{
       const control=loc(`#list-${group} [data-id="${subject.id}"] [data-cmd="${cmd}"]`);
       await control.evaluate(n=>{n.scrollIntoView({block:"center"});n.focus()});
-      const scroll=()=>loc("#workspace").evaluate(n=>n.scrollTop), before=await scroll();
+      const before=await scroll();
       await page.keyboard.press("Enter"); await control.waitFor({state:"detached"});
       const after=await scroll();
       check(await loc(target).evaluate(n=>n===document.activeElement) && Math.abs(after-before)<2,

@@ -278,7 +278,7 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     }
   }
   try {
-    await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report,collect});
+    await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report,collect,close});
     await page.reload({waitUntil:"domcontentloaded"});
     await loc("#list-needs .card").first().waitFor();
     await scrollChecks({page,cdp,records,shot,check,report});
