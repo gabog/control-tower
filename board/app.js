@@ -1,7 +1,7 @@
 import { activityBlocks, cardPlace, compareFilterNames, costTotal, filterOrder, isRemote, laneOf, matchesFilters, readyPlacement, requestOf, towerLabel } from "./board-model.js";
 import { choiceValue, cliNote, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
 import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, updateTiming } from "./board-updates.js";
-import { anchorShift, readingOrder } from "./scroll-anchor.js";
+import { anchorShift, headingOffset, readingOrder } from "./scroll-anchor.js";
 import { createRendererOps, performanceView } from "./performance-view.js";
 
 // Item 10 measures drawing, update and input acknowledgement, long tasks and search here only while recording is on, and fills
@@ -732,10 +732,16 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const visible = [...cards.values()].map(c => c.node).filter(node => node.isConnected).map(node => [node, node.getBoundingClientRect()])
       .filter(([, r]) => r.height && r.top >= box.top - 1 && r.bottom <= box.bottom + 1).map(([node, r]) => ({ ...facts(node), left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
     // Keep still the card being read, not the first card in the left column: that card may be the one moving, or sit in another column.
-    const order = readingOrder(visible, { focus: document.activeElement?.closest(".card"), pointer: pane.querySelector(".card:hover"),
+    const focus = document.activeElement?.closest(".card");
+    const order = readingOrder(visible, { focus, pointer: pane.querySelector(".card:hover"),
       x: box.left + pane.clientWidth / 2, y: box.top + pane.clientHeight / 2 });
+    const list = order[0]?.list, heading = list?.previousElementSibling;
+    const offset = headingOffset({ heading: heading?.getBoundingClientRect(), viewport: box, scrollTop: top,
+      focused: order[0]?.id === focus, pinned: list?.id === "list-pinned" });
+    const before = offset === null ? null : { offset, cards: [...list.children] };
     return () => {
-      const shift = anchorShift(order, node => node.isConnected && node.getClientRects().length ? { ...facts(node), top: node.getBoundingClientRect().top } : null);
+      const headings = before && { before, after: { offset: heading.getBoundingClientRect().top + pane.scrollTop, cards: [...list.children] } };
+      const shift = anchorShift(order, node => node.isConnected && node.getClientRects().length ? { ...facts(node), top: node.getBoundingClientRect().top } : null, headings);
       if (shift === null) { if (pane.scrollTop !== top) pane.scrollTop = top; }
       else if (Math.abs(shift) > 0.5) pane.scrollTop += shift;
     };
@@ -825,7 +831,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const before = moving ? positions() : null;
     if (moving || !live || !state.board?.preferences?.animateMoves) stopMotion();
     sessionMove = false;
-    // Scrolled down, a redraw keeps the card being read in place (focused, under the pointer, or in the middle of the window) before any glide. See docs/ux/motion.md.
+    // Keep the reading position before any glide starts. See docs/ux/motion.md.
     const restoreScroll = live ? captureScroll() : null;
     const focused = focusOrigin();
     renderConnection(); renderSettings();
