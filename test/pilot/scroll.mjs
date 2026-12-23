@@ -168,12 +168,18 @@ export async function scrollChecks({page,cdp,shot,check,report}) {
           const heading = document.querySelector(`[data-group="${group}"] .group-head`);
           const waitingHeading = document.querySelector('[data-group="waiting"] .group-head');
           const list = document.querySelector(`#list-${group}`), reader = list.querySelector(`[data-id="${id}"]`);
+          const layoutTop = node => {
+            let top = 0;
+            for (; node; node = node.offsetParent) top += node.offsetTop;
+            return top;
+          };
           const measure = () => {
             const box = pane.getBoundingClientRect(), bar = toolbar.getBoundingClientRect(), head = heading.getBoundingClientRect();
             return {scroll:pane.scrollTop, maxScroll:pane.scrollHeight-pane.clientHeight, listHeight:list.offsetHeight,
               heading:head.top-bar.top, waiting:waitingHeading.getBoundingClientRect().top-bar.top,
               visible:head.bottom>box.top && head.top<box.bottom, clipped:head.top<box.top,
-              reader:reader.getBoundingClientRect().top-bar.top,
+              // Layout positions exclude the card's intentional hover lift and glide.
+              reader:layoutTop(reader)-layoutTop(toolbar)-pane.scrollTop,
               first:list.firstElementChild?.dataset.id, focused:reader.contains(document.activeElement)};
           };
           const before = measure(), samples = [], columns = getComputedStyle(list).gridTemplateColumns.split(/\s+/).length;
@@ -215,9 +221,8 @@ export async function scrollChecks({page,cdp,shot,check,report}) {
         check(!mixed || (columns===2 && after.listHeight<before.listHeight), `The mixed-height cards did not form two shorter rows (${s.name})`);
         check(!s.atBottom || (Math.abs(before.scroll-before.maxScroll)<TOLERANCE && after.maxScroll<before.scroll), `The old scroll offset is still reachable (${s.name})`);
         const offset = key => Math.max(...samples.map(frame => Math.abs(frame[key]-before[key])));
-        const readerMoved = Math.max(Math.abs(soon.reader-before.reader),Math.abs(after.reader-before.reader));
         const moved = s.atBottom ? Math.max(...samples.map(frame=>Math.abs(frame.scroll-Math.min(before.scroll,frame.maxScroll))))
-          : s.focus || s.joins || s.edge === "above" ? readerMoved : Math.max(offset("heading"),offset("scroll"),width===1200 ? offset("waiting") : 0);
+          : s.focus || s.joins || s.edge === "above" ? offset("reader") : Math.max(offset("heading"),offset("scroll"),width===1200 ? offset("waiting") : 0);
         report.scroll.headingRows.push({scenario:s.name,effects,width,height,before,soon,after,
           reordered:after.first===moving.id,focusKept:!s.focus || after.focused,atTop:Boolean(s.atTop),stayedAtTop:samples.every(frame=>frame.scroll===0),
           sampledFrames:samples.length,moved});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { anchorShift, readingOrder } from "./scroll-anchor.js";
+import { anchorShift, headingOffset, readingOrder } from "./scroll-anchor.js";
 
 // Three columns side by side, cards 100 px tall: a, b, c in Working; d, e, f in Finished below z, which is out of view; g in Waiting on others.
 const card = (id, list, col, row, prev, next) => ({ id, list, prev, next, left: col * 300, right: col * 300 + 280, top: row * 100, bottom: row * 100 + 90 });
@@ -35,4 +35,32 @@ test("a card that moved itself is not followed; the card above where it was is k
   assert.equal(anchorShift(top, id => first[id]), -100,
     "a card that changed group is not followed even when its neighbours match");
   assert.equal(anchorShift(order, () => undefined), null, "nothing left to keep");
+});
+
+test("a heading can keep the reading position only when visible and not overridden by focus or pin order", async t => {
+  const facts = {heading:{top:80,bottom:112,height:32},viewport:{top:100,bottom:600},scrollTop:300};
+  for (const [name, change, offset] of [
+    ["part of the heading is visible",{},380],
+    ["the heading is just above the viewport",{heading:{top:68,bottom:100,height:32}},null],
+    ["the heading is just below the viewport",{heading:{top:600,bottom:632,height:32}},null],
+    ["the heading is missing",{heading:null},null],
+    ["keyboard focus has priority",{focused:true},null],
+    ["pin order is deliberate",{pinned:true},null],
+  ]) {
+    await t.test(name, () => assert.equal(headingOffset({...facts,...change}), offset));
+  }
+});
+
+test("a pure reorder keeps the heading; other changes still use the reading card", async t => {
+  const order = readingOrder(board, middle), afterCard = () => ({list:"done",prev:"d",top:325});
+  const before = {offset:400,cards:["d","e","f"]};
+  for (const [name, after, shift] of [
+    ["same cards reorder beside a steady heading",{offset:400.5,cards:["f","d","e"]},null],
+    ["heading moves in the board",{offset:402,cards:["f","d","e"]},125],
+    ["order stays the same",{offset:400,cards:["d","e","f"]},125],
+    ["a card joins",{offset:400,cards:["g","f","d","e"]},125],
+    ["one card replaces another",{offset:400,cards:["f","g","e"]},125],
+  ]) {
+    await t.test(name, () => assert.equal(anchorShift(order,afterCard,{before,after}), shift));
+  }
 });

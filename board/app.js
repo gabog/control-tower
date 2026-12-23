@@ -1,7 +1,7 @@
 import { activityBlocks, cardPlace, compareFilterNames, costTotal, filterOrder, isRemote, laneOf, matchesFilters, readyPlacement, requestOf, towerLabel } from "./board-model.js";
 import { choiceValue, cliNote, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
 import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, updateTiming } from "./board-updates.js";
-import { anchorShift, readingOrder } from "./scroll-anchor.js";
+import { anchorShift, headingOffset, readingOrder } from "./scroll-anchor.js";
 import { createRendererOps, performanceView } from "./performance-view.js";
 
 // Item 10 measures drawing, update and input acknowledgement, long tasks and search here only while recording is on, and fills
@@ -735,18 +735,13 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const focus = document.activeElement?.closest(".card");
     const order = readingOrder(visible, { focus, pointer: pane.querySelector(".card:hover"),
       x: box.left + pane.clientWidth / 2, y: box.top + pane.clientHeight / 2 });
-    const list = order[0]?.list;
-    // Pin order is deliberate. Other lists can reorder even when the update does not animate.
-    const heading = order[0]?.id !== focus && list?.id !== "list-pinned" ? list?.previousElementSibling : null;
-    const head = heading?.getBoundingClientRect();
-    const group = head?.height && head.bottom > box.top && head.top < box.bottom
-      ? { offset: head.top + top, cards: [...list.children] } : null;
+    const list = order[0]?.list, heading = list?.previousElementSibling;
+    const offset = headingOffset({ heading: heading?.getBoundingClientRect(), viewport: box, scrollTop: top,
+      focused: order[0]?.id === focus, pinned: list?.id === "list-pinned" });
+    const before = offset === null ? null : { offset, cards: [...list.children] };
     return () => {
-      // When the same cards only change order, don't move a visible heading to follow a card down its list.
-      const reordered = group && list.childElementCount === group.cards.length
-        && Math.abs(heading.getBoundingClientRect().top + pane.scrollTop - group.offset) <= 0.5
-        && group.cards.every(node => node.parentElement === list) && group.cards.some((node, i) => node !== list.children[i]);
-      const shift = reordered ? null : anchorShift(order, node => node.isConnected && node.getClientRects().length ? { ...facts(node), top: node.getBoundingClientRect().top } : null);
+      const headings = before && { before, after: { offset: heading.getBoundingClientRect().top + pane.scrollTop, cards: [...list.children] } };
+      const shift = anchorShift(order, node => node.isConnected && node.getClientRects().length ? { ...facts(node), top: node.getBoundingClientRect().top } : null, headings);
       if (shift === null) { if (pane.scrollTop !== top) pane.scrollTop = top; }
       else if (Math.abs(shift) > 0.5) pane.scrollTop += shift;
     };

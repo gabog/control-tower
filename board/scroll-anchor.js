@@ -1,4 +1,4 @@
-// Keeps the card being read at the same place in the window while the board redraws (0.1.6 item 4).
+// Keeps the reading position while the board redraws. See docs/ux/motion.md.
 // Cards are plain records so this runs without a page: {id, list, prev, next, left, right, top, bottom}.
 
 /** Orders the visible cards by how likely each is the one being read; the first one that stays put is kept still. */
@@ -14,8 +14,23 @@ export function readingOrder(cards, { focus, pointer, x, y }) {
   return [...order, ...column.filter(c => !order.includes(c)), ...cards.filter(c => c.list !== reader.list).sort(near)];
 }
 
-/** How far the page must scroll so the first card that did not move itself is back where it was, or null when none is left. */
-export function anchorShift(order, after) {
+/** Returns the heading's position in the board when it can keep the reading position, or null. */
+export function headingOffset({ heading, viewport, scrollTop, focused, pinned }) {
+  // Keyboard focus wins, and pin order is deliberate.
+  return !focused && !pinned && heading?.height && heading.bottom > viewport.top && heading.top < viewport.bottom
+    ? heading.top + scrollTop : null;
+}
+
+/** Returns the scroll correction for the reading card, or null to keep the previous scroll offset. */
+export function anchorShift(order, after, headings = null) {
+  if (headings) {
+    const { before, after: next } = headings;
+    if (before.cards.length === next.cards.length && Math.abs(next.offset - before.offset) <= 0.5) {
+      const nextCards = new Set(next.cards);
+      // When the same cards only change order, keep the heading instead of following a card down its list.
+      if (before.cards.every(card => nextCards.has(card)) && before.cards.some((card, i) => card !== next.cards[i])) return null;
+    }
+  }
   for (const card of order) {
     const now = after(card.id);
     // A card that left its group, or lost both neighbours, moved itself; following it is the jump this avoids.
