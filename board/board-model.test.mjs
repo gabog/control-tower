@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {activityBlocks, cardPlace, costTotal, filterOrder, laneOf, matchesFilters, readyPlacement, towerLabel} from "./board-model.js";
+import {activityBlocks, cardPlace, costTotal, filterOrder, laneOf, matchesFilters, pullDetails, pullMark, readyPlacement, towerLabel} from "./board-model.js";
 
 const usd = new Intl.NumberFormat(undefined, {style:"currency",currency:"USD"});
 const mills = new Intl.NumberFormat(undefined, {style:"currency",currency:"USD",minimumFractionDigits:3});
@@ -132,6 +132,65 @@ test("the title-bar icon names the app and the running version, from the board a
   assert.match(mark,/tabindex="0"/); assert.match(mark,/role="img"/); assert.match(mark,/aria-label="Control Tower"/); assert.match(mark,/data-tip="Control Tower"/);
   assert.doesNotMatch(view,/Version \d|version \d/);
 });
+
+const examplePull = { number:4844, title:"Sample change", state:"open" };
+const exampleMark = { status:"fresh", state:"open", review:"approved", checks:"passed", viewer:"Robin",
+  approvedBy:["Sam","ROBIN"], changesBy:["Kit"], requested:["Kit"], unresolved:0, unresolvedMore:false, autoMerge:"off", checkedAt:1000 };
+for (const [label, mark, pinned, word, icon, state, suffix, lines] of [
+  ["approved",exampleMark,"","Approved","passed","open","Approved, checks passed.",["Approved by you and Sam","Checked 2 min ago"]],
+  ["approved with count",{...exampleMark,approvalCount:2},"","Approved (2)","passed","open","Approved (2), checks passed.",["Approved by you and Sam","Checked 2 min ago"]],
+  ["requested review",{...exampleMark,review:"required",checks:"running",requested:["Kit","robin","Sample Workshop"]},"","In review","running","open",
+    "In review, checks running.",["Waiting for review from you, Kit and Sample Workshop","Checked 2 min ago"]],
+  ["review without request",{...exampleMark,review:"required",requested:[],checks:"unknown"},"","In review","","open","In review, checks not confirmed.",["No review requested yet","Checked 2 min ago"]],
+  ["missing requests",{...exampleMark,review:"required",requested:null,checks:"unknown"},"","In review","","open","In review, checks not confirmed.",["Review requests not confirmed","Checked 2 min ago"]],
+  ["changes and comments",{...exampleMark,review:"changes",checks:"failing",unresolved:3},"","Changes requested","failing","open","Changes requested, checks failing.",
+    ["Changes requested by Kit","3 unresolved comments","Checked 2 min ago"]],
+  ["one comment",{...exampleMark,review:"changes",checks:"failing",unresolved:1},"","Changes requested","failing","open","Changes requested, checks failing.",
+    ["Changes requested by Kit","1 unresolved comment","Checked 2 min ago"]],
+  ["no review or checks",{...exampleMark,review:"none",checks:"none",requested:[]},"","Open","","open","Open, no checks reported.",["No review required","Checked 2 min ago"]],
+  ["draft",{...exampleMark,state:"draft",review:"none",checks:"failing",requested:[]},"","Draft","failing","draft","Draft, checks failing.",
+    ["No review requested yet","Checked 2 min ago"]],
+  ["merged",{...exampleMark,state:"merged"},"","Merged","","merged","Merged.",[]],
+  ["closed",{...exampleMark,state:"closed"},"","Closed","","closed","Closed.",[]],
+  ["pinned ready",exampleMark,"ready","Ready to merge","","ready","Ready to merge.",["Approved by you and Sam","Checked 2 min ago"]],
+  ["pinned recheck",exampleMark,"checking","Checking","","open","Checking.",["Checking current pull request status."]],
+  ["pinned failure",exampleMark,"unconfirmed","Not confirmed","unknown","open","Not confirmed.",["Status unavailable. Open Board updates for details.","Checked 2 min ago"]],
+  ["first read",{status:"first"},"","Checking","","open","Checking.",["Reading this pull request for the first time."]],
+  ["failed",{status:"unconfirmed",checkedAt:1000},"","Not confirmed","unknown","open","Not confirmed.",["Status unavailable. Open Board updates for details.","Checked 2 min ago"]],
+  ["unknown review",{...exampleMark,review:"unknown"},"","Not confirmed","unknown","open","Not confirmed.",["Status unavailable. Open Board updates for details.","Checked 2 min ago"]],
+  ["number only",null,"","","","open","",[]],
+]) test(`pull request mark: ${label}`, () => {
+  const actual = pullMark({...examplePull,mark},{pinned,checked:mark?.checkedAt ? "2 min ago" : ""});
+  const name = `Open pull request 4844${suffix ? `. ${suffix}` : ""}`, tone = ["Checking","Not confirmed"].includes(word) ? "muted" : "";
+  const tip = [name,"Sample change",...lines], checkedLine = tip.findIndex(line=>line.startsWith("Checked "));
+  assert.deepEqual(actual,{word,icon,state,name,tone,tip,checkedLine:checkedLine < 0 ? null : checkedLine});
+});
+
+test("a number-only draft keeps its state color and a nonclickable mark keeps the reason last", () => {
+  const draft = pullMark({...examplePull,state:"draft"});
+  assert.deepEqual([draft.word,draft.state],["","draft"]);
+  const actual = pullMark({...examplePull,mark:{...exampleMark,review:"changes",unresolved:100,unresolvedMore:true}},{
+    canOpen:false,checked:"2 min ago",reason:"The address could not be verified."
+  });
+  assert.deepEqual(actual.tip, ["Pull request 4844. Changes requested, checks passed.","Sample change","Changes requested by Kit",
+    "100 or more unresolved comments","Checked 2 min ago","The address could not be verified."]);
+  assert.equal(actual.checkedLine,4);
+  assert.equal(pullMark({...examplePull,state:"merged",mark:exampleMark}).word,"Merged","a recorded merge takes precedence over an old read");
+  assert.deepEqual(pullMark({...examplePull,mark:{...exampleMark,title:"Current title"}}).tip.slice(1,2),["Current title"]);
+});
+
+test("Details distinguishes missing facts, partial counts, and auto-merge without adding lines for a closed pull", () => {
+  const details = mark => pullDetails({...examplePull,mark});
+  assert.deepEqual(details(exampleMark),{status:"fresh",checkedAt:1000,review:"Approved by you and Sam",checks:"Passed",checkIcon:"passed",unresolved:"None",autoMerge:"Off"});
+  assert.deepEqual(details({status:"first"}),{status:"first"});
+  assert.deepEqual(details({status:"unconfirmed",checkedAt:1000}),{status:"unconfirmed",checkedAt:1000});
+  assert.deepEqual(details({...exampleMark,review:"unknown",requested:null,checks:"unknown",unresolved:3,unresolvedMore:true,autoMerge:"on"}),
+    {status:"fresh",checkedAt:1000,review:"Not confirmed",checks:"Not confirmed",checkIcon:"unknown",unresolved:"3 or more",autoMerge:"On"});
+  assert.equal(details({...exampleMark,unresolved:0,unresolvedMore:true,autoMerge:"unknown"}).unresolved,"Not confirmed");
+  assert.equal(details(null),null);
+  assert.equal(pullDetails({...examplePull,state:"closed",mark:exampleMark}),null);
+});
+
 test("a pull request action shows in Needs you; a Needs you with no request or action is not confirmed", () => {
   const action = {id:"check:h1", url:"", owner:false}, question = {id:"q", at:1};
   assert.equal(laneOf({lane:"needs", reason:"A required check failed", action}), "needs");

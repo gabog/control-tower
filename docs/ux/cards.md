@@ -71,9 +71,25 @@ Samples: [session-icons.html](assets/session-icons.html) (every icon and mark) a
 
 ## Ready to merge
 
-A confirmed pull request gets one card below Needs you, including links to its related sessions. Do not repeat its Finished session underneath. Needs you, Failed, Stopped and Working keep their ordinary cards alongside the pull request row and any pinned shortcut, even during a recheck or failed read. The group count includes confirmed pulls only. Show unconfirmed pulls after them, with a separate count and a written warning. Name the check and auto-merge states; put the approval count in parentheses.
+A confirmed pull request gets one card below Needs you, including links to its related sessions. Do not repeat its Finished session underneath. Needs you, Failed, Stopped and Working keep their ordinary cards alongside the pull request row and any pinned shortcut, even during a recheck or failed read. The group count includes confirmed pulls only. Show unconfirmed pulls after them, with a separate count and a written warning. Show checks, approvals and auto-merge as marks with words; put the approval count in parentheses.
 
 Only the current check result counts as ready. A pull request that is being checked again, could not be read, or whose earlier result has expired is not confirmed and never counts as ready, even if it was ready before. While a pull request that was ready is being checked again, or its refresh failed, its row and its sessions keep their place and show checking or unavailable text instead of old facts, so a refresh never moves cards. Once a finished check says it is not ready, its sessions return to their own groups. Each session shows on one pull request row only: rows that keep their place first, then by host, repository and number. The shortcut stays in Pinned while the pull request has a row. Leave out a row whose linked sessions are all hidden.
+
+## Pull request marks
+
+**Status:** Built. **Decided:** 21 December 2026. See [the approved marks](assets/pull-request-marks-2026-12-21.html).
+
+Keep the existing number, icon, colour and click. Add the review word and, when there is a check result to show, a check mark inside the same pill. This applies to drafts and pull requests written by someone else, too. When the host is not read, the number alone keeps the recorded state colour. A first read says **Checking**. A failed or expired result says **Not confirmed** with a warning, not passed or approved. A routine recheck keeps the last facts until it finishes. Only the Pinned shortcut shows **Ready to merge** or its recheck state; the ordinary card follows its usual group and shows the same mark as an unpinned card. Display facts never decide whether a session changes groups.
+
+The tooltip opens on hover or keyboard focus. Its first line is the accessible name; the rest names the reviewers, unresolved comments and when the request was last checked. Details shows review, checks, unresolved comments and auto-merge, or one status line while the read is not confirmed. When a partial page of threads proves only a minimum number of unresolved comments, show that minimum without claiming the rest are unresolved. Keep the approved bottom-line wrapping and keep Details inside the card.
+
+### Review record
+
+**23 December 2026, source renderer.** Reviewer A scored the paired screens 30/40. The Draft pill, the Ready to merge facts and the new Details rows matched the approved examples apart from the sample data. Reviewer B found only the three [approved pinned status borders](pinned.md#review-record). No design change was needed.
+
+The recheck used made-up sessions in the board renderer, without a desktop window. It covered Light, Dark and Cool Breeze at the five widths in the pilot. The follow-up showed the Open mark without a check icon and the single Details line for Checking and Not confirmed in all three themes.
+
+**18 December 2026, proposed.** Reviewer A scored the design 29/40 and asked for a divider before the check mark, a circled cross to distinguish failure from Close, plain review text that does not imply a group change, clear conditions for Ready to merge, one Details line for an unconfirmed read, and different wording for a first read and running checks. Reviewer B found no detector issue in the proposal and found two contrast failures: the Needs you colour on Changes requested in Dark and the green check on a ready mark in Light. The approved mockup fixes these findings. Gabo approved it on 21 December 2026.
 
 ## Notification history
 

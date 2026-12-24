@@ -94,11 +94,16 @@ function pullKeyOf(b, now) {
 
 function hostRows(ps, tm) {
   const hosts = ps.hosts || [], failed = hosts.filter(h => h.failure);
-  const text = hosts.map(h => `${h.name}: ${h.failure ? "could not check." : "checked successfully."}`)
-    .concat(`Pull requests from the failed host${failed.length > 1 ? "s" : ""} are not marked ready.`).join(" ");
-  const time = hosts.map(h => !h.failure ? `${h.name}: checked ${tm(h.successAt)}.` : h.successAt ? `${h.name}: last succeeded ${tm(h.successAt)}.` : `${h.name}: no successful check recorded.`).join(" ");
-  const reason = failed.map(h => `${h.name}: Control Tower could not read all pull requests. ${causes[h.cause] || "The current error does not identify whether access or the connection caused the failure."}`).join(" ");
-  return { text, time, reason, multiple: failed.length > 1, cannotStart: failed.length > 0 && failed.every(h => h.cause === "start") };
+  const linked = failed.some(h => h.linkedOnly), own = failed.filter(h => !h.linkedOnly);
+  const text = hosts.map(h => `${h.name}: ${h.linkedOnly ? "could not check some linked pull requests." : h.failure ? "could not check." : "checked successfully."}`);
+  if (own.length) text.push(`Pull requests from the failed host${own.length > 1 ? "s" : ""} are not marked ready.`);
+  if (linked) text.push("Linked pull requests that could not be checked are not confirmed.");
+  const time = hosts.map(h => h.linkedOnly ? `${h.name}: your pull requests checked ${tm(h.successAt)}.` :
+    !h.failure ? `${h.name}: checked ${tm(h.successAt)}.` : h.successAt ? `${h.name}: last succeeded ${tm(h.successAt)}.` : `${h.name}: no successful check recorded.`).join(" ");
+  const reason = failed.map(h => `${h.name}: Control Tower could not read all ${h.linkedOnly ? "linked " : ""}pull requests. ${causes[h.cause] || "The current error does not identify whether access or the connection caused the failure."}`).join(" ");
+  const impact = linked && !own.length ? "Local session updates still work. Confirmed Ready to merge rows are unchanged." :
+    own.length > 1 ? "Local session updates still work. Readiness from the failed GitHub hosts is unknown." : impacts.partial;
+  return { text: text.join(" "), time, reason, impact, cannotStart: failed.length > 0 && failed.every(h => h.cause === "start") };
 }
 
 function missingCommand(mac) {
@@ -139,7 +144,8 @@ function pullRow(key, b, now, tm, unknown, lifetime) {
     case "firstfail": return { pbadge: "Not confirmed", ptext: "No pull request result can be confirmed.", ...none };
     case "reconnect": return { pbadge: "Not confirmed", ptext: "The last pull request results may be out of date. No unconfirmed result counts as ready to merge.", ptime: last, pfullAt: at };
     case "invalid": return { pbadge: "Not confirmed", ptext: "Readiness cannot be confirmed from an unreadable board response.", ptime: last, pfullAt: at };
-    case "checking": return { pbadge: "Checking", ptext: "Current pull request status is not confirmed until this check finishes.", ptime: last, pfullAt: at };
+    case "checking": return { pbadge: "Checking", ptext: ps.checkingLinked ? "Checking linked pull requests. Confirmed Ready to merge rows are unchanged." :
+      "Current pull request status is not confirmed until this check finishes.", ptime: last, pfullAt: at };
     case "partial": case "failed": { const h = hosts(); return { pbadge: key === "partial" ? "Partly checked" : "Not confirmed", ptext: h.text, ptime: h.time, pfullAt: at }; }
     case "account": return { pbadge: "Not checked", ptext: "No active signed-in GitHub account was found.", ...none };
     case "discovery": return { pbadge: "Unknown", ptext: "Control Tower could not read the saved GitHub accounts. This does not prove that you are signed out.", ptime: last, pfullAt: at };
@@ -170,7 +176,7 @@ function problemOf(key, b, unknown, mac) {
       const recovery = hosts.cannotStart ? `Reinstall the GitHub command line from cli.github.com, or run ${install} in a terminal, then restart Control Tower.`
         : "Try Check again. If it keeps failing, check access to this host with the GitHub command line. Control Tower will not start sign-in.";
       return p("Check updates", "Sessions are updating, but some pull request information is unavailable.", hosts.reason, recovery,
-        { impact: hosts.multiple ? "Local session updates still work. Readiness from the failed GitHub hosts is unknown." : impacts.partial });
+        { impact: hosts.impact });
     }
     case "account": return p("Check updates", "Sessions are updating. Pull request information is unavailable.", "No active account was found for github.com or a supported GitHub Enterprise host.", "If you want pull request checks, set up the GitHub command line account outside Control Tower, then select Check again. Local session monitoring still works.");
     case "discovery": return p("Check updates", "Sessions are updating. GitHub account discovery failed.", `The account-read command failed. ${causes[d.cause] || "The current source does not preserve a more specific reason."}`, "Select Check again. If it repeats, check the GitHub command line accounts outside Control Tower. Do not start a sign-in just because this read failed.");
@@ -260,7 +266,9 @@ export function boardUpdates(board, client = {}, now = Date.now()) {
       sbadge: v.sbadge === "Updating" ? "Last known" : v.sbadge, stext: `No fresh session result was confirmed. ${v.stext}`,
       pbadge: "Not confirmed", ptext: "No fresh pull request result was confirmed." });
   }
-  if (client.retrying) Object.assign(v, { busy: true, pbadge: "Checking", ptext: "Checking current pull request status. Previous results do not confirm readiness. Any previous problem stays in Problem details until a new result arrives." });
+  if (client.retrying) Object.assign(v, { busy: true, pbadge: "Checking", ptext: b?.pullStatus?.checkingLinked
+    ? "Checking linked pull requests. Confirmed Ready to merge rows are unchanged. Any previous problem stays in Problem details until a new result arrives."
+    : "Checking current pull request status. Previous results do not confirm readiness. Any previous problem stays in Problem details until a new result arrives." });
   v.busy = !!v.busy;
   v.dot = v.severity === "error" ? "bad" : v.severity === "warning" ? "warn" : v.busy ? "wait" : "";
   v.dotText = v.severity === "normal" ? "" : "!";

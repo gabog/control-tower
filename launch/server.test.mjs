@@ -62,6 +62,22 @@ test("opening a session does not wait for a scan of every session", { timeout: 3
     assert.equal(res.status, 200);
     assert.deepEqual(actionsTaken, ["open-session"]);
 });
+test("display facts follow verified addresses, keep override facts as a fallback and never overwrite a recorded close", async t => {
+    const urls = ["https://github.com/sample/workshop/pull/1","https://github.com/sample/workshop/pull/2","https://github.com/sample/workshop/pull/3"];
+    const cards = ["waiting","working","archive","done"].map((lane,i)=>({id:`c${i}`,lane,pr:{number:i+1,state:i===2 ? "merged" : "open",
+        mark:{status:"fresh",review:"required"}}}));
+    const marks = new Map([[urls[0],{status:"fresh",review:"approved"}],[urls[2],{status:"fresh",review:"changes"}]]);
+    const linked = [];
+    const monitor = { getBoard:()=>({cards}), subscribe:()=>()=>{} };
+    const actions = { prepare(){}, flags:c=>c, pullUrl:c=>urls[c.pr.number-1] };
+    const readyPulls = { link: value=>linked.push(value), markFor: value=>marks.get(value) };
+    const server = await startServer({monitor,actions,readyPulls}); t.after(()=>server.close());
+    const drawn = (await (await fetch(server.url+"api/board")).json()).cards;
+    assert.deepEqual(linked,[urls.slice(0,2)],"recorded terminal pulls and unverified addresses are not queued");
+    assert.deepEqual(drawn.map(c=>[c.lane,c.pr.state,c.pr.mark.review]),[
+        ["waiting","open","approved"],["working","open","required"],["archive","merged","required"],["done","open","required"]]);
+    assert.equal(cards[0].pr.mark.review,"required","adding a display mark does not mutate the monitor's card");
+});
 test("the window hears about a theme only after the theme is saved", async t => {
     const heard = [];
     const monitor = { getBoard: () => ({ cards: [] }), subscribe: () => () => {},

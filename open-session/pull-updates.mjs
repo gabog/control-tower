@@ -1,3 +1,5 @@
+import { pullMarkFacts, unconfirmedPullMark } from "./ready-pulls.mjs";
+
 const failedRuns = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
 const login = value => typeof value === "string" ? value.toLowerCase() : "";
 const tags = body => [...String(body || "").matchAll(/(?:^|[^\w@])@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\/[\w.-]+)?)/gi)].map(m => m[1].toLowerCase());
@@ -10,9 +12,10 @@ const pending = c => (c.status && c.status !== "COMPLETED") || ["PENDING", "EXPE
  */
 export const reviewPolicyChecks = ["GitOps/OwnershipEnforcer", "reviewer-check"];
 const fields = number => `number state isDraft title viewerDidAuthor headRefOid mergeable mergeStateStatus isInMergeQueue autoMergeRequest{enabledAt} reviewDecision
-reviewRequests(first:20){nodes{requestedReviewer{...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{state author{login}}}
-reviewThreads(first:50){nodes{isResolved isOutdated comments(last:1){nodes{url body author{login}}}}} authors:commits(last:50){nodes{commit{authors(first:3){nodes{user{login}}}}}}
-tip:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name status conclusion isRequired(pullRequestNumber:${number})} ...on StatusContext{context state isRequired(pullRequestNumber:${number})}}}}}}}`;
+reviewRequests(first:20){nodes{requestedReviewer{...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:100){nodes{state author{login}} pageInfo{hasNextPage}}
+reviewThreads(first:50){nodes{isResolved isOutdated comments(last:1){nodes{url body author{login}}}}}
+markThreads:reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}} authors:commits(last:50){nodes{commit{authors(first:3){nodes{user{login}}}}}}
+tip:commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{...on CheckRun{name status conclusion isRequired(pullRequestNumber:${number})} ...on StatusContext{context state isRequired(pullRequestNumber:${number})}}}}}}}`;
 
 /**
  * Turns one pull request read into the review facts the status rules use.
@@ -41,7 +44,7 @@ export function reviewFacts(pr, viewer, policies = reviewPolicyChecks) {
 
 /**
  * Refreshes recorded pull requests only on the GitHub host the user explicitly selected. Added: 2026-11-22.
- * @remarks read returns { value, status }: fresh, checking or failed. A result from an older request than the newest one for the same pull is discarded.
+ * @remarks read returns the lane facts and independent display facts. An older response never replaces a newer one for the same pull.
  */
 export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onError, now = Date.now, lifetime = 300000, retry = 60000 }) {
     if (!host) return null;
@@ -67,10 +70,14 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
                     const entry = cache.get(key), pr = data[`r${i}`]?.pullRequest;
                     if (entry?.request !== p.request) return;
                     if (pr?.number !== p.number || !["OPEN","MERGED","CLOSED"].includes(pr.state)) { cache.set(key, { ...entry, request: 0, failed: true, retryAt: now() + retry }); return; }
-                    const checks = pr.tip?.nodes?.[0]?.commit?.statusCheckRollup?.contexts;
+                    const rollup = pr.tip?.nodes?.[0]?.commit?.statusCheckRollup, reviews = pr.latestOpinionatedReviews?.nodes, at = now();
+                    // The mark reads a larger page without changing which reviews can move an existing card.
+                    const laneFacts = { ...pr, commits: pr.authors, checks: rollup?.contexts,
+                        latestOpinionatedReviews: { nodes: Array.isArray(reviews) ? reviews.slice(0, 20) : null } };
                     const value = { state: pr.state === "OPEN" && pr.isDraft ? "draft" : pr.state.toLowerCase(), title: typeof pr.title === "string" ? pr.title.slice(0, 300) : "",
-                        ...reviewFacts({ ...pr, commits: pr.authors, checks: checks ?? { nodes: [] } }, data.viewer.login) };
-                    cache.set(key, { value, at: now(), request: 0, failed: false });
+                        ...reviewFacts(laneFacts, data.viewer.login),
+                        mark: pullMarkFacts({ ...pr, statusCheckRollup: rollup, reviewThreads: pr.markThreads }, data.viewer.login, at) || unconfirmedPullMark(entry?.value?.mark) };
+                    cache.set(key, { value, at, request: 0, failed: false });
                 });
                 batch = [];
                 onChange();
@@ -102,7 +109,8 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
         const entry = cache.get(key);
         // A merged result never changes again, so it stays confirmed after its lifetime.
         const status = entry?.request ? "checking" : entry?.value && (!expired || entry.value.state === "merged") ? "fresh" : entry?.failed ? "failed" : "checking";
-        return { value: entry?.value ?? null, status };
+        const mark = entry?.value?.mark;
+        return { value: entry?.value ?? null, status, mark: status === "failed" ? unconfirmedPullMark(mark) : mark ?? { status: "first" } };
     }
     /** Applies new saved durations; a result already older than a shorter lifetime is checked again on its next read. */
     function setTiming({ pullLifetime, pullRetry }) { lifetime = pullLifetime; retry = pullRetry; }

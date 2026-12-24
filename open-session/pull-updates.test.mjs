@@ -25,11 +25,36 @@ test("one request for duplicate cards, without sending the session text; the rea
         assert.match(query, /\.\.\.on CheckRun\{name /); assert.match(query, /\.\.\.on StatusContext\{context /);
         return reply({ title: "Synthetic change", state: "MERGED" });
     } }));
-    assert.deepEqual(updates.read(card), { value: null, status: "checking" }); assert.equal(updates.read(card).status, "checking");
+    assert.deepEqual(updates.read(card), { value: null, status: "checking", mark: { status:"first" } }); assert.equal(updates.read(card).status, "checking");
     await setImmediate();
     const { value, status } = updates.read(card);
     assert.deepEqual([status, value.state, value.title], ["fresh", "merged", "Synthetic change"]);
     assert.equal(queries, 1); assert.equal(changes, 1); updates.close();
+});
+
+test("linked reads share mark facts but keep the earlier page limits for decisions about session status", async () => {
+    let clock = 1000, fail = false, calls = 0;
+    const reviews = [null,...Array.from({length:19},(_,i)=>({author:{login:`reviewer-${i}`},state:"APPROVED"})),
+        {author:{login:"LateReviewer"},state:"CHANGES_REQUESTED"}];
+    const updates = createPullUpdates("github.com", options({ lifetime:1000, now:()=>clock, onError() {}, readPullQuery: async (_, query) => {
+        calls++;
+        if (fail) throw Error("offline");
+        assert.match(query,/latestOpinionatedReviews\(first:100\)/);
+        assert.match(query,/markThreads:reviewThreads\(first:100\)\{nodes\{isResolved\}/);
+        return reply({ reviewDecision:"CHANGES_REQUESTED", latestOpinionatedReviews:{nodes:reviews,pageInfo:{hasNextPage:false}},
+            reviewThreads:nodes(), markThreads:{nodes:[{isResolved:false}],pageInfo:{hasNextPage:false}},
+            tip:nodes({commit:{statusCheckRollup:{state:"PENDING",contexts:nodes()}}}),autoMergeRequest:null });
+    } }));
+    updates.read(card); await setImmediate();
+    const { mark, value } = updates.read(card);
+    assert.deepEqual([mark.review,mark.changesBy,mark.checks,mark.unresolved,mark.autoMerge,mark.checkedAt],["changes",["LateReviewer"],"running",1,"off",1000]);
+    assert.deepEqual(value.changesRequestedBy,[],"the additional display facts do not change the lane");
+    clock = 2000; fail = true;
+    assert.deepEqual(updates.read(card).mark,mark,"a routine recheck keeps the display facts until it finishes");
+    await setImmediate();
+    assert.deepEqual(updates.read(card).mark,{status:"unconfirmed",checkedAt:1000});
+    assert.equal(calls,2,"the display facts add no linked-reader calls");
+    updates.close();
 });
 
 test("the saved pull request result lifetime decides when a linked pull request is checked again, and setTiming applies a new lifetime", async () => {

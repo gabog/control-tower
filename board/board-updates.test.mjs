@@ -38,6 +38,25 @@ test("the board scan time is never used as a success time", () => {
   assert.equal(v.stime, "No successful session read recorded."); assert.equal(v.ptime, "No successful check recorded."); assert.equal(v.sfull, "");
 });
 
+test("a failed linked pull request batch names its host without calling confirmed ready rows unknown", () => {
+  const v = view(board({}, {outcome:"partial", hosts:[host("github.com",{failure:"list",cause:"denied",linkedOnly:true})]}));
+  assert.equal(v.label,"Check updates");
+  assert.match(v.ptext,/github\.com: could not check some linked pull requests\./);
+  assert.doesNotMatch(v.ptext,/not marked ready/);
+  assert.match(v.reason,/read all linked pull requests\. The recorded cause is that access was denied/);
+  assert.match(v.impact,/Confirmed Ready to merge rows are unchanged/);
+});
+
+test("checking only linked pulls keeps Ready to merge confirmed, including when retrying", () => {
+  const b = board({}, {pending:true,checkingLinked:true});
+  for (const retrying of [false,true]) {
+    const v = view(b,{...live,retrying});
+    assert.equal(v.pbadge,"Checking");
+    assert.match(v.ptext,/Confirmed Ready to merge rows are unchanged\./);
+    assert.doesNotMatch(v.ptext,/do not confirm readiness/);
+  }
+});
+
 test("times from another day show the date and the full time names the timezone", () => {
   const old = now - 3 * 24 * 60 * min;
   assert.notEqual(shortTime(old, now), new Date(old).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));

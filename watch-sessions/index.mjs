@@ -307,7 +307,11 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
             if (card.pr) {
                 recordedPulls.set(id, card.pr);
                 if (readPullState && !["merged", "closed"].includes(card.pr.state)) {
-                    try { applyPullState(card, readPullState(card), now, store.preferences); } catch { /* Cached facts are optional. */ }
+                    try {
+                        const live = readPullState(card);
+                        applyPullState(card, live, now, store.preferences);
+                        if (live?.mark) card.pr = { ...card.pr, mark: live.mark };
+                    } catch { /* Cached facts are optional. */ }
                 }
             }
             const dismissed = store.dismissed[id] === stateKey(card);

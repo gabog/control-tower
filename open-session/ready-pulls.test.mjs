@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createReadyPulls, failureCause, linkReadyPulls } from "./ready-pulls.mjs";
+import { setImmediate } from "node:timers/promises";
+import { createReadyPulls, failureCause, linkReadyPulls, pullMarkFacts } from "./ready-pulls.mjs";
 import { createActions } from "./actions.mjs";
 
 const host = "sample.ghe.com", account = { id: "U_nondefault", login: "different-person" };
@@ -15,7 +16,7 @@ const detail = nodes => ({ data: { viewer: account, nodes } });
 function setup(replies, options = {}) {
     const calls = [], changes = [];
     const service = createReadyPulls({ host, readPullQuery: async (target, query) => {
-        calls.push([target, query]); const value = replies.shift();
+        calls.push([target, query]); const value = await replies.shift();
         if (value instanceof Error) throw value;
         return { stdout: JSON.stringify(value) };
     }, onChange: () => changes.push(true), ...options });
@@ -38,6 +39,159 @@ test("signed-in viewer discovers standalone and linked pulls across pages, count
     const linked = linkReadyPulls(result, cards, card => card.address);
     assert.deepEqual(linked.items.map(p => p.sessionIds), [["first","second"], [], []]);
     assert.deepEqual(a.sessionIds, []);
+});
+
+const threads = (unresolved, resolved = 0, more = false) => ({
+    nodes: [...Array(unresolved).fill({isResolved:false}), ...Array(resolved).fill({isResolved:true})], pageInfo: {hasNextPage:more}
+});
+const requested = (...people) => ({nodes:people.map(requestedReviewer=>({requestedReviewer}))});
+const replyToLinks = (query, changes = {}) => ({data:{viewer:account, ...Object.fromEntries(
+    [...query.matchAll(/(r\d+):repository\(owner:"Team",name:"Project"\)\{pullRequest\(number:(\d+)\)/gi)].map(([, alias, number]) =>
+        [alias, {pullRequest:{...facts(+number),viewerDidAuthor:false,...changes[number]}}]))}});
+
+test("card facts distinguish confirmed values, missing fields, and a lower bound from an incomplete thread page", () => {
+    const pulled = pullMarkFacts({ ...facts(), reviewRequests:requested({login:"Kit"},{name:"Workshop"}), reviewThreads:threads(3,97,true),
+        autoMergeRequest:{enabledAt:"today"} }, "kit", 1000);
+    assert.deepEqual(pulled, { state:"open", status:"fresh", review:"approved", approvalCount:2,
+        approvedBy:["ONE","two"], changesBy:[], requested:["Kit","Workshop"], viewer:"kit", checks:"passed",
+        unresolved:3, unresolvedMore:true, autoMerge:"on", checkedAt:1000, title:"Change 4" });
+    for (const [decision, review] of [["REVIEW_REQUIRED","required"],["CHANGES_REQUESTED","changes"],[null,"none"],[undefined,"unknown"]]) {
+        assert.equal(pullMarkFacts({...base(),reviewDecision:decision}, "kit", 0).review, review);
+    }
+    for (const [rollup, checks] of [[{state:"FAILURE"},"failing"],[{state:"ERROR"},"failing"],[{state:"PENDING"},"running"],
+        [{state:"EXPECTED"},"running"],[null,"none"],[undefined,"unknown"],[{state:"something else"},"unknown"]]) {
+        assert.equal(pullMarkFacts({...base(),statusCheckRollup:rollup}, "kit", 0).checks, checks);
+    }
+    for (const [connection, count, more] of [[threads(0),0,false],[threads(100,0,true),100,true],[undefined,null,false]]) {
+        const marked = pullMarkFacts({...base(),isDraft:true,reviewThreads:connection}, "kit", 0);
+        assert.deepEqual([marked.state,marked.unresolved,marked.unresolvedMore,marked.autoMerge,marked.requested],["draft",count,more,"unknown",null]);
+    }
+    assert.equal(pullMarkFacts({...base(),isDraft:null},"kit",0),null);
+});
+
+test("own drafts and unready pulls get facts inside the existing calls and cannot enter Ready to merge", async () => {
+    const draft = { ...base(5), isDraft: true }, unready = { ...facts(6), reviewDecision:"CHANGES_REQUESTED" };
+    const {service,calls} = setup([page([base(),draft,base(6)]),detail([facts(),{...facts(5),isDraft:true},unready]),page([draft]),detail([{...facts(5),isDraft:true}])]);
+    service.link([base().url, draft.url, unready.url]);
+    assert.deepEqual(service.markFor(draft.url),{status:"first"});
+    await service.refresh();
+    assert.equal(calls.length,2);
+    assert.match(calls[1][1],/reviewRequests\(first:20\)/); assert.match(calls[1][1],/reviewThreads\(first:100\)/);
+    assert.deepEqual([service.markFor(draft.url).state,service.markFor(unready.url).review,service.get().items.map(i=>i.number)],["draft","changes",[4]]);
+    service.link([draft.url]);
+    await service.refresh();
+    assert.equal(calls.filter(([,query])=>query.includes("nodes(ids")).length,2,"a draft-only page still gets its details");
+    assert.deepEqual(service.get().items,[]);
+});
+
+test("new linked pulls use one bounded host batch at a time, never read an unsupported host, and keep final results", async () => {
+    const calls = [], final = {40:{state:"MERGED"},41:{state:"CLOSED"}};
+    const {service} = setup([], {host:"", readPullHosts:async()=>[host], readPullQuery:async (name, query)=>{
+        calls.push([name,query]); return {stdout:JSON.stringify(query.includes("pullRequests(") ? page([]) : replyToLinks(query,final))};
+    }});
+    const links = Array.from({length:41},(_,i)=>base(i+1).url);
+    await service.refresh();
+    assert.equal(calls.length,1,"an empty link set does not read other people's pulls");
+    service.link([...links,links[0].toLowerCase(),base(42).url.replace(host,"github.com"),"https://dev.azure.com/Team/Project/pull/42",
+        `https://${host}/Team/Project/pull/42?wrong=1`, `https://${host}/../Project/pull/42`]);
+    await setImmediate();
+    assert.deepEqual(calls.slice(1).map(([name,q])=>[name,[...q.matchAll(/:repository/g)].length]),[[host,40],[host,1]]);
+    assert.deepEqual([service.markFor(links[0]).review,service.markFor(links[39]).state,service.markFor(links[40]).state],["approved","merged","closed"]);
+    assert.equal(service.markFor("https://github.com/Team/Project/pull/42"),null,"a trusted host without a saved account stays number-only");
+    assert.equal(service.markFor("https://dev.azure.com/Team/Project/pull/42"),null);
+    await service.refresh();
+    assert.equal([...calls.at(-1)[1].matchAll(/:repository/g)].length,39);
+    service.link([]); await service.refresh();
+    assert.match(calls.at(-1)[1],/pullRequests\(/,"unlinked pulls are no longer checked");
+    service.link(links.slice(39)); await setImmediate();
+    assert.equal(calls.length,6,"closed and merged results are not reread when a card reappears");
+});
+
+test("an explicit linked reader supplies other authors on that host without a duplicate call", async () => {
+    const {service,calls} = setup([page([base()]),detail([facts()])], {linkedHost:host});
+    service.link([base().url,base(9).url]);
+    await service.refresh();
+    assert.deepEqual([calls.length,service.markFor(base().url).review,service.markFor(base(9).url)],[2,"approved",null]);
+});
+
+test("display facts survive an in-flight recheck, lose certainty on failure and recover without changing ready rows", async () => {
+    let clock = 1000, complete, completeLinked;
+    const linked = base(8).url;
+    const replies = [page([base()]),detail([facts()]),replyToLinks(`r0:repository(owner:"Team",name:"Project"){pullRequest(number:8)`)];
+    const {service} = setup(replies,{now:()=>clock, pullLifetime:1000});
+    service.link([linked]); await service.refresh();
+    clock = 2000;
+    const error = Object.assign(Error("blocked"),{stderr:"HTTP 403: private failure"});
+    replies.push(new Promise(resolve=>{complete=resolve;}),detail([facts()]),new Promise(resolve=>{completeLinked=resolve;}));
+    const pending = service.refresh();
+    assert.deepEqual([service.markFor(linked).review, service.get().items[0].pending],["approved",true]);
+    complete(page([base()])); await setImmediate();
+    assert.deepEqual([service.get().items[0].status,service.status().checkingLinked,service.markFor(linked).review],["ready",true,"approved"]);
+    completeLinked(error); await pending;
+    assert.deepEqual(service.markFor(linked),{status:"unconfirmed",checkedAt:1000});
+    assert.deepEqual([service.get().items[0].status,service.markFor(base().url).checks],["ready","passed"]);
+    assert.deepEqual(service.status().hosts.map(h=>[h.failure,h.cause,h.linkedOnly]),[["list","denied",true]]);
+    assert.doesNotMatch(JSON.stringify(service.get()), /private failure/);
+    clock = 2500;
+    replies.push(page([base()]),detail([facts()]),{data:{viewer:account,r0:{pullRequest:{...facts(8),reviewDecision:"CHANGES_REQUESTED"}}}});
+    await service.refresh();
+    assert.deepEqual([service.markFor(linked).review,service.status().hosts[0].failure],["changes",""]);
+    clock = 3500;
+    assert.deepEqual(service.markFor(linked),{status:"unconfirmed",checkedAt:2500},"expired data is not confirmed without a fresh read");
+    replies.push(Error("offline")); await service.refresh();
+    assert.deepEqual(service.markFor(base().url),{status:"unconfirmed",checkedAt:2500});
+    assert.equal(service.get().items[0].stale,true);
+});
+
+test("a missing or denied linked field cannot supply a fact from another pull", async () => {
+    const partial = {data:{viewer:account,r0:{pullRequest:facts(8)},r1:{pullRequest:facts(8)},r2:{pullRequest:null}},
+        errors:[{path:["r0","pullRequest","statusCheckRollup","state"]}]};
+    const {service} = setup([page([]),partial],{now:()=>1000});
+    const [a,b,c] = [8,9,10].map(n=>base(n).url);
+    service.link([a,b,c]); await service.refresh();
+    assert.equal(service.markFor(a).checks,"unknown");
+    assert.equal(service.markFor(a).review,"approved","an unaffected field is still confirmed");
+    for (const url of [b,c]) assert.deepEqual(service.markFor(url),{status:"unconfirmed",checkedAt:0});
+    assert.equal(service.status().hosts[0].linkedOnly,true);
+});
+
+test("linked facts are checked for the newly selected account and removed when no account remains", async () => {
+    let active = [host], viewer = account, stamp = 1000, fail = false, batchCalls = 0;
+    const url = base(8).url;
+    const {service} = setup([], {host:"",now:()=>stamp,readPullHosts:async()=>active,readPullQuery:async (_host,query)=>{
+        if (query.includes("pullRequests(")) {
+            const response = page([]); response.data.viewer = { ...response.data.viewer, ...viewer };
+            return {stdout:JSON.stringify(response)};
+        }
+        batchCalls++;
+        if (fail) throw Object.assign(Error("Cannot run GitHub CLI"),{syscall:"spawn gh",code:"EACCES"});
+        const response = replyToLinks(query);
+        response.data.viewer = viewer;
+        return {stdout:JSON.stringify(response)};
+    }});
+    service.link([url]); await service.refresh();
+    assert.deepEqual([service.markFor(url).viewer,batchCalls],[account.login,1]);
+    viewer = {id:"new_account",login:"kit"}; stamp = 2000; fail = true;
+    await service.refresh();
+    assert.deepEqual(service.markFor(url),{status:"unconfirmed",checkedAt:0},"the earlier account's facts do not survive an account change");
+    assert.deepEqual([service.status().hosts[0].cause,service.status().hosts[0].linkedOnly],["start",true]);
+    active = []; await service.refresh();
+    assert.equal(service.markFor(url),null,"having no signed-in host leaves only the number");
+    assert.equal(service.status().outcome,"account");
+    assert.equal(batchCalls,2);
+});
+
+test("closing while a linked command is in flight does not publish its result", async () => {
+    let finish;
+    const {service,changes} = setup([page([]),new Promise(resolve=>{finish=resolve;})]);
+    const url = base(8).url;
+    await service.refresh();
+    service.link([url]); await setImmediate();
+    assert.equal(service.status().checkingLinked,true);
+    service.close(); const count = changes.length;
+    finish({data:{viewer:account,r0:{pullRequest:facts(8)}}}); await setImmediate();
+    assert.equal(service.markFor(url),null);
+    assert.equal(changes.length,count);
 });
 
 for (const [label, change] of [
@@ -352,6 +506,6 @@ test("a changed result lifetime shortens the current expiry at once, and a longe
 });
 test("listeners hear that a check started and that it ended, so the board never keeps showing a finished check",async()=>{
     const seen=[]; let service; ({service}=setup([page([])],{onChange:()=>seen.push(service.status().pending)}));
-    await service.refresh(); await new Promise(resolve=>setImmediate(resolve));
+    await service.refresh(); await setImmediate();
     assert.deepEqual(seen,[true,false]);
 });
