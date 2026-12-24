@@ -85,6 +85,9 @@ async function settingsMessages(page,cdp,check,shot,theme) {
   check(await loc("#finishedHours-error").innerText()==="Choose a value from 0 hours to 365 days. The saved value is unchanged.",
     "Settings did not keep the invalid timing message visible");
   await shot(`settings-${theme}-invalid-timing`);
+  await loc("#finishedHours-custom").press("Escape");
+  check(await loc("#finishedHours-custom").isHidden() && (await loc("#finishedHours-error").textContent())==="",
+    "The invalid timing example carried over to the next Settings capture");
   await loc('#settings [data-cmd="close"]').click();
   await page.waitForFunction(()=>!document.querySelector("#settings").open);
 }
