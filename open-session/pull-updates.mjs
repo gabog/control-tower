@@ -12,10 +12,12 @@ const pending = c => (c.status && c.status !== "COMPLETED") || ["PENDING", "EXPE
  */
 export const reviewPolicyChecks = ["GitOps/OwnershipEnforcer", "reviewer-check"];
 const fields = number => `number state isDraft title viewerDidAuthor headRefOid mergeable mergeStateStatus isInMergeQueue autoMergeRequest{enabledAt} reviewDecision
-reviewRequests(first:20){nodes{requestedReviewer{...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:100){nodes{state author{login}} pageInfo{hasNextPage}}
-reviewThreads(first:50){nodes{isResolved isOutdated comments(last:1){nodes{url body author{login}}}}}
-markThreads:reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}} authors:commits(last:50){nodes{commit{authors(first:3){nodes{user{login}}}}}}
-tip:commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{...on CheckRun{name status conclusion isRequired(pullRequestNumber:${number})} ...on StatusContext{context state isRequired(pullRequestNumber:${number})}}}}}}}`;
+reviewRequests(first:20){nodes{requestedReviewer{...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{state author{login}}}
+reviewThreads(first:50){nodes{isResolved isOutdated comments(last:1){nodes{url body author{login}}}}} authors:commits(last:50){nodes{commit{authors(first:3){nodes{user{login}}}}}}
+tip:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name status conclusion isRequired(pullRequestNumber:${number})} ...on StatusContext{context state isRequired(pullRequestNumber:${number})}}}}}}}
+markReviews:latestOpinionatedReviews(first:100){nodes{state author{login}} pageInfo{hasNextPage}}
+markThreads:reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}} markChecks:statusCheckRollup{state}`;
+const displayFields = new Set(["markReviews","markThreads","markChecks"]);
 
 /**
  * Turns one pull request read into the review facts the status rules use.
@@ -76,18 +78,18 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
                         cache.set(key, { ...entry, request: 0, failure: { attemptAt, failure: "list", cause: failure?.cause ?? result.cause }, retryAt: now() + retry });
                         return;
                     }
-                    const displayOnly = denied?.size === 1 && denied.has("markThreads");
+                    const displayOnly = denied && [...denied].every(name => displayFields.has(name));
                     if (failure && !displayOnly) {
                         cache.set(key, { ...entry, request: 0, failure: { attemptAt, ...failure }, retryAt: now() + retry });
                         return;
                     }
-                    const rollup = pr.tip?.nodes?.[0]?.commit?.statusCheckRollup, reviews = pr.latestOpinionatedReviews?.nodes, at = now();
-                    // The mark reads a larger page without changing which reviews can move an existing card.
-                    const laneFacts = { ...pr, commits: pr.authors, checks: rollup?.contexts,
-                        latestOpinionatedReviews: { nodes: Array.isArray(reviews) ? reviews.slice(0, 20) : null } };
+                    const rollup = pr.tip?.nodes?.[0]?.commit?.statusCheckRollup, at = now();
+                    const laneFacts = { ...pr, commits: pr.authors, checks: rollup?.contexts };
+                    const mark = pullMarkFacts({ ...pr, statusCheckRollup: pr.markChecks, latestOpinionatedReviews: pr.markReviews,
+                        reviewThreads: pr.markThreads }, data.viewer.login, at);
                     const value = { state: pr.state === "OPEN" && pr.isDraft ? "draft" : pr.state.toLowerCase(), title: typeof pr.title === "string" ? pr.title.slice(0, 300) : "",
                         ...reviewFacts(laneFacts, data.viewer.login),
-                        mark: pullMarkFacts({ ...pr, statusCheckRollup: rollup, reviewThreads: pr.markThreads }, data.viewer.login, at) || unconfirmedPullMark(entry?.value?.mark) };
+                        mark: mark || unconfirmedPullMark(entry?.value?.mark) };
                     cache.set(key, { value, at, expiresAt: at + lifetime, request: 0, displayFailure: failure && {attemptAt, ...failure} });
                 });
                 hostFailure = null;

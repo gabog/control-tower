@@ -39,11 +39,15 @@ test("linked reads share mark facts but keep the earlier page limits for decisio
     const updates = createPullUpdates("github.com", options({ lifetime:1000, now:()=>clock, onError() {}, readPullQuery: async (_, query) => {
         calls++;
         if (fail) throw Error("offline");
-        assert.match(query,/latestOpinionatedReviews\(first:100\)/);
+        assert.match(query,/\s+latestOpinionatedReviews\(first:20\)\{nodes/);
+        assert.match(query,/markReviews:latestOpinionatedReviews\(first:100\)/);
         assert.match(query,/markThreads:reviewThreads\(first:100\)\{nodes\{isResolved\}/);
-        return reply({ reviewDecision:"CHANGES_REQUESTED", latestOpinionatedReviews:{nodes:reviews,pageInfo:{hasNextPage:false}},
+        assert.match(query,/statusCheckRollup\{contexts\(first:100\)/);
+        assert.match(query,/markChecks:statusCheckRollup\{state\}/);
+        return reply({ reviewDecision:"CHANGES_REQUESTED", latestOpinionatedReviews:{nodes:reviews.slice(0,20)},
+            markReviews:{nodes:reviews,pageInfo:{hasNextPage:false}}, markChecks:{state:"PENDING"},
             reviewThreads:nodes(), markThreads:{nodes:[{isResolved:false}],pageInfo:{hasNextPage:false}},
-            tip:nodes({commit:{statusCheckRollup:{state:"PENDING",contexts:nodes()}}}),autoMergeRequest:null });
+            tip:nodes({commit:{statusCheckRollup:{contexts:nodes()}}}),autoMergeRequest:null });
     } }));
     updates.read(card); await setImmediate();
     const { mark, value } = updates.read(card);
@@ -109,16 +113,30 @@ test("a fresh approval does not come back while a failed explicit linked read is
 
 const another = { ...card, pr: { ...card.pr, number:8, url:"https://github.com/example/project/pull/8" } };
 
-test("a partial explicit batch keeps safe marks and lane facts, including on other aliases", async () => {
-    const body=JSON.parse(reply({ reviewDecision:"APPROVED", headRefOid:"head-a", markThreads:{nodes:[{isResolved:false}],pageInfo:{hasNextPage:false}} }).stdout);
+for (const [label, paths, expected] of [
+    ["thread list", [["markThreads","nodes"]],["passed",21,true,null]],
+    ["rollup state", [["markChecks","state"]],["unknown",21,true,1]],
+    ["review beyond the lane limit", [["markReviews","nodes",20,"author"]],["passed",null,false,1]],
+    ["check and review failures together", [["markChecks","state"],["markReviews","nodes",20,"author"]],["unknown",null,false,1]]
+]) test(`a partial explicit batch preserves lane facts after ${label} fails`, async () => {
+    const review={state:"APPROVED",author:{login:"me"}};
+    const earlyReviews=Array.from({length:20},(_,i)=>({state:"APPROVED",author:{login:`reviewer-${i}`}}));
+    earlyReviews[0]=review;
+    earlyReviews[1].author.login="Kit";
+    const markReviews=[...earlyReviews,{state:"APPROVED",author:{login:"Robin"}}];
+    const body=JSON.parse(reply({ reviewDecision:"APPROVED", headRefOid:"head-a", latestOpinionatedReviews:{nodes:earlyReviews},
+        markReviews:{nodes:markReviews,pageInfo:{hasNextPage:false}}, markChecks:{state:"SUCCESS"},
+        markThreads:{nodes:[{isResolved:false}],pageInfo:{hasNextPage:false}},
+        tip:nodes({commit:{statusCheckRollup:{contexts:nodes({name:"Build",status:"IN_PROGRESS",isRequired:true})}}}) }).stdout);
     body.data.r1={pullRequest:{number:8,state:"OPEN",isDraft:false,reviewDecision:"REVIEW_REQUIRED",headRefOid:"head-b"}};
-    body.errors=[{type:"FORBIDDEN",path:["r0","pullRequest","markThreads","nodes"]}];
+    body.errors=paths.map(path=>({type:"FORBIDDEN",path:["r0","pullRequest",...path]}));
     const updates=createPullUpdates("github.com",options({now:()=>1000,readPullQuery:async()=>{
         throw Object.assign(Error("partial reply"),{stdout:JSON.stringify(body)});
     }}));
     updates.read(card); updates.read(another); await setImmediate();
     const [a,b]=[updates.read(card),updates.read(another)];
-    assert.deepEqual([a.status,a.value.head,a.mark.review,a.mark.unresolved],["fresh","head-a","approved",null]);
+    assert.deepEqual([a.status,a.value.head,a.value.viewerReviewed,a.value.checksPending,a.mark.review],["fresh","head-a",true,true,"approved"]);
+    assert.deepEqual([a.mark.checks,a.mark.approvalCount,a.mark.approvedBy.includes("Kit"),a.mark.unresolved],expected);
     assert.deepEqual([b.status,b.value.head,b.mark.review],["fresh","head-b","required"]);
     assert.deepEqual(updates.status([card,another]),{pending:false,failure:{attemptAt:1000,failure:"list",cause:"denied"}});
     assert.deepEqual(updates.status([another]),{pending:false,failure:null});
