@@ -1,4 +1,4 @@
-import { pullMarkFacts, unconfirmedPullMark } from "./ready-pulls.mjs";
+import { failureCause, pullMarkFacts, readPullResponse, unconfirmedPullMark } from "./ready-pulls.mjs";
 
 const failedRuns = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
 const login = value => typeof value === "string" ? value.toLowerCase() : "";
@@ -56,20 +56,25 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
     async function flush() {
         if (closed || active || !queued.size) return;
         active = true;
-        let batch = [];
+        let batch = [], attemptAt = 0, cause = "";
         try {
             while (!closed && queued.size) {
                 batch = [...queued].slice(0, 40);
                 for (const [key] of batch) queued.delete(key);
                 const nodes = batch.map(([, p], i) => `r${i}:repository(owner:"${p.owner}",name:"${p.repo}"){pullRequest(number:${p.number}){${fields(p.number)}}}`);
-                const { stdout } = await readPullQuery(host, `query{viewer{login} ${nodes.join(" ")}}`);
+                attemptAt = now(); cause = "";
+                const result = await readPullResponse(readPullQuery, host, `query{viewer{login} ${nodes.join(" ")}}`);
                 if (closed) break;
-                const { data } = JSON.parse(stdout);
-                if (!data?.viewer?.login) throw new Error("No GitHub response.");
+                const { data, errors } = result;
+                cause = result.cause || errors?.map(failureCause).find(Boolean) || "";
+                if (!data?.viewer?.login || result.commandFailed || errors?.length) throw new Error("Incomplete GitHub response.");
                 batch.forEach(([key, p], i) => {
                     const entry = cache.get(key), pr = data[`r${i}`]?.pullRequest;
                     if (entry?.request !== p.request) return;
-                    if (pr?.number !== p.number || !["OPEN","MERGED","CLOSED"].includes(pr.state)) { cache.set(key, { ...entry, request: 0, failed: true, retryAt: now() + retry }); return; }
+                    if (pr?.number !== p.number || !["OPEN","MERGED","CLOSED"].includes(pr.state)) {
+                        cache.set(key, { ...entry, request: 0, failure: { attemptAt, failure: "list", cause: "" }, retryAt: now() + retry });
+                        return;
+                    }
                     const rollup = pr.tip?.nodes?.[0]?.commit?.statusCheckRollup, reviews = pr.latestOpinionatedReviews?.nodes, at = now();
                     // The mark reads a larger page without changing which reviews can move an existing card.
                     const laneFacts = { ...pr, commits: pr.authors, checks: rollup?.contexts,
@@ -77,20 +82,24 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
                     const value = { state: pr.state === "OPEN" && pr.isDraft ? "draft" : pr.state.toLowerCase(), title: typeof pr.title === "string" ? pr.title.slice(0, 300) : "",
                         ...reviewFacts(laneFacts, data.viewer.login),
                         mark: pullMarkFacts({ ...pr, statusCheckRollup: rollup, reviewThreads: pr.markThreads }, data.viewer.login, at) || unconfirmedPullMark(entry?.value?.mark) };
-                    cache.set(key, { value, at, request: 0, failed: false });
+                    cache.set(key, { value, at, request: 0 });
                 });
                 batch = [];
                 onChange();
             }
-        } catch {
+        } catch (error) {
             untilRetry = now() + retry;
-            for (const [key, p] of [...batch, ...queued]) { const entry = cache.get(key); if (entry?.request === p.request) cache.set(key, { ...entry, request: 0, failed: true }); }
+            const failure = { attemptAt, failure: "list", cause: cause || failureCause(error) };
+            for (const [key, p] of [...batch, ...queued]) {
+                const entry = cache.get(key);
+                if (entry?.request === p.request) cache.set(key, { ...entry, request: 0, failure });
+            }
             queued.clear();
             if (!closed) { onError("Live pull request updates are unavailable. Showing the last known state."); onChange(); }
         } finally { active = false; }
     }
-    function read(card) {
-        if (closed || !card.pr || ["merged","closed"].includes(card.pr.state)) return null;
+    function addressFor(card) {
+        if (!card.pr || ["merged","closed"].includes(card.pr.state)) return null;
         const key = pullUrl(card);
         if (!key) return null;
         let url;
@@ -98,21 +107,40 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
         if (url.origin !== `https://${host}` || url.username || url.password || url.search || url.hash) return null;
         const match = /^\/([a-z0-9_.-]+)\/([a-z0-9_.-]+)\/pull\/([1-9]\d*)$/i.exec(url.pathname);
         if (!match || `${match[1]}/${match[2]}`.toLowerCase() !== card.pr.repo?.toLowerCase() || Number(match[3]) !== card.pr.number) return null;
+        return [key, match[1], match[2]];
+    }
+    function read(card) {
+        if (closed) return null;
+        const address = addressFor(card);
+        if (!address) return null;
+        const [key, owner, repo] = address;
         const old = cache.get(key), stamp = now();
         const expired = !old?.value || stamp - old.at >= lifetime;
         if (!old?.request && stamp >= untilRetry && stamp >= (old?.retryAt ?? 0) && expired && old?.value?.state !== "merged") {
             const request = ++sequence;
             cache.set(key, { ...old, request });
-            queued.set(key, { owner: match[1], repo: match[2], number: card.pr.number, request });
+            queued.set(key, { owner, repo, number: card.pr.number, request });
             queueMicrotask(flush);
         }
         const entry = cache.get(key);
         // A merged result never changes again, so it stays confirmed after its lifetime.
-        const status = entry?.request ? "checking" : entry?.value && (!expired || entry.value.state === "merged") ? "fresh" : entry?.failed ? "failed" : "checking";
+        const status = entry?.request ? "checking" : entry?.value && (!expired || entry.value.state === "merged") ? "fresh" : entry?.failure ? "failed" : "checking";
         const mark = entry?.value?.mark;
-        return { value: entry?.value ?? null, status, mark: status === "failed" ? unconfirmedPullMark(mark) : mark ?? { status: "first" } };
+        return { value: entry?.value ?? null, status, mark: entry?.failure ? unconfirmedPullMark(mark) : mark ?? { status: "first" } };
+    }
+    /** Reports failures and in-flight checks only for links still on the board. */
+    function status(cards) {
+        let pending = false, failure = null;
+        for (const card of cards) {
+            const address = addressFor(card);
+            const entry = address && cache.get(address[0]);
+            if (!entry) continue;
+            if (entry.request) pending = true;
+            if (entry.failure && (!failure || (entry.failure.cause && !failure.cause))) failure = entry.failure;
+        }
+        return { pending, failure };
     }
     /** Applies new saved durations; a result already older than a shorter lifetime is checked again on its next read. */
     function setTiming({ pullLifetime, pullRetry }) { lifetime = pullLifetime; retry = pullRetry; }
-    return { read, setTiming, close() { closed = true; queued.clear(); cache.clear(); } };
+    return { read, status, setTiming, close() { closed = true; queued.clear(); cache.clear(); } };
 }

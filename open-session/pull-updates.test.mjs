@@ -83,6 +83,30 @@ test("a failed read is reported as failed and retried only after the saved retry
     assert.equal(missing.read(card).status, "failed", "a pull the host does not return is not treated as current");
 });
 
+test("a fresh approval does not come back while a failed explicit linked read is retrying", async () => {
+    let clock = 1000, calls = 0, finish;
+    const updates = createPullUpdates("github.com", options({ lifetime:1000, retry:1000, now:()=>clock, onError() {}, readPullQuery: async () => {
+        if (++calls === 1) return reply({reviewDecision:"APPROVED"});
+        if (calls === 2) {
+            const body = JSON.parse(reply({reviewDecision:"APPROVED"}).stdout);
+            body.errors = [{type:"FORBIDDEN",path:["r0","pullRequest","title"]}];
+            throw Object.assign(Error("private details"),{stdout:JSON.stringify(body)});
+        }
+        return new Promise(resolve=>{finish=resolve;});
+    } }));
+    updates.read(card); await setImmediate();
+    assert.equal(updates.read(card).mark.review,"approved");
+    clock = 2000; updates.read(card); await setImmediate();
+    assert.deepEqual(updates.read(card).mark,{status:"unconfirmed",checkedAt:1000});
+    clock = 3000;
+    const retry = updates.read(card);
+    assert.deepEqual([retry.status,retry.mark],["checking",{status:"unconfirmed",checkedAt:1000}]);
+    assert.deepEqual(updates.status([card]),{pending:true,failure:{attemptAt:2000,failure:"list",cause:"denied"}});
+    await setImmediate();
+    finish(reply({reviewDecision:"CHANGES_REQUESTED"})); await setImmediate();
+    assert.deepEqual([updates.read(card).mark.review,updates.status([card])],["changes",{pending:false,failure:null}]);
+});
+
 test("while a read is open no second request starts, and a result that arrives after close is ignored", async () => {
     let clock = 0, changes = 0;
     const answers = [];

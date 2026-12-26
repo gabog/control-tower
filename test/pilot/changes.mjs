@@ -261,6 +261,11 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     await pullMarkScreens({page,cdp,records,shot,check,report,base,update});
     report.pullStatusTransitions=[];
     const originalPulls=structuredClone(base.readyPulls), originalStatus=structuredClone(base.pullStatus);
+    const originalPins=base.pinned, originalCards=base.cards;
+    base.pinned=[linked,...originalPins];
+    base.cards=originalCards.map(card=>card.id===linked ? {...card,pr:{number:10,state:"open",title:"Verified pilot pull"},
+      project:"Sample.Workshop II",selectedModel:"Auto",lastResponseModel:null,reasoningEffort:""} : card);
+    const recheckingPin=loc(`#list-pinned [data-id="${linked}"].card`);
     for (const width of [981,450]) {
       await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:660,deviceScaleFactor:1,mobile:false});
       const positions=()=>page.locator("#workspace,.group,.card").evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{
@@ -271,6 +276,9 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       await page.mouse.move(2,2);
       await page.waitForFunction(()=>!document.getAnimations().some(a=>a.effect?.target?.matches(".card")));
       const before=await positions(), buttonBefore=await loc("#connection").boundingBox();
+      if(width===450)check(await recheckingPin.locator(".card-actions").evaluate(n=>
+        n.getBoundingClientRect().top>=n.parentElement.querySelector('[data-part="pr-mark"]').getBoundingClientRect().bottom),
+        "The narrow pinned shortcut did not exercise a wrapped Ready to merge mark");
       await shot(`pull-status-done-before-${width}`);
       for (const state of ["checking","done","failed","retry","done"]) {
         const checking=state==="checking" || state==="retry",failed=state==="failed";
@@ -283,8 +291,11 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
         check(JSON.stringify(before)===JSON.stringify(after),`Pull ${state} moved board/card positions at ${width}px`);
         check(JSON.stringify(buttonBefore)===JSON.stringify(buttonAfter),`Pull ${state} resized the Live control at ${width}px`);
         check(await loc("#updates-label").innerText()===expected,"The indicator did not report the pull status");
+        check(await recheckingPin.locator(".pr-word").innerText()===(failed?"Not confirmed":checking?"Checking":"Ready to merge"),"The pinned shortcut did not show the current pull status");
         if(checking || failed)check(await loc("[data-toggle=ready] b").innerText()==="0" &&
-          !/Checks passed|Approved \(/.test(await loc("#list-ready").innerText()) && await loc(`[data-id="${linked}"].card`).count()===0,"Stale facts counted as ready or duplicated linked work");
+          !/Checks passed|Approved \(/.test(await loc("#list-ready").innerText()) &&
+          !/Ready to merge|all checks passed/.test(await recheckingPin.innerText()) &&
+          await loc(`[data-id="${linked}"].card`).count()===1,"Stale facts counted as ready or duplicated the pinned shortcut");
         await shot(`pull-status-${state}-${width}`);
         await click("#connection");
         check(await loc("#updates-pullbadge").innerText()===(failed?"Not confirmed":checking?"Checking":"Incomplete"),"Board updates omitted pull progress");
@@ -295,6 +306,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       }
     }
     await cdp.send("Emulation.clearDeviceMetricsOverride");
+    base.cards=originalCards; base.pinned=originalPins;
     base.readyPulls=originalPulls;base.pullStatus={...structuredClone(originalStatus),outcome:"partial",
       hosts:[{...okHost,name:"github.com"},{...okHost,name:"example.ghe.com",successAt:now-360000,failure:"read failed"}]};await update();
     finding(1,await loc("header.topbar").count()===1,"One current header, also used when opening Live; approved historical samples are kept separately.");

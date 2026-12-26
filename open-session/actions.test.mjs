@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createActions, executable, present, repositoryOf } from "./actions.mjs";
 import { createReadyPulls } from "./ready-pulls.mjs";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, posix, resolve, win32 } from "node:path";
 import { commandSearch } from "../board/command-search.js";
 
@@ -224,6 +225,22 @@ test("no saved file means no saved account; an unreadable file stays a discovery
     const locked = fake({ env: {}, readText: async () => { throw Object.assign(Error("locked"), { code: "EACCES" }); } });
     await assert.rejects(locked.native.readPullHosts(), /locked/);
 });
+test("a GraphQL query longer than the Windows command line travels as one JSON input", async t => {
+    const root = resolve(process.env.CONTROL_TOWER_TEST_SCRATCH ?? "watch-sessions/.test-work");
+    await mkdir(root, { recursive: true });
+    const folder = await mkdtemp(join(root, "pull-command-"));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    await writeFile(join(folder, "api"), `import("node:fs").then(({ readFileSync }) =>
+        console.log(JSON.stringify({ args: process.argv.slice(2), input: JSON.parse(readFileSync(0, "utf8")) })));`);
+    const query = `query{viewer{login}${" ".repeat(33000)}}`;
+    const cwd = process.cwd(), native = createActions({ gh: process.execPath });
+    try {
+        process.chdir(folder);
+        const { stdout } = await native.readPullQuery("example.ghe.com", query);
+        assert.deepEqual(JSON.parse(stdout), { args: ["graphql", "--hostname", "example.ghe.com", "--input", "-"], input: { query } });
+    } finally { process.chdir(cwd); }
+});
+
 test("with a stalled network, Live names each saved host and the recorded timeout instead of a general discovery failure", async () => {
     const { native } = fake({ runFile: stalled, env: { GH_CONFIG_DIR: "C:\\gh-config" }, readText: async () => hostsFile });
     const pulls = createReadyPulls({ readPullQuery: native.readPullQuery, readPullHosts: native.readPullHosts, onChange() {}, now: () => 1000 });

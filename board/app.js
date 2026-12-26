@@ -237,6 +237,11 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     else if (record.signature !== signature) { record.node = morph(record.node, build()); record.signature = signature; }
     return record.node;
   }
+  function holdHeight(node, height) {
+    if (height) node.style.minHeight = `${height}px`;
+    else node.style.removeProperty("min-height");
+    return node;
+  }
   function order(parent, nodes) {
     let cursor = parent.firstElementChild;
     for (const node of nodes) {
@@ -441,8 +446,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         const heights = new Map(rows.filter(p=>p.pending || p.stale).map(p=>[p.id,pullNodes.get(p.id)?.node.getBoundingClientRect().height]));
         order(list,expanded ? rows.map(p=>{
           const node=cached(pullNodes,p.id,JSON.stringify([p,p.sessionIds.map(id=>[state.byId.get(id)?.name,hidden(state.byId.get(id) || {})])]),()=>pullNode(p));
-          if (heights.get(p.id)) node.style.minHeight=`${heights.get(p.id)}px`; else node.style.removeProperty("min-height");
-          return node;
+          return holdHeight(node, heights.get(p.id));
         }) : []);
         continue;
       }
@@ -450,10 +454,16 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       visible(list, show && expanded && rows.length); visible(empty, show && expanded && !rows.length);
       const sortTime = id === "needs" ? card => requestOf(card)?.at || card.stateSince || 0 : latest;
       if (show && expanded) rows.sort(id === "pinned" ? (a,b) => state.board.pinned.indexOf(a.id) - state.board.pinned.indexOf(b.id) : (a, b) => sortTime(b) - sortTime(a) || a.id.localeCompare(b.id));
+      const pin = id === "pinned", heights = new Map();
+      if (pin && show && expanded) for (const card of rows) {
+        const pull = pinnedPulls.get(card.id);
+        if (pull?.pending || pull?.stale) heights.set(card.id, cards.get(pinKey(card.id))?.node.getBoundingClientRect().height);
+      }
       order(list, !show || !expanded ? [] : rows.map(card => {
-        const pin = id === "pinned", mark = pin ? marks.get(card.id) : null;
-        const pinnedPull = pin ? pinnedPulls.get(card.id) : null;
-        return cached(cards, pin ? pinKey(card.id) : card.id, JSON.stringify([state.pins.has(card.id), card, state.query, reasons.get(card.id), id, mark, pinnedPull]), () => cardNode(card, reasons.get(card.id), id, mark, pinnedPull));
+        const mark = pin ? marks.get(card.id) : null, pinnedPull = pin ? pinnedPulls.get(card.id) : null;
+        const node = cached(cards, pin ? pinKey(card.id) : card.id, JSON.stringify([state.pins.has(card.id), card, state.query, reasons.get(card.id), id, mark, pinnedPull]),
+          () => cardNode(card, reasons.get(card.id), id, mark, pinnedPull));
+        return pin ? holdHeight(node, heights.get(card.id)) : node;
       }));
       for (const node of list.children) if (node.draggable !== (id === "pinned")) node.draggable = id === "pinned";
     }

@@ -20,6 +20,8 @@ const notice = (host, message, kind = "error") => ({ items: [], notices: [{ host
 export function failureCause(error) {
     if (typeof error?.code === "string" && error.syscall?.startsWith("spawn")) return "start";
     if (error?.killed || error?.signal) return "timeout";
+    if (error?.type === "UNAUTHORIZED") return "auth";
+    if (error?.type === "FORBIDDEN") return "denied";
     const text = [error?.message, error?.stderr].filter(value => typeof value === "string").join(" ");
     if (/\bHTTP 401\b|authentication/i.test(text)) return "auth";
     if (/\bHTTP 403\b|forbidden/i.test(text)) return "denied";
@@ -108,28 +110,35 @@ export function pullMarkFacts(pr, viewer, checkedAt) {
 /** Keeps the time of the last successful read without carrying forward any unconfirmed fact. */
 export const unconfirmedPullMark = mark => ({ status: "unconfirmed", checkedAt: mark?.checkedAt ?? 0 });
 
-async function readResponse(query, host, text) {
-    let output;
+/** Reads partial GraphQL replies without discarding the command's failure cause. */
+export async function readPullResponse(query, host, text) {
+    let output, failure;
     try { output = (await query(host, text)).stdout; }
-    catch (error) { if (!error.stdout) throw error; output = error.stdout; } // gh can return partial GraphQL data on a nonzero exit.
-    return JSON.parse(output);
+    catch (error) { if (!error.stdout) throw error; output = error.stdout; failure = error; }
+    try { return { ...JSON.parse(output), commandFailed: Boolean(failure), cause: failureCause(failure) }; }
+    catch (error) { throw failure || error; }
 }
 
-function withoutDeniedFields(row, errors, field, index) {
-    row = { ...row };
-    for (const { path } of errors ?? []) {
-        if (!Array.isArray(path) || path[0] === "viewer") return {};
-        if (index !== undefined) {
-            if (path[0] !== field || path.length < 2) return {};
-            if (path[1] !== index) continue;
-        } else {
-            if (path[0] !== field) continue;
-            if (path[1] !== "pullRequest") return {};
+const detailFailure = (cause = "") => ({ failure: "list", cause });
+
+function checkedFields(source, { errors, cause, commandFailed } = {}, field, index) {
+    const row = { ...source };
+    let failed = false, reason = "";
+    if (commandFailed && !errors?.length) return { row: {}, failure: detailFailure(cause) };
+    for (const error of errors ?? []) {
+        const path = error?.path;
+        if (Array.isArray(path) && path.length && path[0] !== "viewer") {
+            if (index === undefined && path[0] !== field) continue;
+            if (index !== undefined && path[0] === field && path.length >= 2 && path[1] !== index) continue;
         }
-        if (path.length < 3) return {};
+        failed = true;
+        reason ||= failureCause(error);
+        if (!Array.isArray(path) || path.length < 3 || path[0] !== field || path[1] !== (index ?? "pullRequest")) {
+            return { row: {}, failure: detailFailure(reason || cause) };
+        }
         delete row[path[2]];
     }
-    return row;
+    return { row, failure: failed ? detailFailure(reason || cause) : null };
 }
 
 function classify(base, facts) {
@@ -165,10 +174,10 @@ function candidate(host, node) {
     return { id: keyOf(url), host, repo, number: node.number, title: node.title, url };
 }
 
-async function discover(host, query, stopped, now) {
+async function discover(host, query, stopped, now, linkedDrafts) {
     let account, viewerLogin, after = null;
-    const items = new Map(), marks = new Map(), cursors = new Set();
-    const read = text => readResponse(query, host, text);
+    const items = new Map(), marks = new Map(), failures = new Map(), cursors = new Set();
+    const read = text => readPullResponse(query, host, text);
     async function allReviews(row) {
         let connection = row.latestOpinionatedReviews;
         if (connection?.pageInfo?.hasNextPage !== true || !Array.isArray(connection.nodes) || !row.updatedAt || !row.headRefOid) return connection;
@@ -200,23 +209,23 @@ async function discover(host, query, stopped, now) {
             account = viewer.id; viewerLogin = viewer.login;
             const pulls = viewer.pullRequests, info = pulls?.pageInfo;
             if (page.errors?.length || !Array.isArray(pulls?.nodes) || typeof info?.hasNextPage !== "boolean") throw new Error("list");
-            const batch = pulls.nodes.map(node => ({ node, base: candidate(host, node) })).filter(row => row.base);
+            const batch = pulls.nodes.map(node => ({ node, base: candidate(host, node) })).filter(({ base, node }) => base && !(linkedDrafts && node.isDraft));
             if (batch.length) {
-                let result;
+                let result, batchFailure;
                 try { result = await read(`query{viewer{id login} nodes(ids:${JSON.stringify(batch.map(row => row.node.id))}){... on PullRequest{${details}}}}`); }
                 catch (error) {
                     if (failureCause(error) === "start") throw error;
-                    // Other incomplete details still identify the viewer's open pulls.
+                    batchFailure = detailFailure(failureCause(error));
                 }
                 if (stopped()) break;
                 if (result?.data?.viewer && result.data.viewer.id !== account) throw new Error("account");
                 for (const [i, { node, base }] of batch.entries()) {
                     const key = base.url.toLowerCase();
-                    let row = result?.data?.viewer?.id === account ? result.data.nodes?.[i] : undefined;
-                    if (row && (row.id !== node.id || (row.url && (typeof row.url !== "string" || row.url.toLowerCase() !== base.url.toLowerCase())))) {
-                        marks.set(key, null); items.delete(base.id); continue;
+                    const source = result?.data?.viewer?.id === account ? result.data.nodes?.[i] : undefined;
+                    const { row, failure } = checkedFields(source, result, "nodes", i);
+                    if (source && (source.id !== node.id || (source.url && (typeof source.url !== "string" || source.url.toLowerCase() !== base.url.toLowerCase())))) {
+                        marks.set(key, null); failures.set(key, failure || detailFailure()); items.delete(base.id); continue;
                     }
-                    row = withoutDeniedFields(row, result?.errors, "nodes", i);
                     if (!address(host, row.repository?.nameWithOwner, row.number, row.url)) delete row.repository;
                     const verified = row.id === node.id && row.number === base.number && address(host, base.repo, base.number, row.url);
                     let item = node.isDraft ? null : classify(base, row);
@@ -224,7 +233,9 @@ async function discover(host, query, stopped, now) {
                         row.latestOpinionatedReviews = await allReviews(row);
                         item = classify(base, row);
                     }
-                    marks.set(key, verified && row.viewerDidAuthor === true ? pullMarkFacts({ ...row, title: base.title }, result.data.viewer.login || viewerLogin, now()) : null);
+                    const mark = verified && row.viewerDidAuthor === true ? pullMarkFacts({ ...row, title: base.title }, result.data.viewer.login || viewerLogin, now()) : null;
+                    if ((failure || !mark) && !finalMark(mark)) failures.set(key, failure || batchFailure || detailFailure(result?.cause));
+                    marks.set(key, mark);
                     if (item) items.set(item.id, item); else items.delete(base.id);
                 }
             }
@@ -239,12 +250,11 @@ async function discover(host, query, stopped, now) {
         return { ...notice(host, `Could not read all your pull requests on ${host}. Check your access there, then select Refresh.`), failure: "list", cause };
     }
     return { items: [...items.values()].sort((a,b) => Number(a.status !== "ready") - Number(b.status !== "ready") ||
-        a.repo.localeCompare(b.repo) || a.number - b.number), notices: [], account, marks };
+        a.repo.localeCompare(b.repo) || a.number - b.number), notices: [], account, marks, failures };
 }
 
 async function readLinkedMarks(host, links, { readPullQuery, account, now, stopped }) {
-    const marks = new Map();
-    let failure = null;
+    const marks = new Map(), failures = new Map();
     for (let i = 0; i < links.length && !stopped(); i += 40) {
         const batch = links.slice(i, i + 40);
         const aliases = batch.map(([, { repo, number }], index) => {
@@ -252,22 +262,24 @@ async function readLinkedMarks(host, links, { readPullQuery, account, now, stopp
             return `r${index}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){pullRequest(number:${number}){number url title state isDraft repository{nameWithOwner} ${markFields}}}`;
         });
         try {
-            const { data, errors } = await readResponse(readPullQuery, host, `query{viewer{id login} ${aliases.join(" ")}}`);
+            const result = await readPullResponse(readPullQuery, host, `query{viewer{id login} ${aliases.join(" ")}}`);
+            const { data } = result;
             if (data?.viewer?.id !== account || !data.viewer.login) throw new Error("account");
             for (const [index, [key, link]] of batch.entries()) {
-                const field = `r${index}`, row = withoutDeniedFields(data[field]?.pullRequest, errors, field);
+                const field = `r${index}`, { row, failure } = checkedFields(data[field]?.pullRequest, result, field);
                 const verified = address(host, row.repository?.nameWithOwner, row.number, row.url)?.toLowerCase() === link.url.toLowerCase();
                 const mark = verified && pullMarkFacts(row, data.viewer.login, now());
                 marks.set(key, mark || null);
-                if (!mark) failure ??= { failure: "list", cause: "" };
+                if ((failure || !mark) && !finalMark(mark)) failures.set(key, failure || detailFailure(result.cause));
             }
         } catch (error) {
-            failure = { failure: "list", cause: failureCause(error) };
             // A failed command cannot confirm any of its rows. Let the next refresh retry the host.
+            const failure = detailFailure(failureCause(error));
+            for (const [key] of links.slice(i)) failures.set(key, failure);
             break;
         }
     }
-    return { marks, failure };
+    return { marks, failures };
 }
 
 /** Read the selected host, or supported hosts with saved active accounts. Expired reads never leave an old pull marked ready. */
@@ -280,8 +292,8 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
     const checking = notice(host, message || (host ? `Checking your pull requests on ${host}.` : "Checking your signed-in GitHub accounts."), message ? "error" : "checking");
     let snapshot = checking, expires = 0, readAt = 0, pending = false, refreshTask, closed = false, outcome = limit, checkedAt = 0;
     const discovery = { attemptAt: 0, successAt: 0, failure: false, cause: "" }, hosts = new Map();
-    const accounts = new Map(), marks = new Map(), linkFailures = new Map();
-    let activeHosts, links = new Map(), linkedRead, checkingLinks = new Set(), linkScheduled = false;
+    const accounts = new Map(), marks = new Map(), displayFailures = new Map();
+    let activeHosts, links = new Map(), linkedRead, linkedRecheck, checkingLinks = new Set(), linkScheduled = false;
     const unconfirmed = (item, pending) => ({ ...item, previousStatus: item.previousStatus || item.status, status: "unconfirmed",
         checks: "unknown", review: "unknown", approvalCount: null, autoMerge: "unknown", pending, stale: !pending,
         warning: pending ? "Checking current status." : "Current status could not be checked." });
@@ -289,26 +301,39 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
     function discardMarksFor(name) {
         const prefix = `https://${name}/`;
         for (const key of marks.keys()) if (key.startsWith(prefix)) marks.delete(key);
-        for (const key of linkFailures.keys()) if (key.startsWith(prefix)) linkFailures.delete(key);
+        for (const key of displayFailures.keys()) if (key.startsWith(prefix)) displayFailures.delete(key);
     }
 
-    function publishOwnMarks(name, result) {
+    function invalidateHostMarks(name) {
+        const prefix = `https://${name}/`, account = accounts.get(name);
+        if (account) accounts.set(name, { ...account }); // Reject linked replies from before the failure.
+        for (const [key, mark] of marks) if (key.startsWith(prefix) && !finalMark(mark)) marks.set(key, unconfirmedPullMark(mark));
+    }
+
+    function publishMark(key, mark, failure, name, attemptAt) {
+        if (failure) displayFailures.set(key, { name, attemptAt, ...failure });
+        else displayFailures.delete(key);
+        marks.set(key, mark || unconfirmedPullMark(marks.get(key)));
+    }
+
+    function publishOwnMarks(name, result, attemptAt) {
         const previous = accounts.get(name);
-        if (result.failure) return;
+        if (result.failure) { invalidateHostMarks(name); return; }
         if (previous && previous.id !== result.account) discardMarksFor(name);
         const own = new Set(result.marks.keys());
         for (const key of previous?.own ?? []) {
-            if (!own.has(key) && !links.has(key) && !finalMark(marks.get(key))) marks.delete(key);
+            if (!own.has(key) && !links.has(key)) {
+                displayFailures.delete(key);
+                if (!finalMark(marks.get(key))) marks.delete(key);
+            }
         }
-        accounts.set(name, { id: result.account, own });
-        for (const [key, mark] of result.marks) {
-            linkFailures.delete(key);
-            marks.set(key, mark || unconfirmedPullMark(marks.get(key)));
-        }
+        if (previous?.id === result.account) previous.own = own;
+        else accounts.set(name, { id: result.account, own });
+        for (const [key, mark] of result.marks) publishMark(key, mark, result.failures.get(key), name, attemptAt);
     }
 
     function queueNewLinks() {
-        if (linkScheduled || refreshTask || linkedRead || closed || message) return;
+        if (linkScheduled || refreshTask || linkedRead || linkedRecheck || closed || message) return;
         linkScheduled = true;
         queueMicrotask(() => {
             linkScheduled = false;
@@ -318,7 +343,13 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
 
     function refreshLinks(all) {
         if (closed) return;
-        if (linkedRead) return all ? linkedRead.then(() => refreshLinks(true)) : linkedRead;
+        if (linkedRecheck) return linkedRecheck;
+        if (linkedRead) return all ? linkedRecheck = linkedRead.then(() => {
+            linkedRecheck = null;
+            const next = refreshLinks(true);
+            if (!next && !pending && !closed) onChange();
+            return next;
+        }) : linkedRead;
         const groups = new Map();
         for (const [key, link] of links) {
             const account = accounts.get(link.host);
@@ -333,16 +364,14 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
         let rows = 0, failures = 0;
         linkedRead = Promise.all([...groups].map(async ([name, batch]) => {
             const account = accounts.get(name);
-            const { marks: found, failure } = await readLinkedMarks(name, batch, { readPullQuery, account: account.id, now, stopped: () => closed });
-            if (closed || accounts.get(name) !== account || discovery.failure || hosts.get(name)?.failure) return;
+            const stopped = () => closed || accounts.get(name) !== account || discovery.failure || hosts.get(name)?.failure;
+            const { marks: found, failures: failuresByPull } = await readLinkedMarks(name, batch, { readPullQuery, account: account.id, now, stopped });
+            if (stopped()) return;
             rows += [...found.values()].filter(Boolean).length;
-            if (failure) failures++;
+            if (failuresByPull.size) failures++;
             for (const [key] of batch) {
-                if (!links.has(key)) continue;
-                const mark = found.get(key);
-                if (mark) linkFailures.delete(key);
-                else if (failure) linkFailures.set(key, { name, attemptAt, ...failure });
-                marks.set(key, mark || unconfirmedPullMark(marks.get(key)));
+                if (!links.has(key) || account.own.has(key)) continue;
+                publishMark(key, found.get(key), failuresByPull.get(key), name, attemptAt);
             }
         })).finally(() => {
             linkedRead = null;
@@ -364,9 +393,9 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
             if (pull && pull.host !== linkedHost && (!host || pull.host === host)) next.set(pull.url.toLowerCase(), pull);
         }
         for (const [key, pull] of links) {
-            if (next.has(key)) continue;
-            linkFailures.delete(key);
-            if (!accounts.get(pull.host)?.own.has(key) && !finalMark(marks.get(key))) marks.delete(key);
+            if (next.has(key) || accounts.get(pull.host)?.own.has(key)) continue;
+            displayFailures.delete(key);
+            if (!finalMark(marks.get(key))) marks.delete(key);
         }
         const added = [...next.keys()].some(key => !links.has(key));
         links = next;
@@ -379,10 +408,12 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
         if (closed || message || !pull || (host && pull.host !== host) || activeHosts && !activeHosts.has(pull.host)) return null;
         const key = pull.url.toLowerCase(), mark = marks.get(key);
         if (finalMark(mark)) return mark;
-        if (pull.host === linkedHost && !accounts.get(pull.host)?.own.has(key)) return null;
+        const own = accounts.get(pull.host)?.own.has(key);
+        if (pull.host === linkedHost && !own) return null;
         if (discovery.failure || hosts.get(pull.host)?.failure) return unconfirmedPullMark(mark);
         if (!mark) return { status: "first" };
-        if (mark.status === "fresh" && now() >= mark.checkedAt + pullLifetime && !pending && !checkingLinks.has(key)) return unconfirmedPullMark(mark);
+        const deadline = own ? expires : mark.checkedAt + pullLifetime;
+        if (mark.status === "fresh" && now() >= deadline && !pending && !checkingLinks.has(key)) return unconfirmedPullMark(mark);
         return mark;
     }
 
@@ -391,6 +422,7 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
         const previous = snapshot.items;
         snapshot = { ...checking, items: previous.map(item => unconfirmed(item, true)) };
         pending = true;
+        let linked;
         refreshTask = (async () => {
             const started = now();
             let names = [host];
@@ -403,6 +435,7 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
                     names = [...new Set(saved.map(name => name.toLowerCase()).filter(name => trustedPullHost(name)))].sort();
                 } catch (error) {
                     took("failed"); Object.assign(discovery, { failure: true, cause: failureCause(error) }); outcome = "discovery";
+                    for (const name of accounts.keys()) invalidateHostMarks(name);
                     return notice("", "Could not read your signed-in GitHub hosts. Check the GitHub CLI accounts, then select Refresh.");
                 }
                 took(names.length ? "ok" : "empty"); Object.assign(discovery, { successAt: started, failure: false, cause: "" });
@@ -414,37 +447,44 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
             }
             if (closed) return checking;
             activeHosts = new Set(names);
-            const batchAt = performance.now(), results = await Promise.all(names.map(name => discover(name, readPullQuery, () => closed, now)));
+            const batchAt = performance.now(), results = await Promise.all(names.map(name => discover(name, readPullQuery, () => closed, now, name === linkedHost)));
             if (closed) return checking;
             names.forEach((name, i) => {
                 const { failure = "", cause = "" } = results[i];
                 hosts.set(name, { attemptAt: started, successAt: failure ? hosts.get(name)?.successAt ?? 0 : started, failure, cause });
-                publishOwnMarks(name, results[i]);
+                publishOwnMarks(name, results[i], started);
             });
             const failures = results.filter(result => result.failure).length;
             outcome = !failures ? "ok" : failures < results.length ? "partial" : "failed";
             measure?.("github.batch", performance.now() - batchAt, { outcome, streams: results.length, results: results.reduce((n, r) => n + r.items.length, 0) });
             if (!failures) checkedAt = started;
             return { items: results.flatMap(result => result.items), notices: results.flatMap(result => result.notices) };
-        })().then(async result => {
+        })().then(result => {
             if (!closed) {
                 const failed = new Set(result.notices.filter(n=>n.kind === "error").map(n=>n.host)), found = new Set(result.items.map(item=>item.id));
                 const stale = previous.filter(item=>!found.has(item.id) && (failed.has("") || failed.has(item.host))).map(item=>unconfirmed(item, false));
                 snapshot = { ...result, items: [...result.items, ...stale] };
                 readAt = now(); expires = readAt + pullLifetime;
-                const linked = outcome === "ok" || outcome === "partial" ? refreshLinks(true) : null;
-                pending = false;
-                onChange();
-                await linked;
+                linked = outcome === "ok" || outcome === "partial" ? refreshLinks(true) : null;
             }
-        }).finally(() => { pending = false; refreshTask = null; queueNewLinks(); });
+        }).finally(() => { pending = false; refreshTask = null; queueNewLinks(); }).then(() => {
+            if (!closed) onChange();
+            return linked;
+        });
         queueMicrotask(() => { if (!closed) onChange(); });
         return refreshTask;
     }
-    function status() {
-        const linked = new Map([...linkFailures.values()].map(({ name, ...failed }) => [name, failed]));
-        return { outcome: outcome === "ok" && linked.size ? "partial" : outcome, pending: pending || !!linkedRead,
-            ...(!pending && linkedRead ? { checkingLinked: true } : {}),
+    /** Reports own-read and display-read problems without changing confirmed ready items. */
+    function status(explicit) {
+        const linked = new Map();
+        for (const { name, ...failed } of displayFailures.values()) {
+            const previous = linked.get(name);
+            if (!previous || (failed.cause && !previous.cause)) linked.set(name, failed);
+        }
+        if (linkedHost && explicit?.failure && (!linked.get(linkedHost)?.cause || explicit.failure.cause)) linked.set(linkedHost, explicit.failure);
+        const checkingLinked = Boolean(linkedRead || linkedRecheck || explicit?.pending);
+        return { outcome: outcome === "ok" && linked.size ? "partial" : outcome, pending: pending || checkingLinked,
+            ...(!pending && checkingLinked ? { checkingLinked: true } : {}),
             discovery: { ...discovery }, checkedAt, expiresAt: expires, lifetime: pullLifetime,
             hosts: [...hosts].sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => !value.failure && linked.has(name)
                 ? { name, ...value, ...linked.get(name), linkedOnly: true } : { name, ...value }) };
@@ -454,5 +494,5 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
     /** Starts or stops timing; null adds nothing to the existing reads. */
     function setMeasure(fn) { measure = typeof fn === "function" ? fn : null; }
     return { refresh, status, setLifetime, setMeasure, link, markFor, get() { if (now() >= expires) refresh(); return snapshot; },
-        close() { closed = true; snapshot = checking; links.clear(); marks.clear(); accounts.clear(); linkFailures.clear(); } };
+        close() { closed = true; snapshot = checking; links.clear(); marks.clear(); accounts.clear(); displayFailures.clear(); } };
 }

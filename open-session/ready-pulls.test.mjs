@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { createReadyPulls, failureCause, linkReadyPulls, pullMarkFacts } from "./ready-pulls.mjs";
 import { createActions } from "./actions.mjs";
+import { createPullUpdates } from "./pull-updates.mjs";
 
 const host = "sample.ghe.com", account = { id: "U_nondefault", login: "different-person" };
 const base = (number = 4) => ({ id: `PR_${number}`, number, title: `Change ${number}`, repository: { nameWithOwner: "Team/Project", viewerPermission: "WRITE", isArchived: false },
@@ -108,10 +109,64 @@ test("new linked pulls use one bounded host batch at a time, never read an unsup
 });
 
 test("an explicit linked reader supplies other authors on that host without a duplicate call", async () => {
-    const {service,calls} = setup([page([base()]),detail([facts()])], {linkedHost:host});
-    service.link([base().url,base(9).url]);
+    const draft = {...base(5),isDraft:true};
+    const {service,calls} = setup([page([base(),draft]),detail([facts()]),page([draft])], {linkedHost:host});
+    service.link([base().url,base(9).url,draft.url]);
     await service.refresh();
-    assert.deepEqual([calls.length,service.markFor(base().url).review,service.markFor(base(9).url)],[2,"approved",null]);
+    assert.deepEqual([calls.length,service.markFor(base().url).review,service.markFor(base(9).url),service.markFor(draft.url)],[2,"approved",null,null]);
+    assert.match(calls[1][1],/nodes\(ids:\["PR_4"\]\)/);
+    await service.refresh();
+    assert.deepEqual([calls.length,service.get().items,service.markFor(draft.url)],[3,[],null],"a draft-only list needs no own details on this host");
+});
+
+test("an explicit linked read failure appears in shared status without changing own readiness", async () => {
+    const {service,calls} = setup([page([base()]),detail([facts()])], {linkedHost:host,now:()=>1000});
+    const {number,repository,url} = base(8), card = { pr: { number, repo: repository.nameWithOwner, url } };
+    const explicit = createPullUpdates(host, { pullUrl: c => c.pr.url, onChange() {}, onError() {}, now:()=>1000,
+        readPullQuery: async () => { throw Object.assign(Error("private error"), {stderr:"HTTP 403"}); } });
+    await service.refresh();
+    explicit.read(card);
+    assert.equal(service.status(explicit.status([card])).checkingLinked,true);
+    await setImmediate();
+    const {outcome,hosts} = service.status(explicit.status([card]));
+    assert.deepEqual([outcome,hosts[0].linkedOnly,hosts[0].cause,service.get().items[0].status],["partial",true,"denied","ready"]);
+    assert.equal(service.status(explicit.status([])).outcome,"ok","a link no longer on the board does not keep its warning");
+    assert.equal(calls.length,2);
+});
+
+test("own readiness expires while a slow linked read is still running", async () => {
+    let clock = 1000, ownReads = 0, linkedReads = 0, finishLinked;
+    const linked = base(8).url, wait = new Promise(resolve=>{finishLinked=resolve;});
+    const {service} = setup([], { now:()=>clock, pullLifetime:1000, readPullQuery: async (_, query) => {
+        if (query.includes("pullRequests(")) { ownReads++; return {stdout:JSON.stringify(page([base()]))}; }
+        if (query.includes("nodes(ids:")) return {stdout:JSON.stringify(detail([facts()]))};
+        if (++linkedReads === 1) await wait;
+        return {stdout:JSON.stringify(replyToLinks(query))};
+    } });
+    service.link([linked]); const first = service.refresh(); await setImmediate();
+    assert.deepEqual([service.get().items[0].status,linkedReads],["ready",1]);
+    clock = 2000;
+    assert.deepEqual([service.get().items[0].status,service.get().items[0].pending],["unconfirmed",true]);
+    const second = service.refresh(); await setImmediate();
+    assert.deepEqual([service.get().items[0].status,ownReads,linkedReads],["ready",2,1]);
+    const third = service.refresh(); await setImmediate();
+    finishLinked();
+    await Promise.all([first,second,third]);
+    assert.deepEqual([ownReads,linkedReads,service.markFor(linked).review],[3,2,"approved"],"overlapping refreshes share one queued linked recheck");
+});
+
+test("the shared own snapshot deadline does not change what time each page was checked", async () => {
+    let clock = 1000, finishPage;
+    const later = new Promise(resolve=>{finishPage=resolve;});
+    const {service} = setup([page([base()],"next"),detail([facts()]),page([base(5)]),later],{now:()=>clock,pullLifetime:1000});
+    const pending = service.refresh(); await setImmediate();
+    clock = 1200; finishPage(detail([facts(5)])); await pending;
+    clock = 2000;
+    assert.equal(service.status().expiresAt,2200);
+    assert.deepEqual([service.markFor(base().url).review,service.markFor(base().url).checkedAt,service.markFor(base(5).url).checkedAt],["approved",1000,1200]);
+    service.setLifetime(5000);
+    clock = 2200;
+    assert.deepEqual(service.markFor(base().url),{status:"unconfirmed",checkedAt:1000},"extending the timing does not revive a snapshot");
 });
 
 test("display facts survive an in-flight recheck, lose certainty on failure and recover without changing ready rows", async () => {
@@ -141,6 +196,66 @@ test("display facts survive an in-flight recheck, lose certainty on failure and 
     replies.push(Error("offline")); await service.refresh();
     assert.deepEqual(service.markFor(base().url),{status:"unconfirmed",checkedAt:2500});
     assert.equal(service.get().items[0].stale,true);
+});
+
+for (const source of ["host", "discovery"]) test(`${source} recovery does not confirm linked marks before their own successful read`, async () => {
+    const url = base(8).url;
+    let clock = 1000, failed = false, finish, linkedReads = 0;
+    const wait = new Promise(resolve=>{finish=resolve;});
+    const {service} = setup([], { host:"", now:()=>clock, pullLifetime:1000, readPullHosts:async()=>{
+        if (failed && source === "discovery") throw Error("account file unavailable");
+        return [host];
+    }, readPullQuery:async (_,query)=>{
+        if (query.includes("pullRequests(")) {
+            if (failed && source === "host") throw Error("host unavailable");
+            return {stdout:JSON.stringify(page([base()]))};
+        }
+        if (query.includes("nodes(ids:")) return {stdout:JSON.stringify(detail([facts()]))};
+        const next = ++linkedReads > 1;
+        if (next) await wait;
+        return {stdout:JSON.stringify(replyToLinks(query,next ? {8:{reviewDecision:"CHANGES_REQUESTED"}} : {}))};
+    } });
+    service.link([url]); await service.refresh();
+    assert.equal(service.markFor(url).review,"approved");
+    clock = 2000; failed = true; await service.refresh();
+    assert.deepEqual(service.markFor(url),{status:"unconfirmed",checkedAt:1000});
+    clock = 2100; failed = false;
+    const recovery = service.refresh(); await setImmediate();
+    assert.deepEqual([service.get().items[0].status,service.status().checkingLinked,service.markFor(url)],
+        ["ready",true,{status:"unconfirmed",checkedAt:1000}]);
+    finish(); await recovery;
+    assert.deepEqual([service.markFor(url).review,service.markFor(url).checkedAt],["changes",2100]);
+});
+
+for (const [cause, error] of [
+    ["denied", Object.assign(Error("private details"), { stderr:"HTTP 403" })],
+    ["timeout", Object.assign(Error("private details"), { killed:true, signal:"SIGTERM", stdout:"not a complete reply" })]
+]) test(`a draft details ${cause} appears in Board updates and leaves confirmed rows ready`, async () => {
+    const draft = {...base(5),isDraft:true};
+    const {service} = setup([page([base()],"next"),detail([facts()]),page([draft]),error,
+        page([base(),draft]),detail([facts(),{...facts(5),isDraft:true}])],{now:()=>1000});
+    await service.refresh();
+    const status = service.status();
+    assert.deepEqual([status.outcome,status.hosts[0].linkedOnly,status.hosts[0].cause],["partial",true,cause]);
+    assert.doesNotMatch(JSON.stringify(status),/private/);
+    assert.deepEqual([service.get().items.map(item=>[item.number,item.status]),service.markFor(draft.url).status],[[[4,"ready"]],"unconfirmed"]);
+    await service.refresh();
+    assert.deepEqual([service.status().outcome,service.markFor(draft.url).state],["ok","draft"]);
+});
+
+test("partial linked failures keep safe facts and the recorded cause until that pull recovers", async () => {
+    const [a,b] = [8,9].map(n=>base(n).url);
+    const body = {data:{viewer:account,r0:{pullRequest:facts(8)},r1:{pullRequest:facts(9)}},
+        errors:[{path:["r0","pullRequest","statusCheckRollup","state"],type:"FORBIDDEN",message:"private details"}]};
+    const denied = Object.assign(Error("partial reply"),{stdout:JSON.stringify(body)});
+    const {service} = setup([page([]),denied,page([]),{data:body.data}],{now:()=>1000});
+    service.link([a,b]); await service.refresh();
+    assert.deepEqual([service.markFor(a).checks,service.markFor(a).review,service.markFor(b).checks],["unknown","approved","passed"]);
+    const status = service.status();
+    assert.deepEqual([status.outcome,status.hosts[0].linkedOnly,status.hosts[0].cause],["partial",true,"denied"]);
+    assert.doesNotMatch(JSON.stringify(status),/private/);
+    await service.refresh();
+    assert.deepEqual([service.markFor(a).checks,service.status().outcome],["passed","ok"]);
 });
 
 test("a missing or denied linked field cannot supply a fact from another pull", async () => {
