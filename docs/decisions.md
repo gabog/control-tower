@@ -433,8 +433,8 @@ Settings moved into a menu opened from a gear, the Board menu, which stays on th
 **Settings dialog.** Decided 24 November 2026.
 The gear opens Settings, a dialog inside the app with categories on the left and settings on the right, like the Copilot app's settings. Sessions holds the two source switches. Window and motion holds Visual effects next to Animate card moves. Each section name has a 16 pixel outline icon (globe, bell, clock, list, window, info). Appearance shows previews of the three themes. Gabo pointed to the Copilot app's settings and approved the mockups. He rejected a full page, a flyout, text only and a theme drop-down. The reports disagree on one point: report three describes Settings as a separate fixed-size window, while the later decision record says Gabo rejected a separate operating system window in favor of a dialog. The dialog is what was built. See [DESIGN.md](../DESIGN.md) and [themes.md](ux/themes.md).
 
-**Settings keep one size.** Decided 24 November 2026; changed 3 December 2026.
-Settings is sized from all six sections placed in one CSS grid cell, with the inactive sections invisible and inert, so the frame never changes size; About is the tallest section. Gabo called a Settings window that changes size "horrible". Since 3 December 2026, at 981 pixels wide a section may scroll only when the dialog already fills the window height. Gabo rejected fixed pixel sizes, measuring with JavaScript, shrinking About and named exceptions. See [DESIGN.md](../DESIGN.md).
+**Settings fit the selected section.** Decided 21 December 2026.
+Settings keeps its width, its top edge 13 pixels below the window top, its title, its close button and its category list in every section. Its height follows the selected section, between the height of the category list and the window height minus 13 pixels at the top and bottom, and a taller section scrolls inside it. The bottom edge moves at once, with no animation. Inactive sections are not displayed. The category list is as wide as its longest name, so "Window and motion" stays on one line. On 3 December 2026 Gabo called the tall, mostly empty panel ugly, long and inelegant ([issue 4](https://github.com/gabog/control-tower/issues/4)); on 21 December 2026 he approved the [mockup](ux/assets/settings-fits-content-2026-12-21.html) and this rule. One shared height for the three short sections was considered and not recommended. See [DESIGN.md](../DESIGN.md) and [themes.md](ux/themes.md).
 
 **Settings storage.** Decided 23 November 2026.
 Settings are stored in Electron's per-user storage, not beside the program, with no cloud sync. Preferences extend the reader settings for each source and are validated. Window size and position are saved separately. Settings survive moving or updating the app, and the window's private address changes at every launch, so Gabo rejected portable or synced settings and browser local storage. See [ARCHITECTURE.md](../ARCHITECTURE.md) and [README.md](../README.md).
@@ -487,6 +487,8 @@ The folder and branch check in open-session/actions.mjs follows "Check for misse
 
 **Settings as a flyout.** On 24 November 2026 Settings was first a flyout; later that day it became the Settings dialog.
 
+**Settings keep one size.** From 24 November 2026 Settings was sized from all six sections placed in one CSS grid cell, with the inactive sections invisible and inert, so the frame never changed size; About was the tallest section. Gabo called a Settings window that changes size "horrible". From 3 December 2026 a section could scroll at 981 pixels wide only when the dialog already filled the window height; Gabo rejected fixed pixel sizes, measuring with JavaScript, shrinking About and named exceptions. On 21 December 2026 this became Settings fit the selected section.
+
 **Theme drop-down.** The theme drop-down was replaced by theme previews on 24 November 2026.
 
 **Never as a check box.** On 23 November 2026 the Never choice for inactivity was a check box. On 3 December 2026 it became a choice in the list.
@@ -501,7 +503,7 @@ The folder and branch check in open-session/actions.mjs follows "Check for misse
 
 ### Rejected
 
-**A Settings window that changes size.** Rejected 24 November 2026.
+**A Settings window that changes size.** Rejected 24 November 2026. On 21 December 2026 Gabo approved a narrower version of it: only the bottom edge moves, while the width, top edge, title, close button and category list stay still. See Settings fit the selected section.
 
 **The menu panel design.** Rejected 24 November 2026. Gabo gave the menu panel design a very low grade, and the Settings dialog replaced it.
 
@@ -646,8 +648,11 @@ While a ready pull request is checked again, or after a failed refresh, its row 
 **The app's own pull request state counts.** Decided 3 December 2026.
 The pull request state that the Copilot app records counts as confirmed. While the board checks, the row says "Checking the pull request...".
 
-**Review facts.** Decided 3 December 2026.
-Review facts come from the existing GraphQL read; no new read was added.
+**Pull request marks on session cards.** Decided 21 December 2026.
+The review word and check symbol sit inside the existing mark, with a divider before the symbol. Drafts and other people's linked pull requests also get the marks. Unresolved comments appear in the tooltip and Details only. The marks never change a card's group, and a number-only mark keeps its state colour. Only the Pinned shortcut shows the ready mark and its rechecks; its second card follows the ordinary group's rule. Gabo approved the [mockup](ux/assets/pull-request-marks-2026-12-21.html) and one pull request to build it and [Settings fit the selected section](#settings-and-timing) together.
+
+**Review facts.** Decided 3 December 2026; changed 21 December 2026.
+The own pull request read keeps facts for every open pull request, including drafts, without adding calls for non-drafts. If the board shows linked pull requests from other people on a signed-in host, it reads up to 40 in one extra call per host per refresh. The explicit linked reader supplies the same facts for its host without that extra call. A failed linked read does not change Ready to merge.
 
 **Comment owner.** Decided 2 December 2026; refined 3 December 2026.
 A rule decides who must answer a pull request comment. When the board cannot tell, it says "Check who must answer this comment". See [session-transitions.md](ux/session-transitions.md).
@@ -662,6 +667,8 @@ The app allows only the clipboard-sanitized-write permission.
 Ready to merge appears only in its own group and not as a filter.
 
 ### Replaced decisions
+
+**Review facts only from the own pull request read.** On 3 December 2026 the board kept the existing read and added no call. On 21 December Gabo added a batched read for other people's linked pull requests.
 
 **Ready to merge as a card label.** Ready to merge was first a label on cards, then a place inside Needs you, and on 24 November 2026 became its own group.
 

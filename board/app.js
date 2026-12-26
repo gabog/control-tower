@@ -1,4 +1,4 @@
-import { activityBlocks, cardPlace, compareFilterNames, costTotal, filterOrder, isRemote, laneOf, matchesFilters, readyPlacement, requestOf, towerLabel } from "./board-model.js";
+import { activityBlocks, cardPlace, compareFilterNames, costTotal, filterOrder, isRemote, laneOf, matchesFilters, pullDetails, pullDisplayState, pullMark, readyPlacement, requestOf, towerLabel } from "./board-model.js";
 import { choiceValue, cliNote, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
 import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, updateTiming } from "./board-updates.js";
 import { anchorShift, headingOffset, readingOrder } from "./scroll-anchor.js";
@@ -87,6 +87,11 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     "pr-draft": `${prBase}m12 0a2 2 0 1 0 4 0 2 2 0 0 0-4 0M18 14v1M18 9v1M18 4v1`,
     "pr-closed": `${prBase}m12 0a2 2 0 1 0 4 0 2 2 0 0 0-4 0M18 17v-5M16 4l4 4m0-4-4 4`,
     "pr-merged": `${prBase}m12-4a2 2 0 1 0 4 0 2 2 0 0 0-4 0M6 8c0 4 4 7.5 10 7.5`,
+    "mark-passed": "m5 12.5 4.5 4.5L19 7.5",
+    "mark-failing": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6",
+    "mark-running": "M20.5 12a8.5 8.5 0 1 1-4.6-7.55",
+    "mark-none": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12h8",
+    "mark-warning": "M12 4 2.5 20h19zM12 10v4.5M12 17.5v.01",
     refresh: "M20 5v5h-5m5 0a8 8 0 1 0-1 7", snooze: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zm-9-5v5l3 2",
     restore: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
     dismiss: "M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4 9.5 6-.4.9-1.2 2.1-2.3 3.2M6.6 7.6C4.6 8.9 3.2 10.7 2.5 12c1 2 4.5 6 9.5 6 1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2",
@@ -160,7 +165,17 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     return element("time", { datetime: date.toISOString(), title: date.toLocaleString(), "data-at": at, "data-mode": mode }, relative(at, mode));
   }
   function updateClock() {
-    if (!document.hidden) document.querySelectorAll("time[data-at]").forEach(node => text(node, relative(+node.dataset.at, node.dataset.mode)));
+    if (document.hidden) return;
+    document.querySelectorAll("time[data-at]").forEach(node => text(node, relative(+node.dataset.at, node.dataset.mode)));
+    for (const node of document.querySelectorAll("[data-pull-checked]")) {
+      const { pullChecked, checkedLine, tip } = node.dataset, lines = tip.split("\n");
+      lines[+checkedLine] = `Checked ${relative(+pullChecked)}`;
+      const next = lines.join("\n");
+      if (next !== tip) {
+        node.dataset.tip = next;
+        if (node === tipOwner) showTip(node);
+      }
+    }
   }
   function statusLine(card) {
     const lane = laneOf(card), knownTime = lane !== "unknown" && (card.stateSince || (lane === "needs" && requestOf(card)?.at) || (lane === "working" && card.workingSince));
@@ -222,6 +237,11 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     else if (record.signature !== signature) { record.node = morph(record.node, build()); record.signature = signature; }
     return record.node;
   }
+  function holdHeight(node, height) {
+    if (height) node.style.minHeight = `${height}px`;
+    else node.style.removeProperty("min-height");
+    return node;
+  }
   function order(parent, nodes) {
     let cursor = parent.firstElementChild;
     for (const node of nodes) {
@@ -231,14 +251,37 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     }
     while (cursor) { const extra = cursor; cursor = cursor.nextElementSibling; extra.remove(); }
   }
-  function prNode(card, full = false) {
+  function prIcon(state) {
+    return icon(({ draft: "pr-draft", merged: "pr-merged", closed: "pr-closed" })[state] || "pr");
+  }
+  function checkIcon(checks) {
+    return icon(`mark-${checks === "unknown" ? "warning" : checks}`);
+  }
+  function pullFact(checks, label) {
+    return element("span", { class: "pr-fact", "data-checks": checks }, checkIcon(checks), label);
+  }
+  function prNode(card, full = false, pinned = "") {
     const pr = card.pr;
     if (!pr) return null;
-    const status = ["open", "draft", "merged", "closed"].includes(pr.state) ? pr.state : "";
-    const heading = `Pull request${pr.number ? ` ${pr.number}` : ""}`, about = [pr.title, status].filter(Boolean).join(" · ");
-    const label = `${pr.number ? `#${pr.number}` : "PR"}${full && pr.title ? ` ${pr.title}` : ""}${(full || status === "merged" || status === "closed") && status ? ` · ${status}` : ""}`;
-    const args = [icon(({ draft: "pr-draft", merged: "pr-merged", closed: "pr-closed" })[status] || "pr"), label];
-    if (!allowed(card, "open-pr")) {
+    const status = pullDisplayState(pr), canOpen = allowed(card, "open-pr");
+    const number = pr.number ? `#${pr.number}` : "PR";
+    if (!full) {
+      const checkedAt = pr.mark?.checkedAt, reason = canOpen ? "" : why(card, "open-pr");
+      const view = pullMark(pr, { pinned, checked: checkedAt > 0 ? relative(checkedAt) : "", canOpen, reason });
+      const check = view.icon ? checkIcon(view.icon) : null;
+      if (check) { check.classList.add("pr-check"); check.dataset.checks = view.icon; }
+      return element(canOpen ? "button" : "span", {
+        type: canOpen ? "button" : null, "data-cmd": canOpen ? "open-pr" : null, class: canOpen ? "pr-link" : "pr-text",
+        tabindex: canOpen ? null : 0, role: canOpen ? null : "img", "data-part": "pr-mark", "data-state": view.state || null,
+        "aria-label": view.name, "data-tip": view.tip.join("\n"), "data-pull-checked": view.checkedLine == null ? null : checkedAt, "data-checked-line": view.checkedLine
+      }, prIcon(status), number,
+      view.word ? element("span", { class: "pr-word", "data-tone": view.tone || null }, view.word) : null,
+      check ? element("span", { class: "pr-checks" }, check) : null);
+    }
+    const title = pr.mark?.status === "fresh" && pr.mark.title || pr.title;
+    const heading = `Pull request${pr.number ? ` ${pr.number}` : ""}`, about = [title, status].filter(Boolean).join(" · ");
+    const label = `${number}${title ? ` ${title}` : ""}${status ? ` · ${status}` : ""}`, args = [prIcon(status), label];
+    if (!canOpen) {
       return element("span", { class: "pr-text", title: [heading, about, why(card, "open-pr")].filter(Boolean).join("\n"), "data-part": "pr-text", "data-state": status || null }, ...args);
     }
     const node = btn("open-pr", [`Open ${heading.toLowerCase()}`, about].filter(Boolean).join("\n"), "pr-link", ...args);
@@ -264,8 +307,10 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       : allowed(card, "open-pr") ? btn("open-pr", "Open pull request\nThe comment is on this pull request", "fact-link", "Open pull request") : null;
     return element("p", { class: "owner-line", "data-part": "owner" }, "Check who must answer this comment. ", link);
   }
-  function cardNode(card, reason, group, mark = null, readyRow = false) {
+  function cardNode(card, reason, group, mark, pinnedPull) {
     const lane = laneOf(card);
+    const pinned = pinnedPull?.pending ? "checking" : pinnedPull?.stale ? "unconfirmed" : pinnedPull ? "ready" : "";
+    const readyRow = pinned === "ready" ? pinnedPull : null;
     return element("article", { class: "card", "data-id": card.id, "data-lane": lane, "data-mark": mark },
       mark ? element("div", { class: "pin-head", "data-part": "pin-mark" }, element("span", { class: "pin-label" }, "Pinned"),
         element("span", { class: "pin-mark", "data-lane": mark }, lanes[mark])) : null,
@@ -282,7 +327,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         message(card) ? element("p", { class: "excerpt", "data-part": "message" }, message(card)) : null,
       element("div", { class: "card-foot", "data-part": "foot" },
         card.project ? element("span", { class: "project-name", title: card.project }, card.project) : null,
-        prNode(card),
+        prNode(card, false, pinned),
         element("div", { class: "card-actions", "data-part": "card-actions" }, cardModel(card),
           hidden(card) ? btn("restore", "Restore\nPuts it back on the board", "small-link", "Restore") : null,
           btn("details", `Show details: ${nameOf(card)}`, "details-link", "Details", icon("chevron")))));
@@ -338,6 +383,11 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const filtered = Boolean(state.query || state.projects.size || state.locations.size || state.chats || state.withPr || state.status !== "all");
     // A ready row replaces only sessions without higher-priority local work; see "Ready to merge" in docs/ux/cards.md.
     const pulls = state.board.readyPulls?.items || [], ready = readyPlacement(pulls, state.byId, {pins:state.pins, hidden, lane:laneOf}), readySessions = ready.sessions;
+    const pinnedPulls = new Map();
+    for (const pull of ready.rows) {
+      if (!(pull.status === "ready" || pull.previousStatus === "ready" && (pull.pending || pull.stale))) continue;
+      for (const id of pull.sessionIds) if (state.pins.has(id)) pinnedPulls.set(id, pull);
+    }
     const tips = groupTips(state.board.preferences || {});
     let found = 0, urgent = 0, missing = 0, partial = 0;
     const reasons = new Map(), marks = new Map();
@@ -396,8 +446,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         const heights = new Map(rows.filter(p=>p.pending || p.stale).map(p=>[p.id,pullNodes.get(p.id)?.node.getBoundingClientRect().height]));
         order(list,expanded ? rows.map(p=>{
           const node=cached(pullNodes,p.id,JSON.stringify([p,p.sessionIds.map(id=>[state.byId.get(id)?.name,hidden(state.byId.get(id) || {})])]),()=>pullNode(p));
-          if (heights.get(p.id)) node.style.minHeight=`${heights.get(p.id)}px`; else node.style.removeProperty("min-height");
-          return node;
+          return holdHeight(node, heights.get(p.id));
         }) : []);
         continue;
       }
@@ -405,10 +454,16 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       visible(list, show && expanded && rows.length); visible(empty, show && expanded && !rows.length);
       const sortTime = id === "needs" ? card => requestOf(card)?.at || card.stateSince || 0 : latest;
       if (show && expanded) rows.sort(id === "pinned" ? (a,b) => state.board.pinned.indexOf(a.id) - state.board.pinned.indexOf(b.id) : (a, b) => sortTime(b) - sortTime(a) || a.id.localeCompare(b.id));
+      const pin = id === "pinned", heights = new Map();
+      if (pin && show && expanded) for (const card of rows) {
+        const pull = pinnedPulls.get(card.id);
+        if (pull?.pending || pull?.stale) heights.set(card.id, cards.get(pinKey(card.id))?.node.getBoundingClientRect().height);
+      }
       order(list, !show || !expanded ? [] : rows.map(card => {
-        const pin = id === "pinned", mark = pin ? marks.get(card.id) : null;
-        const readyRow = pin && ready.pinnedReady.has(card.id) ? pulls.find(p=>p.status === "ready" && p.sessionIds.includes(card.id)) : null;
-        return cached(cards, pin ? pinKey(card.id) : card.id, JSON.stringify([state.pins.has(card.id), card, state.query, reasons.get(card.id), id, mark, readyRow]), () => cardNode(card, reasons.get(card.id), id, mark, readyRow));
+        const mark = pin ? marks.get(card.id) : null, pinnedPull = pin ? pinnedPulls.get(card.id) : null;
+        const node = cached(cards, pin ? pinKey(card.id) : card.id, JSON.stringify([state.pins.has(card.id), card, state.query, reasons.get(card.id), id, mark, pinnedPull]),
+          () => cardNode(card, reasons.get(card.id), id, mark, pinnedPull));
+        return pin ? holdHeight(node, heights.get(card.id)) : node;
       }));
       for (const node of list.children) if (node.draggable !== (id === "pinned")) node.draggable = id === "pinned";
     }
@@ -429,9 +484,13 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const related = p.sessionIds.map(id=>state.byId.get(id)).filter(c=>c && !hidden(c));
     return element("article",{class:"card ready-card","data-pull":p.id},element("div",{class:"card-top"},icon("pr"),element("h3",{},title)),
       p.status !== "ready" && !p.pending && !p.stale && element("p",{class:"ready-warning"},p.warning || "Cannot confirm this pull request is ready."),
-      element("p",{class:p.stale ? "card-status ready-warning" : "card-status"},p.pending ? "Checking current pull request status." : p.stale ? "Status unavailable. Open Board updates for details." : [{passed:"Checks passed",none:"No checks reported",unknown:"Checks not confirmed"}[p.checks],
-        p.review === "approved" ? `Approved${p.approvalCount != null ? ` (${p.approvalCount})` : ""}` : p.review === "not-required" ? `Approval not required${p.approvalCount != null ? ` (${p.approvalCount})` : ""}` : "Approvals not confirmed",
-        p.autoMerge === "off" ? "Auto-merge off" : "Auto-merge not confirmed"].join(" · ")),
+      p.pending || p.stale ? element("p",{class:p.stale ? "card-status ready-warning" : "card-status"},
+        p.pending ? "Checking current pull request status." : "Status unavailable. Open Board updates for details.")
+        : element("div", { class: "pr-facts" },
+          pullFact(p.checks === "passed" || p.checks === "none" ? p.checks : "unknown", { passed: "Checks passed", none: "No checks reported" }[p.checks] ?? "Checks not confirmed"),
+          p.review === "approved" || p.review === "not-required" ? pullFact(p.review === "approved" ? "passed" : "none",
+            `${p.review === "approved" ? "Approved" : "Approval not required"}${p.approvalCount == null ? "" : ` (${p.approvalCount})`}`) : pullFact("unknown", "Approvals not confirmed"),
+          p.autoMerge === "off" ? pullFact("none", "Auto-merge off") : pullFact("unknown", "Auto-merge not confirmed")),
       element("div",{class:"card-foot"},element("span",{class:"pull-repo",tabindex:0,"data-tip":p.repo},p.repo),`#${p.number}`,
         related.length ? related.map(c=>element("button",{class:"details-link","data-cmd":"related","data-related":c.id,"data-tip":nameOf(c),"aria-label":`Session details: ${nameOf(c)}`},nameOf(c))) : "No related session on this computer."));
   }
@@ -532,6 +591,14 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         element("p", {}, costHelp)));
   }
   function fact(label, value) { return value ? [element("dt", {}, label), element("dd", {}, value)] : []; }
+  function pullDetailRows(view) {
+    if (!view) return [];
+    if (view.status === "first") return fact("Review and checks", ["Checking", element("small", { class: "fact-note" }, "Reading this pull request for the first time.")]);
+    if (view.status === "unconfirmed") return fact("Review and checks", [pullFact("unknown", "Not confirmed"), element("small", { class: "fact-note" },
+      "Status unavailable. Open Board updates for details.", view.checkedAt > 0 ? [" Last checked ", time(view.checkedAt), "."] : null)]);
+    return [fact("Review", view.review), fact("Checks", pullFact(view.checkIcon, view.checks)),
+      fact("Unresolved comments", view.unresolved), fact("Auto-merge", view.autoMerge)];
+  }
   function facts(card) {
     const folder = card.displayFolder || card.localDirectory;
     const note = (action, value) => value && !allowed(card, action) ? why(card, action) : "";
@@ -544,7 +611,9 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       : value ? [value, text ? element("small", { class: "fact-note" }, text) : null] : null;
     const sourceNote = card.duplicateRecords ? why(card, "open-session") : card.source === "cli" ? ["Preview: not fully tested.", card.agency ? "Agency means the session log shows paths in an Agency folder." : "",
       "Opening a Copilot CLI session from Control Tower is not built yet.", allowed(card, "copy-resume") ? "Copy resume command gives the command to continue it in a terminal." : ""].filter(Boolean).join(" ") : "";
-    return element("dl", { class: "facts", "data-part": "facts" }, fact("Location name", card.project), fact("Pull request", card.pr && [prNode(card, true), copy("copy-pr")]),
+    const pull = pullDetails(card.pr), checked = pull?.status === "fresh" && time(pull.checkedAt);
+    return element("dl", { class: "facts", "data-part": "facts" }, fact("Location name", card.project), fact("Pull request", card.pr && [prNode(card, true), copy("copy-pr"),
+      checked ? element("small", { class: "fact-note" }, "Checked ", checked, ".") : null]), pullDetailRows(pull),
       fact("Branch", property("open-branch", card.branch, shared ? "" : branchNote)),
       fact("Folder", property("open-folder", folder, folderText)),
       fact("Source", [source(card), card.source === "cli" && card.agency ? " · Agency" : null, sourceNote ? element("small", { class: "fact-note" }, sourceNote) : null]), fact("Location", isRemote(card) ? [card.executionLocation === "cloud" ? "Cloud" : "Remote", card.remoteHost ? ` · ${card.remoteHost}` : ""] : null),
@@ -844,6 +913,10 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (before) glide(before);
     if (changedPins.size) highlightPins();
     if (focused.trigger && focused.trigger !== document.body && document.activeElement === document.body) restoreFocus(focused);
+    if (tipOwner?.dataset.part === "pr-mark") {
+      if (!tipOwner.isConnected || !tipOwner.checkVisibility()) hideTip();
+      else if ($("board-tooltip").textContent !== tipOwner.dataset.tip) showTip(tipOwner);
+    }
     if (state.board) measure("render.update", performance.now() - started, { cards: state.board.cards.length });
     // A message posted inside the drawing frame runs once that frame has rendered, so the acknowledgment asks for no extra frame.
     if (perf.ackFrom && live) { perf.ackDrawn = perf.ackFrom; perf.ackFrom = 0; perf.ack.port2.postMessage(0); }

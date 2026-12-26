@@ -95,6 +95,86 @@ export function cardPlace(card, {pins, hidden, lane, ready}) {
   return {...pin, status};
 }
 
+const pullStates = new Set(["open", "draft", "merged", "closed"]);
+const finalPull = state => state === "merged" || state === "closed";
+const pullCheckWords = { passed: "checks passed", failing: "checks failing", running: "checks running", none: "no checks reported", unknown: "checks not confirmed" };
+
+/** Uses the recorded state unless this mark has a confirmed read. A recorded close or merge is final. */
+export function pullDisplayState(pr) {
+  if (finalPull(pr.state)) return pr.state;
+  return pr.mark?.status === "fresh" && pullStates.has(pr.mark.state) ? pr.mark.state : pullStates.has(pr.state) ? pr.state : "";
+}
+
+function reviewerList(names, viewer) {
+  const isViewer = name => name.toLowerCase() === viewer?.toLowerCase();
+  const others = (names || []).filter(name => !isViewer(name));
+  if (names?.some(isViewer)) others.unshift("you");
+  return others.length < 2 ? others.join("") : `${others.slice(0, -1).join(", ")} and ${others.at(-1)}`;
+}
+
+function reviewLine(mark) {
+  const withNames = (people, label, fallback) => {
+    const who = reviewerList(people, mark.viewer);
+    return who ? `${label} ${who}` : fallback;
+  };
+  if (mark.review === "changes") return withNames(mark.changesBy, "Changes requested by", "Changes requested");
+  if (mark.review === "approved") return withNames(mark.approvedBy, "Approved by", "Approved");
+  if (mark.requested?.length) return withNames(mark.requested, "Waiting for review from", "Review required");
+  if (mark.review === "none" && mark.state !== "draft") return "No review required";
+  if (mark.review === "required" || mark.state === "draft") return mark.requested ? "No review requested yet" : "Review requests not confirmed";
+  return "Not confirmed";
+}
+
+function unresolvedCount(mark) {
+  if (mark.unresolved == null || (!mark.unresolved && mark.unresolvedMore)) return "Not confirmed";
+  if (!mark.unresolved) return "None";
+  return `${mark.unresolved}${mark.unresolvedMore ? " or more" : ""}`;
+}
+
+/** Gives the card's word, icon, tooltip and accessible name without changing where the card is placed. */
+export function pullMark(pr, { pinned = "", checked = "", canOpen = true, reason = "" } = {}) {
+  const mark = pr.mark, state = pullDisplayState(pr);
+  const heading = `${canOpen ? "Open pull request" : "Pull request"}${pr.number ? ` ${pr.number}` : ""}`;
+  let word = "", tone = "", icon = "", note = "", known = false, checks = "";
+  if (finalPull(state)) word = state === "merged" ? "Merged" : "Closed";
+  else if (pinned === "ready") { word = "Ready to merge"; known = mark?.status === "fresh"; }
+  else if (pinned === "checking" || (!pinned && mark?.status === "first")) {
+    word = "Checking"; tone = "muted";
+    note = pinned === "checking" ? "Checking current pull request status." : "Reading this pull request for the first time.";
+  } else if (pinned === "unconfirmed" || mark?.status === "unconfirmed" || (mark?.status === "fresh" && mark.review === "unknown" && state !== "draft")) {
+    word = "Not confirmed"; tone = "muted"; icon = "unknown";
+    note = "Status unavailable. Open Board updates for details.";
+  } else if (mark?.status === "fresh") {
+    known = true;
+    word = state === "draft" ? "Draft" : mark.review === "approved" ? `Approved${mark.approvalCount == null ? "" : ` (${mark.approvalCount})`}`
+      : mark.review === "changes" ? "Changes requested" : mark.review === "required" ? "In review" : "Open";
+    checks = pullCheckWords[mark.checks] ?? pullCheckWords.unknown;
+    if (["passed", "failing", "running"].includes(mark.checks)) icon = mark.checks;
+  }
+  const name = word ? `${heading}. ${word}${checks ? `, ${checks}` : ""}.` : heading;
+  const tip = [name, mark?.status === "fresh" && mark.title || pr.title].filter(Boolean);
+  if (known) {
+    tip.push(reviewLine(mark));
+    if (mark.unresolved > 0) tip.push(`${unresolvedCount(mark)} unresolved ${mark.unresolved === 1 && !mark.unresolvedMore ? "comment" : "comments"}`);
+  }
+  if (note) tip.push(note);
+  const checkedLine = checked && (known || icon === "unknown") ? tip.push(`Checked ${checked}`) - 1 : null;
+  if (!canOpen && reason) tip.push(reason);
+  return { word, tone, icon, state: word === "Ready to merge" ? "ready" : state, name, tip, checkedLine };
+}
+
+/** Describes the separate pull request facts in Details, independently of the card's placement. */
+export function pullDetails(pr) {
+  if (!pr?.mark || finalPull(pullDisplayState(pr))) return null;
+  const mark = pr.mark;
+  if (mark.status === "first") return { status: "first" };
+  if (mark.status === "unconfirmed") return { status: "unconfirmed", checkedAt: mark.checkedAt };
+  const checks = { passed: "Passed", failing: "Failing", running: "Running", none: "None reported", unknown: "Not confirmed" };
+  return { status: "fresh", checkedAt: mark.checkedAt, review: reviewLine(mark), checks: checks[mark.checks] ?? checks.unknown,
+    checkIcon: Object.hasOwn(checks, mark.checks) ? mark.checks : "unknown", unresolved: unresolvedCount(mark),
+    autoMerge: mark.autoMerge === "on" ? "On" : mark.autoMerge === "off" ? "Off" : "Not confirmed" };
+}
+
 // The title-bar icon's tooltip and accessible name; the version comes from the running package, as in About.
 export function towerLabel(version) {
   return version ? {tip:`Control Tower\nVersion ${version}`, name:`Control Tower, version ${version}`} : {tip:"Control Tower", name:"Control Tower"};

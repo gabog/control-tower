@@ -38,6 +38,44 @@ test("the board scan time is never used as a success time", () => {
   assert.equal(v.stime, "No successful session read recorded."); assert.equal(v.ptime, "No successful check recorded."); assert.equal(v.sfull, "");
 });
 
+test("a failed linked pull request batch names its host without calling confirmed ready rows unknown", () => {
+  const v = view(board({}, {outcome:"partial", hosts:[host("github.com",{failure:"list",cause:"denied",linkedOnly:true})]}));
+  assert.equal(v.label,"Check updates");
+  assert.match(v.ptext,/github\.com: could not check some linked pull requests\./);
+  assert.doesNotMatch(v.ptext,/not marked ready/);
+  assert.match(v.reason,/read all linked pull requests\. The recorded cause is that access was denied/);
+  assert.match(v.impact,/Confirmed Ready to merge rows are unchanged/);
+});
+
+test("incomplete readiness details do not disqualify other pulls on the same host", () => {
+  const pulls = board().readyPulls;
+  pulls.items.push({ id:"p2", status:"unconfirmed" });
+  const partial = host("github.com",{failure:"list",cause:"denied",partialReadiness:true});
+  const v = view(board({readyPulls:pulls},{outcome:"partial",hosts:[partial]}));
+  assert.equal(v.pbadge,"Partly checked");
+  assert.equal(v.ptext,"github.com: could not confirm readiness for some pull requests. The incomplete read leaves only those pull requests unconfirmed.");
+  assert.match(v.reason,/The recorded cause is that access was denied/);
+  assert.equal(v.impact,"Some pull requests could not be checked. Others already confirmed ready stay ready. Local session updates still work.");
+  const mixed = view(board({readyPulls:pulls},{outcome:"partial",hosts:[partial,host("example.ghe.com",{failure:"account"})]}));
+  assert.match(mixed.ptext,/example\.ghe\.com: could not check\. Pull requests from the failed host are not marked ready\./);
+  assert.match(mixed.ptext,/github\.com: could not confirm readiness for some pull requests\./);
+  assert.equal(mixed.impact,"Local session updates still work. Readiness from the failed GitHub host is unknown.");
+  const retry = view(board({readyPulls:pulls},{outcome:"partial",pending:true,hosts:[partial]}));
+  assert.equal(retry.pbadge,"Checking");
+  assert.equal(retry.impact,"Local session updates still work. Pull request readiness is being checked again.");
+  assert.equal(retry.reason,v.reason,"a retry keeps the earlier reason until the read succeeds");
+});
+
+test("checking only linked pulls keeps Ready to merge confirmed, including when retrying", () => {
+  const b = board({}, {pending:true,checkingLinked:true});
+  for (const retrying of [false,true]) {
+    const v = view(b,{...live,retrying});
+    assert.equal(v.pbadge,"Checking");
+    assert.match(v.ptext,/Confirmed Ready to merge rows are unchanged\./);
+    assert.doesNotMatch(v.ptext,/do not confirm readiness/);
+  }
+});
+
 test("times from another day show the date and the full time names the timezone", () => {
   const old = now - 3 * 24 * 60 * min;
   assert.notEqual(shortTime(old, now), new Date(old).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
@@ -290,6 +328,8 @@ test("Check again results report each source on its own", () => {
   assert.deepEqual(retryOutcome(before, view(board({}, { outcome: "discovery", discovery: { failure: true, cause: "" } }))), { feedback: feedbackText.sessionsOnly, recovered: ["session"] });
   assert.deepEqual(retryOutcome(before, view(board({ activityError: "x" }))), { feedback: feedbackText.pullsOnly, recovered: ["pull"] });
   assert.deepEqual(retryOutcome(before, view(both)), { feedback: feedbackText.same, recovered: [] });
+  const otherProblem = view(board({ activityError: "x" }));
+  assert.deepEqual(retryOutcome(view(board()), otherProblem), { feedback: "", recovered: [] });
   assert.deepEqual(retryOutcome(ok, view(both)), { feedback: "", recovered: [] });
   assert.deepEqual(retryOutcome(ok, ok), { feedback: feedbackText.success, recovered: [] });
   assert.deepEqual(retryOutcome(before, view(board(), { disconnected: true })), { feedback: feedbackText.boardPending, recovered: [] });

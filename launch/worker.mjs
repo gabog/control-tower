@@ -40,11 +40,11 @@ try {
 } catch { /* An unreadable profile still opens with the default frame. */ }
 actions.setTiming(timing);
 // Both pull request readers share the saved result lifetime, so their results expire together.
-const readyPulls = createReadyPulls({ host: pullHost, extraHost: env.CONTROL_TOWER_GITHUB_HOST, pullLifetime: timing.pullLifetime,
-    readPullQuery: actions.readPullQuery, readPullHosts: actions.readPullHosts, onChange: () => monitor?.refresh() });
 const pullUpdates = createPullUpdates(trustedPullHost(pullHost, env.CONTROL_TOWER_GITHUB_HOST) ? pullHost : "",
     { ...actions, lifetime: timing.pullLifetime, retry: timing.pullRetry, onChange: () => monitor?.refresh(), onError: message => console.warn(message) });
-const options = { ...paths, readPullState: pullUpdates?.read, getReadyPulls: readyPulls.get, getPullStatus: readyPulls.status, timing,
+const readyPulls = createReadyPulls({ host: pullHost, extraHost: env.CONTROL_TOWER_GITHUB_HOST, linkedHost: pullUpdates ? pullHost : "",
+    pullLifetime: timing.pullLifetime, readPullQuery: actions.readPullQuery, readPullHosts: actions.readPullHosts, onChange: () => monitor?.refresh() });
+const options = { ...paths, readPullState: pullUpdates?.read, getReadyPulls: readyPulls.get, getPullStatus: cards => readyPulls.status(pullUpdates?.status(cards)), timing,
     log: message => console.warn(message) };
 const load = threadLoad("worker");
 const recorder = createRecorder({ dir: join(dirname(dataDir), "performance"), post, heap: load.heap, util: load.util,

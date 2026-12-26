@@ -58,7 +58,20 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
         if (cached) return cached;
         const base = monitor.getBoard();
         actions.prepare(base.cards, schedule);
-        cached = { ...base, readyPulls: linkReadyPulls(base.readyPulls, base.cards, actions.pullUrl), appVersion: manifest.version, cards: base.cards.map(actions.flags) };
+        const urls = new Map(), open = card => card.pr && !["merged", "closed"].includes(card.pr.state);
+        const pullUrl = card => {
+            if (!urls.has(card.id)) urls.set(card.id, actions.pullUrl?.(card));
+            return urls.get(card.id);
+        };
+        readyPulls?.link?.(base.cards.filter(open).map(pullUrl).filter(Boolean));
+        const cards = base.cards.map(card => {
+            const explicit = card.pr?.mark, own = open(card) && readyPulls?.markFor?.(pullUrl(card));
+            const final = own?.status === "fresh" && ["merged", "closed"].includes(own.state);
+            const newer = explicit?.status === "fresh" && (explicit.checkedAt ?? 0) > (own?.checkedAt ?? 0);
+            const mark = !final && (explicit?.status === "unconfirmed" || newer) ? explicit : own || explicit;
+            return actions.flags(mark ? { ...card, pr: { ...card.pr, mark } } : card);
+        });
+        cached = { ...base, readyPulls: linkReadyPulls(base.readyPulls, base.cards, pullUrl), appVersion: manifest.version, cards };
         return cached;
     }
     const unsubscribe = monitor.subscribe(schedule);

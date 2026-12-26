@@ -307,7 +307,11 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
             if (card.pr) {
                 recordedPulls.set(id, card.pr);
                 if (readPullState && !["merged", "closed"].includes(card.pr.state)) {
-                    try { applyPullState(card, readPullState(card), now, store.preferences); } catch { /* Cached facts are optional. */ }
+                    try {
+                        const live = readPullState(card);
+                        applyPullState(card, live, now, store.preferences);
+                        if (live?.mark) card.pr = { ...card.pr, mark: live.mark };
+                    } catch { /* Cached facts are optional. */ }
                 }
             }
             const dismissed = store.dismissed[id] === stateKey(card);
@@ -328,7 +332,7 @@ export async function createStandaloneMonitor({ home, desktopDb, dataDir, log = 
         const counts = Object.fromEntries(lanes.map(lane => [lane, 0]));
         for (const card of cards) if (!card.hidden) counts[card.lane]++;
         const data = { cards, counts, totalOnDisk: entries.size, desktopDbStatus, desktopDbVersion, desktopDbReason, desktopDbDuplicates, usageDbStatus, activityError,
-            projects:relationships.projects, locations:sortedLocations(locations), projectMembershipIncomplete:relationships.incomplete, lastScanAt, readyPulls:getReadyPulls(), sessionRead, timing:{ ...store.timing }, pullStatus:getPullStatus(),
+            projects:relationships.projects, locations:sortedLocations(locations), projectMembershipIncomplete:relationships.incomplete, lastScanAt, readyPulls:getReadyPulls(), sessionRead, timing:{ ...store.timing }, pullStatus:getPullStatus(cards),
             snapshotAt: 0, hasSnapshot: false, hasAppRecords: desktopDbStatus === "ok" && rows.size > 0,
             service: { startedAt, hostSessionId: null, hostName: "" }, pinned: [...store.pinned], theme: store.theme,
             preferences: { ...store.preferences }, view: store.view,
