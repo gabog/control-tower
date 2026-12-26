@@ -235,12 +235,49 @@ for (const [cause, error] of [
     const {service} = setup([page([base()],"next"),detail([facts()]),page([draft]),error,
         page([base(),draft]),detail([facts(),{...facts(5),isDraft:true}])],{now:()=>1000});
     await service.refresh();
+    assert.equal(service.status().outcome,"ok","an unlinked draft cannot create a linked warning");
+    service.link([draft.url]); await setImmediate();
     const status = service.status();
     assert.deepEqual([status.outcome,status.hosts[0].linkedOnly,status.hosts[0].cause],["partial",true,cause]);
     assert.doesNotMatch(JSON.stringify(status),/private/);
     assert.deepEqual([service.get().items.map(item=>[item.number,item.status]),service.markFor(draft.url).status],[[[4,"ready"]],"unconfirmed"]);
     await service.refresh();
     assert.deepEqual([service.status().outcome,service.markFor(draft.url).state],["ok","draft"]);
+});
+
+test("an own details failure affecting readiness is reported even without a linked card", async () => {
+    const response = detail([facts(),facts(5)]);
+    response.errors = [{path:["nodes",0,"statusCheckRollup"],type:"FORBIDDEN"}];
+    const {service} = setup([page([base(),base(5)]),response]);
+    await service.refresh();
+    const status=service.status();
+    assert.deepEqual([status.outcome,status.hosts[0].linkedOnly,status.hosts[0].cause],["partial",false,"denied"]);
+    assert.deepEqual(service.get().items.map(item=>[item.number,item.status]),[[5,"ready"],[4,"unconfirmed"]]);
+});
+
+test("removing the last failed linked pull publishes the cleared Board updates warning", async () => {
+    const url = base(8).url, {service,changes} = setup([page([]),Error("forbidden")]);
+    service.link([url]); await service.refresh();
+    assert.equal(service.status().outcome,"partial");
+    const before=changes.length;
+    service.link([]);
+    await setImmediate();
+    assert.deepEqual([service.status().outcome,changes.length],["ok",before+1]);
+    service.link([]); await setImmediate();
+    assert.equal(changes.length,before+1,"the same board cannot repeatedly trigger another update");
+});
+
+test("saved timing can shorten a linked mark's deadline but cannot revive an expired approval", async () => {
+    const url=base(8).url, linked=replyToLinks('r0:repository(owner:"Team",name:"Project"){pullRequest(number:8)');
+    let clock=1000;
+    const {service} = setup([page([]),linked,page([]),linked],{now:()=>clock,pullLifetime:2000});
+    service.link([url]); await service.refresh();
+    clock=2500; service.setLifetime(1000);
+    assert.deepEqual(service.markFor(url),{status:"unconfirmed",checkedAt:1000});
+    service.setLifetime(5000);
+    assert.deepEqual(service.markFor(url),{status:"unconfirmed",checkedAt:1000});
+    await service.refresh();
+    assert.deepEqual([service.markFor(url).review,service.markFor(url).checkedAt],["approved",2500]);
 });
 
 test("partial linked failures keep safe facts and the recorded cause until that pull recovers", async () => {

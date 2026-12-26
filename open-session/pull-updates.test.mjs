@@ -89,7 +89,7 @@ test("a fresh approval does not come back while a failed explicit linked read is
         if (++calls === 1) return reply({reviewDecision:"APPROVED"});
         if (calls === 2) {
             const body = JSON.parse(reply({reviewDecision:"APPROVED"}).stdout);
-            body.errors = [{type:"FORBIDDEN",path:["r0","pullRequest","title"]}];
+            body.errors = [{type:"FORBIDDEN",path:["r0","pullRequest","tip"]}];
             throw Object.assign(Error("private details"),{stdout:JSON.stringify(body)});
         }
         return new Promise(resolve=>{finish=resolve;});
@@ -105,6 +105,41 @@ test("a fresh approval does not come back while a failed explicit linked read is
     await setImmediate();
     finish(reply({reviewDecision:"CHANGES_REQUESTED"})); await setImmediate();
     assert.deepEqual([updates.read(card).mark.review,updates.status([card])],["changes",{pending:false,failure:null}]);
+});
+
+const another = { ...card, pr: { ...card.pr, number:8, url:"https://github.com/example/project/pull/8" } };
+
+test("a partial explicit batch keeps safe marks and lane facts, including on other aliases", async () => {
+    const body=JSON.parse(reply({ reviewDecision:"APPROVED", headRefOid:"head-a", markThreads:{nodes:[{isResolved:false}],pageInfo:{hasNextPage:false}} }).stdout);
+    body.data.r1={pullRequest:{number:8,state:"OPEN",isDraft:false,reviewDecision:"REVIEW_REQUIRED",headRefOid:"head-b"}};
+    body.errors=[{type:"FORBIDDEN",path:["r0","pullRequest","markThreads","nodes"]}];
+    const updates=createPullUpdates("github.com",options({now:()=>1000,readPullQuery:async()=>{
+        throw Object.assign(Error("partial reply"),{stdout:JSON.stringify(body)});
+    }}));
+    updates.read(card); updates.read(another); await setImmediate();
+    const [a,b]=[updates.read(card),updates.read(another)];
+    assert.deepEqual([a.status,a.value.head,a.mark.review,a.mark.unresolved],["fresh","head-a","approved",null]);
+    assert.deepEqual([b.status,b.value.head,b.mark.review],["fresh","head-b","required"]);
+    assert.deepEqual(updates.status([card,another]),{pending:false,failure:{attemptAt:1000,failure:"list",cause:"denied"}});
+    assert.deepEqual(updates.status([another]),{pending:false,failure:null});
+});
+
+test("a host retry delay cannot revive an expired mark on a different pull", async () => {
+    let clock=1000, calls=0;
+    const updates=createPullUpdates("github.com",options({lifetime:1000,retry:5000,now:()=>clock,onError(){},readPullQuery:async()=>{
+        if (++calls===1) return reply({reviewDecision:"APPROVED"});
+        throw Error("forbidden");
+    }}));
+    updates.read(card); await setImmediate();
+    clock=1900; updates.read(another); await setImmediate();
+    assert.deepEqual([updates.read(card).mark.review,updates.status([card]).failure],["approved",null]);
+    clock=2000;
+    assert.deepEqual(updates.read(card).mark,{status:"unconfirmed",checkedAt:1000});
+    updates.setTiming({pullLifetime:5000,pullRetry:5000});
+    assert.deepEqual(updates.read(card).mark,{status:"unconfirmed",checkedAt:1000});
+    assert.deepEqual(updates.status([card]),{pending:false,failure:{attemptAt:1900,failure:"list",cause:"denied"}});
+    await setImmediate();
+    assert.equal(calls,2,"neither expiration nor a timing change sends a read during the retry delay");
 });
 
 test("while a read is open no second request starts, and a result that arrives after close is ignored", async () => {

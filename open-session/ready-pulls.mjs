@@ -121,10 +121,12 @@ export async function readPullResponse(query, host, text) {
 
 const detailFailure = (cause = "") => ({ failure: "list", cause });
 
-function checkedFields(source, { errors, cause, commandFailed } = {}, field, index) {
+/** Separates one pull's verified fields from reply errors and their recorded cause. */
+export function checkedPullFields(source, { errors, cause, commandFailed } = {}, field, index) {
     const row = { ...source };
+    const denied = new Set();
     let failed = false, reason = "";
-    if (commandFailed && !errors?.length) return { row: {}, failure: detailFailure(cause) };
+    if (commandFailed && !errors?.length) return { row: {}, failure: detailFailure(cause), denied: null };
     for (const error of errors ?? []) {
         const path = error?.path;
         if (Array.isArray(path) && path.length && path[0] !== "viewer") {
@@ -134,11 +136,12 @@ function checkedFields(source, { errors, cause, commandFailed } = {}, field, ind
         failed = true;
         reason ||= failureCause(error);
         if (!Array.isArray(path) || path.length < 3 || path[0] !== field || path[1] !== (index ?? "pullRequest")) {
-            return { row: {}, failure: detailFailure(reason || cause) };
+            return { row: {}, failure: detailFailure(reason || cause), denied: null };
         }
+        denied.add(path[2]);
         delete row[path[2]];
     }
-    return { row, failure: failed ? detailFailure(reason || cause) : null };
+    return { row, failure: failed ? detailFailure(reason || cause) : null, denied };
 }
 
 function classify(base, facts) {
@@ -222,9 +225,11 @@ async function discover(host, query, stopped, now, linkedDrafts) {
                 for (const [i, { node, base }] of batch.entries()) {
                     const key = base.url.toLowerCase();
                     const source = result?.data?.viewer?.id === account ? result.data.nodes?.[i] : undefined;
-                    const { row, failure } = checkedFields(source, result, "nodes", i);
+                    const { row, failure } = checkedPullFields(source, result, "nodes", i);
                     if (source && (source.id !== node.id || (source.url && (typeof source.url !== "string" || source.url.toLowerCase() !== base.url.toLowerCase())))) {
-                        marks.set(key, null); failures.set(key, failure || detailFailure()); items.delete(base.id); continue;
+                        marks.set(key, null);
+                        failures.set(key, { ...(failure || detailFailure()), readiness: !node.isDraft });
+                        items.delete(base.id); continue;
                     }
                     if (!address(host, row.repository?.nameWithOwner, row.number, row.url)) delete row.repository;
                     const verified = row.id === node.id && row.number === base.number && address(host, base.repo, base.number, row.url);
@@ -234,7 +239,9 @@ async function discover(host, query, stopped, now, linkedDrafts) {
                         item = classify(base, row);
                     }
                     const mark = verified && row.viewerDidAuthor === true ? pullMarkFacts({ ...row, title: base.title }, result.data.viewer.login || viewerLogin, now()) : null;
-                    if ((failure || !mark) && !finalMark(mark)) failures.set(key, failure || batchFailure || detailFailure(result?.cause));
+                    if ((failure || !mark) && !finalMark(mark)) failures.set(key, {
+                        ...(failure || batchFailure || detailFailure(result?.cause)), readiness: !node.isDraft && (!mark || item?.status === "unconfirmed")
+                    });
                     marks.set(key, mark);
                     if (item) items.set(item.id, item); else items.delete(base.id);
                 }
@@ -266,7 +273,7 @@ async function readLinkedMarks(host, links, { readPullQuery, account, now, stopp
             const { data } = result;
             if (data?.viewer?.id !== account || !data.viewer.login) throw new Error("account");
             for (const [index, [key, link]] of batch.entries()) {
-                const field = `r${index}`, { row, failure } = checkedFields(data[field]?.pullRequest, result, field);
+                const field = `r${index}`, { row, failure } = checkedPullFields(data[field]?.pullRequest, result, field);
                 const verified = address(host, row.repository?.nameWithOwner, row.number, row.url)?.toLowerCase() === link.url.toLowerCase();
                 const mark = verified && pullMarkFacts(row, data.viewer.login, now());
                 marks.set(key, mark || null);
@@ -292,28 +299,33 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
     const checking = notice(host, message || (host ? `Checking your pull requests on ${host}.` : "Checking your signed-in GitHub accounts."), message ? "error" : "checking");
     let snapshot = checking, expires = 0, readAt = 0, pending = false, refreshTask, closed = false, outcome = limit, checkedAt = 0;
     const discovery = { attemptAt: 0, successAt: 0, failure: false, cause: "" }, hosts = new Map();
-    const accounts = new Map(), marks = new Map(), displayFailures = new Map();
-    let activeHosts, links = new Map(), linkedRead, linkedRecheck, checkingLinks = new Set(), linkScheduled = false;
+    const accounts = new Map(), marks = new Map(), linkedDeadlines = new Map(), detailFailures = new Map();
+    let activeHosts, links = new Map(), tracked = new Set(), linkedRead, linkedRecheck, checkingLinks = new Set(), linkScheduled = false;
     const unconfirmed = (item, pending) => ({ ...item, previousStatus: item.previousStatus || item.status, status: "unconfirmed",
         checks: "unknown", review: "unknown", approvalCount: null, autoMerge: "unknown", pending, stale: !pending,
         warning: pending ? "Checking current status." : "Current status could not be checked." });
 
     function discardMarksFor(name) {
         const prefix = `https://${name}/`;
-        for (const key of marks.keys()) if (key.startsWith(prefix)) marks.delete(key);
-        for (const key of displayFailures.keys()) if (key.startsWith(prefix)) displayFailures.delete(key);
+        for (const key of marks.keys()) if (key.startsWith(prefix)) { marks.delete(key); linkedDeadlines.delete(key); }
+        for (const key of detailFailures.keys()) if (key.startsWith(prefix)) detailFailures.delete(key);
     }
 
     function invalidateHostMarks(name) {
         const prefix = `https://${name}/`, account = accounts.get(name);
         if (account) accounts.set(name, { ...account }); // Reject linked replies from before the failure.
-        for (const [key, mark] of marks) if (key.startsWith(prefix) && !finalMark(mark)) marks.set(key, unconfirmedPullMark(mark));
+        for (const [key, mark] of marks) if (key.startsWith(prefix) && !finalMark(mark)) {
+            linkedDeadlines.delete(key);
+            marks.set(key, unconfirmedPullMark(mark));
+        }
     }
 
     function publishMark(key, mark, failure, name, attemptAt) {
-        if (failure) displayFailures.set(key, { name, attemptAt, ...failure });
-        else displayFailures.delete(key);
+        if (failure) detailFailures.set(key, { name, attemptAt, ...failure });
+        else detailFailures.delete(key);
         marks.set(key, mark || unconfirmedPullMark(marks.get(key)));
+        linkedDeadlines.delete(key);
+        if (mark?.status === "fresh" && !accounts.get(name)?.own.has(key) && !finalMark(mark)) linkedDeadlines.set(key, mark.checkedAt + pullLifetime);
     }
 
     function publishOwnMarks(name, result, attemptAt) {
@@ -322,9 +334,11 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
         if (previous && previous.id !== result.account) discardMarksFor(name);
         const own = new Set(result.marks.keys());
         for (const key of previous?.own ?? []) {
-            if (!own.has(key) && !links.has(key)) {
-                displayFailures.delete(key);
-                if (!finalMark(marks.get(key))) marks.delete(key);
+            if (own.has(key)) continue;
+            detailFailures.delete(key);
+            if (!finalMark(marks.get(key))) {
+                if (links.has(key)) marks.set(key, unconfirmedPullMark(marks.get(key)));
+                else marks.delete(key);
             }
         }
         if (previous?.id === result.account) previous.own = own;
@@ -387,19 +401,26 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
     /** Tracks verified open-card addresses; only new links need an immediate read between scheduled refreshes. */
     function link(urls) {
         if (closed || message) return;
-        const next = new Map();
+        const next = new Map(), current = new Set();
         for (const url of urls) {
             const pull = linkedAddress(url, extraHost);
-            if (pull && pull.host !== linkedHost && (!host || pull.host === host)) next.set(pull.url.toLowerCase(), pull);
+            if (!pull || (host && pull.host !== host)) continue;
+            const key = pull.url.toLowerCase();
+            current.add(key);
+            if (pull.host !== linkedHost) next.set(key, pull);
         }
+        const changedWarning = [...detailFailures].some(([key, failure]) =>
+            !failure.readiness && tracked.has(key) !== current.has(key));
         for (const [key, pull] of links) {
             if (next.has(key) || accounts.get(pull.host)?.own.has(key)) continue;
-            displayFailures.delete(key);
+            detailFailures.delete(key);
+            linkedDeadlines.delete(key);
             if (!finalMark(marks.get(key))) marks.delete(key);
         }
         const added = [...next.keys()].some(key => !links.has(key));
-        links = next;
+        links = next; tracked = current;
         if (added) queueNewLinks();
+        if (changedWarning) queueMicrotask(() => { if (!closed) onChange(); });
     }
 
     /** Returns display-only facts for the verified address, or null when the host is not read. */
@@ -412,7 +433,7 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
         if (pull.host === linkedHost && !own) return null;
         if (discovery.failure || hosts.get(pull.host)?.failure) return unconfirmedPullMark(mark);
         if (!mark) return { status: "first" };
-        const deadline = own ? expires : mark.checkedAt + pullLifetime;
+        const deadline = own ? expires : (linkedDeadlines.get(key) ?? mark.checkedAt + pullLifetime);
         if (mark.status === "fresh" && now() >= deadline && !pending && !checkingLinks.has(key)) return unconfirmedPullMark(mark);
         return mark;
     }
@@ -476,23 +497,35 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
     }
     /** Reports own-read and display-read problems without changing confirmed ready items. */
     function status(explicit) {
-        const linked = new Map();
-        for (const { name, ...failed } of displayFailures.values()) {
-            const previous = linked.get(name);
-            if (!previous || (failed.cause && !previous.cause)) linked.set(name, failed);
+        const details = new Map();
+        for (const [key, { name, readiness, ...failed }] of detailFailures) {
+            if (!readiness && !tracked.has(key)) continue;
+            const value = { ...failed, linkedOnly: !readiness };
+            const previous = details.get(name);
+            if (!previous || (previous.linkedOnly && readiness) ||
+                (previous.linkedOnly === value.linkedOnly && failed.cause && !previous.cause)) details.set(name, value);
         }
-        if (linkedHost && explicit?.failure && (!linked.get(linkedHost)?.cause || explicit.failure.cause)) linked.set(linkedHost, explicit.failure);
+        const previous = details.get(linkedHost);
+        if (linkedHost && explicit?.failure && (!previous || (previous.linkedOnly && explicit.failure.cause))) {
+            details.set(linkedHost, { ...explicit.failure, linkedOnly: true });
+        }
         const checkingLinked = Boolean(linkedRead || linkedRecheck || explicit?.pending);
-        return { outcome: outcome === "ok" && linked.size ? "partial" : outcome, pending: pending || checkingLinked,
+        return { outcome: outcome === "ok" && details.size ? "partial" : outcome, pending: pending || checkingLinked,
             ...(!pending && checkingLinked ? { checkingLinked: true } : {}),
             discovery: { ...discovery }, checkedAt, expiresAt: expires, lifetime: pullLifetime,
-            hosts: [...hosts].sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => !value.failure && linked.has(name)
-                ? { name, ...value, ...linked.get(name), linkedOnly: true } : { name, ...value }) };
+            hosts: [...hosts].sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => !value.failure && details.has(name)
+                ? { name, ...value, ...details.get(name) } : { name, ...value }) };
     }
     /** Applies a new saved lifetime; a longer one waits for the next read, so an old ready result is never kept past its original expiry. */
-    function setLifetime(value) { if (expires) expires = Math.min(expires, readAt + value); pullLifetime = value; }
+    function setLifetime(value) {
+        if (expires) expires = Math.min(expires, readAt + value);
+        if (value < pullLifetime) for (const [key, deadline] of linkedDeadlines) {
+            linkedDeadlines.set(key, Math.min(deadline, marks.get(key).checkedAt + value));
+        }
+        pullLifetime = value;
+    }
     /** Starts or stops timing; null adds nothing to the existing reads. */
     function setMeasure(fn) { measure = typeof fn === "function" ? fn : null; }
     return { refresh, status, setLifetime, setMeasure, link, markFor, get() { if (now() >= expires) refresh(); return snapshot; },
-        close() { closed = true; snapshot = checking; links.clear(); marks.clear(); accounts.clear(); displayFailures.clear(); } };
+        close() { closed = true; snapshot = checking; links.clear(); tracked.clear(); marks.clear(); linkedDeadlines.clear(); accounts.clear(); detailFailures.clear(); } };
 }
