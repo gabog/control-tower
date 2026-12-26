@@ -11,6 +11,7 @@ const pullWarn = new Set(["Unknown", "Unavailable", "Partly checked", "Not confi
 const causes = { auth: "The recorded cause is an authentication failure.", denied: "The recorded cause is that access was denied.", timeout: "The recorded cause is that the command timed out.",
   start: "The recorded cause is that the GitHub command line was found but could not start." };
 const resolvedRecovery = "This problem has resolved. The original explanation stays here until you close it.";
+const partialReadinessImpact = "Some pull requests could not be checked. Others already confirmed ready stay ready. Local session updates still work.";
 
 const impacts = {
   partial: "Local session updates still work. Readiness from the failed GitHub host is unknown.",
@@ -94,14 +95,18 @@ function pullKeyOf(b, now) {
 
 function hostRows(ps, tm) {
   const hosts = ps.hosts || [], failed = hosts.filter(h => h.failure);
-  const linked = failed.some(h => h.linkedOnly), own = failed.filter(h => !h.linkedOnly);
-  const text = hosts.map(h => `${h.name}: ${h.linkedOnly ? "could not check some linked pull requests." : h.failure ? "could not check." : "checked successfully."}`);
+  const linked = failed.some(h => h.linkedOnly), partial = failed.some(h => h.partialReadiness);
+  const own = failed.filter(h => !h.linkedOnly && !h.partialReadiness);
+  const text = hosts.map(h => `${h.name}: ${h.linkedOnly ? "could not check some linked pull requests." :
+    h.partialReadiness ? "could not confirm readiness for some pull requests." : h.failure ? "could not check." : "checked successfully."}`);
   if (own.length) text.push(`Pull requests from the failed host${own.length > 1 ? "s" : ""} are not marked ready.`);
+  if (partial) text.push("The incomplete read leaves only those pull requests unconfirmed.");
   if (linked) text.push("Linked pull requests that could not be checked are not confirmed.");
   const time = hosts.map(h => h.linkedOnly ? `${h.name}: your pull requests checked ${tm(h.successAt)}.` :
     !h.failure ? `${h.name}: checked ${tm(h.successAt)}.` : h.successAt ? `${h.name}: last succeeded ${tm(h.successAt)}.` : `${h.name}: no successful check recorded.`).join(" ");
   const reason = failed.map(h => `${h.name}: Control Tower could not read all ${h.linkedOnly ? "linked " : ""}pull requests. ${causes[h.cause] || "The current error does not identify whether access or the connection caused the failure."}`).join(" ");
-  const impact = linked && !own.length ? "Local session updates still work. Confirmed Ready to merge rows are unchanged." :
+  const impact = partial && !own.length ? partialReadinessImpact :
+    linked && !own.length ? "Local session updates still work. Confirmed Ready to merge rows are unchanged." :
     own.length > 1 ? "Local session updates still work. Readiness from the failed GitHub hosts is unknown." : impacts.partial;
   return { text: text.join(" "), time, reason, impact, cannotStart: failed.length > 0 && failed.every(h => h.cause === "start") };
 }
@@ -266,9 +271,13 @@ export function boardUpdates(board, client = {}, now = Date.now()) {
       sbadge: v.sbadge === "Updating" ? "Last known" : v.sbadge, stext: `No fresh session result was confirmed. ${v.stext}`,
       pbadge: "Not confirmed", ptext: "No fresh pull request result was confirmed." });
   }
-  if (client.retrying) Object.assign(v, { busy: true, pbadge: "Checking", ptext: b?.pullStatus?.checkingLinked
-    ? "Checking linked pull requests. Confirmed Ready to merge rows are unchanged. Any previous problem stays in Problem details until a new result arrives."
-    : "Checking current pull request status. Previous results do not confirm readiness. Any previous problem stays in Problem details until a new result arrives." });
+  if (client.retrying) {
+    const linked = b?.pullStatus?.checkingLinked;
+    Object.assign(v, { busy: true, pbadge: "Checking", ptext: linked
+      ? "Checking linked pull requests. Confirmed Ready to merge rows are unchanged. Any previous problem stays in Problem details until a new result arrives."
+      : "Checking current pull request status. Previous results do not confirm readiness. Any previous problem stays in Problem details until a new result arrives." });
+    if (!linked && v.impact === partialReadinessImpact) v.impact = "Local session updates still work. Pull request readiness is being checked again.";
+  }
   v.busy = !!v.busy;
   v.dot = v.severity === "error" ? "bad" : v.severity === "warning" ? "warn" : v.busy ? "wait" : "";
   v.dotText = v.severity === "normal" ? "" : "!";

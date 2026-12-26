@@ -251,7 +251,7 @@ test("an own details failure affecting readiness is reported even without a link
     const {service} = setup([page([base(),base(5)]),response]);
     await service.refresh();
     const status=service.status();
-    assert.deepEqual([status.outcome,status.hosts[0].linkedOnly,status.hosts[0].cause],["partial",false,"denied"]);
+    assert.deepEqual([status.outcome,status.hosts[0].linkedOnly,status.hosts[0].partialReadiness,status.hosts[0].cause],["partial",false,true,"denied"]);
     assert.deepEqual(service.get().items.map(item=>[item.number,item.status]),[[5,"ready"],[4,"unconfirmed"]]);
 });
 

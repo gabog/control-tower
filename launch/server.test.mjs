@@ -82,6 +82,24 @@ test("display facts follow verified addresses and do not overwrite a newer overr
         ["done","open",fresh("required",1000)],["waiting","open",unconfirmed],["waiting","open",fresh("required",1000)]]);
     assert.equal(cards[0].pr.mark.review,"required","adding a display mark does not mutate the monitor's card");
 });
+test("a newer linked mark survives an own first or failed read without replacing a final mark", async t => {
+    const fresh = (review,checkedAt) => ({status:"fresh",review,checkedAt});
+    const cases = [
+        [{status:"first"},fresh("changes",3000),fresh("changes",3000)],
+        [{status:"unconfirmed",checkedAt:2000},fresh("changes",3000),fresh("changes",3000)],
+        [{status:"unconfirmed",checkedAt:4000},fresh("changes",3000),{status:"unconfirmed",checkedAt:4000}],
+        [{status:"fresh",state:"merged",checkedAt:2000},fresh("changes",3000),{status:"fresh",state:"merged",checkedAt:2000}],
+        [fresh("approved",3000),fresh("changes",3000),fresh("approved",3000)]
+    ];
+    const addresses = cases.map((_,i)=>`https://github.com/sample/workshop/pull/${i+1}`);
+    const cards = cases.map(([,mark],i)=>({id:`c${i}`,pr:{number:i+1,state:"open",mark}}));
+    const actions = {prepare(){},flags:c=>c,pullUrl:c=>addresses[c.pr.number-1]};
+    const readyPulls = {markFor:url=>cases[addresses.indexOf(url)]?.[0]};
+    const monitor = {getBoard:()=>({cards}),subscribe:()=>()=>{}};
+    const server = await startServer({monitor,actions,readyPulls}); t.after(()=>server.close());
+    const board = await (await fetch(server.url+"api/board")).json();
+    assert.deepEqual(board.cards.map(c=>c.pr.mark),cases.map(([, , expected])=>expected));
+});
 test("the window hears about a theme only after the theme is saved", async t => {
     const heard = [];
     const monitor = { getBoard: () => ({ cards: [] }), subscribe: () => () => {},

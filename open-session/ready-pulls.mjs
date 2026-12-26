@@ -500,7 +500,7 @@ export function createReadyPulls({ host = "", extraHost = "", linkedHost = "", r
         const details = new Map();
         for (const [key, { name, readiness, ...failed }] of detailFailures) {
             if (!readiness && !tracked.has(key)) continue;
-            const value = { ...failed, linkedOnly: !readiness };
+            const value = { ...failed, linkedOnly: !readiness, ...(readiness ? { partialReadiness: true } : {}) };
             const previous = details.get(name);
             if (!previous || (previous.linkedOnly && readiness) ||
                 (previous.linkedOnly === value.linkedOnly && failed.cause && !previous.cause)) details.set(name, value);

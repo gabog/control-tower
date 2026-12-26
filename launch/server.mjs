@@ -66,9 +66,9 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
         readyPulls?.link?.(base.cards.filter(open).map(pullUrl).filter(Boolean));
         const cards = base.cards.map(card => {
             const explicit = card.pr?.mark, own = open(card) && readyPulls?.markFor?.(pullUrl(card));
-            const mark = explicit?.status === "unconfirmed" ||
-                explicit?.status === "fresh" && own?.status === "fresh" && explicit.checkedAt > own.checkedAt
-                ? explicit : own || explicit;
+            const final = own?.status === "fresh" && ["merged", "closed"].includes(own.state);
+            const newer = explicit?.status === "fresh" && (explicit.checkedAt ?? 0) > (own?.checkedAt ?? 0);
+            const mark = !final && (explicit?.status === "unconfirmed" || newer) ? explicit : own || explicit;
             return actions.flags(mark ? { ...card, pr: { ...card.pr, mark } } : card);
         });
         cached = { ...base, readyPulls: linkReadyPulls(base.readyPulls, base.cards, pullUrl), appVersion: manifest.version, cards };
