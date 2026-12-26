@@ -142,6 +142,42 @@ for (const [label, paths, expected] of [
     assert.deepEqual(updates.status([another]),{pending:false,failure:null});
 });
 
+test("failed display fields retry on schedule without expiring confirmed placement facts", async () => {
+    let clock=1000, calls=0, finish, recover;
+    const healthy=reply({reviewDecision:"APPROVED",headRefOid:"head-a",markChecks:{state:"SUCCESS"}});
+    const body=JSON.parse(healthy.stdout);
+    body.errors=[{type:"FORBIDDEN",path:["r0","pullRequest","markChecks","state"]}];
+    const partial={stdout:JSON.stringify(body)};
+    const updates=createPullUpdates("github.com",options({lifetime:5000,retry:1000,now:()=>clock,readPullQuery:async()=>{
+        calls++;
+        if(calls===1) return partial;
+        if(calls===2) return new Promise(resolve=>{finish=resolve;});
+        return new Promise(resolve=>{recover=resolve;});
+    }}));
+    updates.read(card); await setImmediate();
+    clock=1999;
+    assert.equal(updates.read(card).mark.checks,"unknown"); await setImmediate();
+    assert.equal(calls,1);
+    clock=2000;
+    const retry=updates.read(card); await setImmediate();
+    assert.deepEqual([calls,retry.status,retry.value.head,retry.mark.checks], [2,"fresh","head-a","unknown"]);
+    assert.deepEqual(updates.status([card]),{pending:true,failure:{attemptAt:1000,failure:"list",cause:"denied"}});
+    updates.read(card); await setImmediate();
+    assert.equal(calls,2,"repeated board reads do not duplicate an in-flight retry");
+    finish(partial); await setImmediate();
+    clock=2999;
+    assert.equal(updates.read(card).mark.checks,"unknown"); await setImmediate();
+    assert.equal(calls,2,"another denied reply waits for a new retry deadline");
+    clock=3000; updates.read(card); await setImmediate();
+    assert.equal(calls,3);
+    clock=7000;
+    assert.equal(updates.read(card).status,"checking","the original lifetime still expires while the retry runs");
+    recover(healthy); await setImmediate();
+    assert.deepEqual([updates.read(card).status,updates.read(card).mark.checks,updates.status([card]).failure],["fresh","passed",null]);
+    clock=8000; updates.read(card); await setImmediate();
+    assert.equal(calls,3,"a successful result does not use the failure retry delay");
+});
+
 test("a host retry delay cannot revive an expired mark on a different pull", async () => {
     let clock=1000, calls=0;
     const updates=createPullUpdates("github.com",options({lifetime:1000,retry:5000,now:()=>clock,onError(){},readPullQuery:async()=>{

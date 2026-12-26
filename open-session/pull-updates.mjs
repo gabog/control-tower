@@ -90,7 +90,8 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
                     const value = { state: pr.state === "OPEN" && pr.isDraft ? "draft" : pr.state.toLowerCase(), title: typeof pr.title === "string" ? pr.title.slice(0, 300) : "",
                         ...reviewFacts(laneFacts, data.viewer.login),
                         mark: mark || unconfirmedPullMark(entry?.value?.mark) };
-                    cache.set(key, { value, at, expiresAt: at + lifetime, request: 0, displayFailure: failure && {attemptAt, ...failure} });
+                    cache.set(key, { value, at, expiresAt: at + lifetime, request: 0,
+                        ...(failure ? {displayFailure: {attemptAt, ...failure}, retryAt: at + retry} : {}) });
                 });
                 hostFailure = null;
                 batch = [];
@@ -125,7 +126,8 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
         const [key, owner, repo] = address;
         const old = cache.get(key), stamp = now();
         const expired = !old?.value || stamp >= old.expiresAt;
-        if (!old?.request && stamp >= (hostFailure?.retryAt ?? 0) && stamp >= (old?.retryAt ?? 0) && expired && old?.value?.state !== "merged") {
+        const needsRead = expired || old?.displayFailure;
+        if (!old?.request && stamp >= (hostFailure?.retryAt ?? 0) && stamp >= (old?.retryAt ?? 0) && needsRead && old?.value?.state !== "merged") {
             const request = ++sequence;
             cache.set(key, { ...old, request });
             queued.set(key, { owner, repo, number: card.pr.number, request });
@@ -133,8 +135,8 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
         }
         const entry = cache.get(key);
         // A merged result never changes again, so it stays confirmed after its lifetime.
-        const status = entry?.request ? "checking" : entry?.failure ? "failed" :
-            entry?.value && (!expired || entry.value.state === "merged") ? "fresh" : "checking";
+        const current = entry?.value && !entry.failure && (!expired || entry.value.state === "merged");
+        const status = current ? "fresh" : entry?.request ? "checking" : entry?.failure ? "failed" : "checking";
         const mark = entry?.value?.mark;
         const unconfirmed = entry?.failure || (expired && mark && !entry?.request && entry.value.state !== "merged");
         return { value: entry?.value ?? null, status, mark: unconfirmed ? unconfirmedPullMark(mark) : mark ?? { status: "first" } };
