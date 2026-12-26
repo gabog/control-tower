@@ -108,12 +108,14 @@ async function pullMarkScreens({page,cdp,records,shot,check,report,base,update})
     ["Close the old example","done",{...fresh,state:"closed"},"Closed",""],
     ["Open a change without review","waiting",{...fresh,review:"none",checks:"none",requested:[]},"Open",""],
     ["Keep the ready shortcut and the Working card","working",fresh,"Approved (2)","passed"]
-  ].map(([name,lane,mark,word,icon],i)=>({ card:{id:records[i].id,name,lane,sessionKind:"workspace",project:"Sample.Workshop",
-    lastActivityAt:checkedAt-i*1000,selectedModel:"Auto",pr:{number:4840+i,title:name,state:"open",mark},actions:mark ? {"open-pr":true} : {}},word,icon }));
+  ].map(([title,lane,mark,word,icon],i)=>({ card:{id:records[i].id,name:records[i].title,lane,sessionKind:"workspace",project:"Sample.Workshop",
+    lastActivityAt:checkedAt-i*1000,selectedModel:"Auto",pr:{number:4840+i,title,state:"open",mark},actions:mark ? {"open-pr":true} : {}},word,icon }));
   const pinned = examples.at(-1).card, changed = examples[5].card;
-  const row = {id:"c".repeat(64),repo:"sample/workshop",host:"github.com",title:pinned.name,number:pinned.pr.number,status:"ready",
+  const row = {id:"c".repeat(64),repo:"sample/workshop",host:"github.com",title:pinned.pr.title,number:pinned.pr.number,status:"ready",
     checks:"passed",approvalCount:2,review:"approved",autoMerge:"off",sessionIds:[pinned.id]};
-  Object.assign(base,{cards:examples.map(e=>e.card),pinned:[pinned.id],readyPulls:{items:[row],notices:[]}});
+  const exampleCards = new Map(examples.map(({card})=>[card.id,card]));
+  Object.assign(base,{cards:saved.cards.map(card=>exampleCards.get(card.id) ?? {...card,hidden:true,dismissed:true}),
+    pinned:[pinned.id],readyPulls:{items:[row],notices:[]}});
   const caption=(id, group)=>page.locator(`#list-${group} [data-id="${id}"]`);
   report.pullMarks=[];
   try {
