@@ -55,6 +55,11 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
     if (!readPullQuery) { onError("Live pull request updates need the GitHub CLI. Using recorded states."); return null; }
     const cache = new Map(), queued = new Map();
     let active = false, closed = false, hostFailure = null, sequence = 0;
+    function recordFailure(key, entry, failure, retryAt) {
+        if (entry.retryingDisplay) {
+            cache.set(key, { ...entry, request: 0, retryingDisplay: false, displayFailure: failure, retryAt, markFailed: true });
+        } else cache.set(key, { ...entry, request: 0, failure, retryAt });
+    }
     async function flush() {
         if (closed || active || !queued.size) return;
         active = true;
@@ -75,12 +80,12 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
                     if (entry?.request !== p.request) return;
                     const { row: pr, failure, denied } = checkedPullFields(data[field]?.pullRequest, result, field);
                     if (pr?.number !== p.number || !["OPEN","MERGED","CLOSED"].includes(pr.state)) {
-                        cache.set(key, { ...entry, request: 0, failure: { attemptAt, failure: "list", cause: failure?.cause ?? result.cause }, retryAt: now() + retry });
+                        recordFailure(key, entry, { attemptAt, failure: "list", cause: failure?.cause ?? result.cause }, now() + retry);
                         return;
                     }
                     const displayOnly = denied && [...denied].every(name => displayFields.has(name));
                     if (failure && !displayOnly) {
-                        cache.set(key, { ...entry, request: 0, failure: { attemptAt, ...failure }, retryAt: now() + retry });
+                        recordFailure(key, entry, { attemptAt, ...failure }, now() + retry);
                         return;
                     }
                     const rollup = pr.tip?.nodes?.[0]?.commit?.statusCheckRollup, at = now();
@@ -102,7 +107,7 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
             hostFailure = { failure, retryAt: now() + retry };
             for (const [key, p] of [...batch, ...queued]) {
                 const entry = cache.get(key);
-                if (entry?.request === p.request) cache.set(key, { ...entry, request: 0, failure });
+                if (entry?.request === p.request) recordFailure(key, entry, failure, hostFailure.retryAt);
             }
             queued.clear();
             if (!closed) { onError("Live pull request updates are unavailable. Showing the last known state."); onChange(); }
@@ -129,16 +134,16 @@ export function createPullUpdates(host, { pullUrl, readPullQuery, onChange, onEr
         const needsRead = expired || old?.displayFailure;
         if (!old?.request && stamp >= (hostFailure?.retryAt ?? 0) && stamp >= (old?.retryAt ?? 0) && needsRead && old?.value?.state !== "merged") {
             const request = ++sequence;
-            cache.set(key, { ...old, request });
+            cache.set(key, { ...old, request, retryingDisplay: !expired && Boolean(old.displayFailure) });
             queued.set(key, { owner, repo, number: card.pr.number, request });
             queueMicrotask(flush);
         }
         const entry = cache.get(key);
         // A merged result never changes again, so it stays confirmed after its lifetime.
         const current = entry?.value && !entry.failure && (!expired || entry.value.state === "merged");
-        const status = current ? "fresh" : entry?.request ? "checking" : entry?.failure ? "failed" : "checking";
+        const status = current ? "fresh" : entry?.request ? "checking" : (entry?.failure || entry?.displayFailure) ? "failed" : "checking";
         const mark = entry?.value?.mark;
-        const unconfirmed = entry?.failure || (expired && mark && !entry?.request && entry.value.state !== "merged");
+        const unconfirmed = entry?.failure || entry?.markFailed || (expired && mark && !entry?.request && entry.value.state !== "merged");
         return { value: entry?.value ?? null, status, mark: unconfirmed ? unconfirmedPullMark(mark) : mark ?? { status: "first" } };
     }
     /** Reports failures and in-flight checks only for links still on the board. */

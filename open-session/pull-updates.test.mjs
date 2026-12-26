@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { createPullUpdates, reviewFacts } from "./pull-updates.mjs";
+import { decide } from "../watch-sessions/cards.mjs";
 
 const card = { name: "Synthetic private text", pr: { number: 7, repo: "example/project", state: "open", url: "https://github.com/example/project/pull/7" } };
 const options = overrides => ({ pullUrl: c => c.pr.url, onChange() {}, onError: assert.fail, readPullQuery: assert.fail, ...overrides });
@@ -176,6 +177,43 @@ test("failed display fields retry on schedule without expiring confirmed placeme
     assert.deepEqual([updates.read(card).status,updates.read(card).mark.checks,updates.status([card]).failure],["fresh","passed",null]);
     clock=8000; updates.read(card); await setImmediate();
     assert.equal(calls,3,"a successful result does not use the failure retry delay");
+});
+
+for (const [label, cause, failedReply] of [
+    ["a missing pull", "", () => ({stdout:JSON.stringify({data:{viewer:{login:"me"},r0:{pullRequest:null}}})})],
+    ["a required field error", "denied", healthy => {
+        const body=JSON.parse(healthy.stdout);
+        body.errors=[{type:"FORBIDDEN",path:["r0","pullRequest","tip"]}];
+        return {stdout:JSON.stringify(body)};
+    }],
+    ["a command timeout", "timeout", () => { throw Object.assign(Error("private timeout"), {killed:true}); }]
+]) test(`a display retry that ends in ${label} keeps placement only until its original deadline`, async () => {
+    let clock=1000, calls=0, finishRetry;
+    const healthy=reply({reviewDecision:"APPROVED",headRefOid:"head-a",viewerDidAuthor:true,markChecks:{state:"SUCCESS"}});
+    const partial=JSON.parse(healthy.stdout);
+    partial.errors=[{type:"FORBIDDEN",path:["r0","pullRequest","markChecks","state"]}];
+    const updates=createPullUpdates("github.com",options({lifetime:5000,retry:1000,now:()=>clock,onError(){},readPullQuery:async()=>{
+        calls++;
+        if(calls===1) return {stdout:JSON.stringify(partial)};
+        if(calls===3) return new Promise(resolve=>{finishRetry=resolve;});
+        return failedReply(healthy);
+    }}));
+    updates.read(card); await setImmediate();
+    clock=2000; updates.read(card); await setImmediate();
+    let live=updates.read(card);
+    assert.equal(calls,2);
+    assert.deepEqual([live.status,live.value.head,decide(card,live,clock).lane], ["fresh","head-a","waiting"]);
+    assert.deepEqual(live.mark,{status:"unconfirmed",checkedAt:1000});
+    assert.deepEqual(updates.status([card]),{pending:false,failure:{attemptAt:2000,failure:"list",cause}});
+    clock=5999;
+    assert.equal(updates.read(card).status,"fresh");
+    await setImmediate();
+    clock=6000;
+    live=updates.read(card);
+    assert.deepEqual([live.status,live.mark.status,decide(card,live,clock).lane],["checking","unconfirmed","unknown"]);
+    finishRetry({stdout:"{}"});
+    await setImmediate();
+    assert.equal(updates.read(card).status,"failed");
 });
 
 test("a host retry delay cannot revive an expired mark on a different pull", async () => {
