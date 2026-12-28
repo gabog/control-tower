@@ -861,6 +861,9 @@ test("cached PR facts change only the pull and its dependent lane; a recorded cl
     let cached = null;
     const m = await f.start({ readPullState: card => card.id === id ? cached : null });
     assert.equal(byId(m, id).lane, "waiting");
+    cached = {status:"fresh",value:{state:"open",viewerDidAuthor:true},mark:{status:"fresh",review:"changes",checks:"failing"}};
+    const marked = m.refresh().cards[0];
+    assert.deepEqual([marked.pr.mark,marked.lane],[cached.mark,"waiting"],"display facts alone do not change the lane");
     cached = { status: "fresh", value: { state: "merged", title: "Cached title", url: "https://other.example" } };
     const c = m.refresh().cards[0];
     assert.deepEqual([c.pr.state, c.pr.title, c.pr.url, c.lane, c.reason, m.getBoard().counts.archive], ["merged", "Cached title", "https://forge.example/team/sample/pull/12", "archive", "Pull request merged", 1]);

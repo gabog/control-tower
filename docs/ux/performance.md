@@ -70,7 +70,7 @@ Record aggregate workload counts: known sessions, scanned sessions, displayed/fi
 
 ## About and report behavior
 
-Use **Board menu > About > Performance on this computer**, without adding a title-bar indicator or changing Live's meaning. Preserve About's existing version and database information and the Settings dialog's fixed header, navigation and size. Follow the existing themes, typography, focus and tooltip rules; review the actual layout before implementation.
+Use **Board menu > About > Performance on this computer**, without adding a title-bar indicator or changing Live's meaning. Preserve About's existing version and database information and the Settings dialog's fixed header and navigation. Follow the existing themes, typography, focus and tooltip rules; review the actual layout before implementation.
 
 The overview shows processor use, memory, slowest measured reader/render/search work, last measurement time, observation window and coverage. Default to the last 5 minutes of the current window state, showing the actual shorter duration when necessary. Label older data with its version and date; never combine app versions or window states into one headline.
 

@@ -19,10 +19,9 @@ async function emptySoundTips(page,check) {
   await page.waitForFunction(()=>!document.querySelector("#settings").open && document.activeElement.id==="settings-button");
 }
 
-async function settingsSizes(page,cdp,check,report,shot) {
+async function settingsSizes(page,cdp,check,report,shot,theme) {
   const loc=s=>page.locator(s);
-  report.settingsSizes=[];
-  for(const [width,height] of [[981,760],[450,660],[450,420]]) {
+  for(const [width,height] of [[1280,840],[981,760],[450,660],[450,420]]) {
     await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
     await loc("#settings-button").click();
     // The opening animation scales the dialog, so only compare section bounds once it settles.
@@ -35,24 +34,132 @@ async function settingsSizes(page,cdp,check,report,shot) {
         const bounds=n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
         const frame=panel.closest("dialog"),nav=frame.querySelector("nav"),header=frame.querySelector("header");
         const board=document.querySelector("#workspace");
-        const positions=()=>[bounds(frame),bounds(header),bounds(nav),bounds(board),board.scrollTop];
+        const fixed=()=>[bounds(frame).slice(0,3),bounds(header),bounds(header.querySelector("button")),...[...nav.children].map(bounds)];
+        const positions=()=>[bounds(frame),fixed(),bounds(board),board.scrollTop];
         const before=positions(), scroll=panel.scrollHeight-panel.clientHeight, atTop=panel.scrollTop===0;
         panel.scrollTop=panel.scrollHeight;
-        const still=JSON.stringify(before)===JSON.stringify(positions());
-        return {id:panel.id,box:before[0],scroll,atTop,reached:scroll<=1 || panel.scrollTop>=scroll-1,still,
+        const still=JSON.stringify(before)===JSON.stringify(positions()), reached=scroll<=1 || panel.scrollTop>=scroll-1;
+        panel.scrollTop=0;
+        const row = {id:panel.id,box:before[0],fixed:before[1],scroll,atTop,reached,still,
           contentOnly:[frame,nav,header,panel.parentElement,panel.parentElement.parentElement].every(n=>n.scrollHeight<=n.clientHeight+1),
-          inactive:[...panel.parentElement.children].filter(n=>n!==panel).every(n=>n.inert && getComputedStyle(n).visibility==="hidden")};
+          inactive:[...panel.parentElement.children].filter(n=>n!==panel).every(n=>n.inert && getComputedStyle(n).display==="none"),
+          columns:getComputedStyle(nav).gridTemplateColumns.split(" ").length,
+          motionFits:nav.querySelector('[data-category="motion"]').getBoundingClientRect().height <= nav.firstElementChild.getBoundingClientRect().height + 1};
+        const navStyle=nav.style.alignSelf, panelStyle=panel.style.alignSelf;
+        try {
+          nav.style.alignSelf=panel.style.alignSelf="start";
+          const narrow=innerWidth<=540, border=frame.offsetHeight-frame.clientHeight;
+          row.contentHeight=bounds(header)[3]+border+(narrow ? bounds(nav)[3]+bounds(panel)[3] : Math.max(bounds(nav)[3],bounds(panel)[3]));
+        } finally { nav.style.alignSelf=navStyle; panel.style.alignSelf=panelStyle; }
+        return row;
       }));
-      await shot(`settings-${id}-${width}-${height}`);
+      await shot(`settings-${theme}-${id}-${width}-${height}`);
     }
-    report.settingsSizes.push({width,height,rows});
-    check(rows.length===6 && rows.every(r=>JSON.stringify(r.box)===JSON.stringify(rows[0].box)),`Settings changed size or position between sections at ${width}x${height}`);
+    report.settingsSizes.push({theme,width,height,rows});
+    check(rows.length===6 && rows.every(r=>JSON.stringify(r.fixed)===JSON.stringify(rows[0].fixed) && Math.abs(r.box[1]-13)<=1),
+      `Settings moved its top, width, header, Close or categories at ${width}x${height}`);
     check(rows.every(r=>r.atTop && r.reached && r.still && r.contentOnly && r.inactive),"Settings clipped controls, moved navigation, or exposed inactive controls");
-    check(rows[0].box[1]>=0 && rows[0].box[1]+rows[0].box[3]<=height+1 && (width!==981 || rows.every(r=>r.scroll<=1 || rows[0].box[3]>=height-2*rows[0].box[1]-1)) &&
-      (height!==420 || rows.some(r=>r.scroll>1)),"Settings did not fit the largest section or the available screen");
+    check(rows.every(r=>r.box[3]<=height-25 && (r.scroll>1 || Math.abs(r.box[3]-r.contentHeight)<=2)),
+      `Settings did not fit the active section or available height at ${width}x${height}`);
+    check(width<=540 ? rows.every(r=>r.columns===3) : rows.every(r=>r.motionFits) && new Set(rows.map(r=>r.box[3])).size>1,
+      `Settings lost its narrow categories or made every section the same height at ${width}x${height}`);
+    check(rows.filter(r=>["timing","about"].includes(r.id)).some(r=>r.scroll>1),"A tall Settings section did not scroll");
     await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>!document.querySelector("#settings").open);
   }
-  await cdp.send("Emulation.clearDeviceMetricsOverride");
+}
+
+async function settingsMessages(page,cdp,check,shot,theme) {
+  const loc=s=>page.locator(s), warning="Needs you: the sound is unavailable. Windows will play its default sound.";
+  await cdp.send("Emulation.setDeviceMetricsOverride",{width:1280,height:840,deviceScaleFactor:1,mobile:false});
+  await page.route("**/api/sounds",r=>r.fulfill({json:{choices:[{value:"none",label:"None"}],note:warning}}),{times:1});
+  await loc("#settings-button").click();
+  await loc('[data-category="alerts-page"]').click();
+  await page.waitForFunction(text=>document.querySelector("#sound-note").textContent===text,warning);
+  await page.waitForFunction(()=>document.querySelector("#settings[open]")?.getAnimations().length===0);
+  await shot(`settings-${theme}-unavailable-sound`);
+  await loc('[data-category="timing"]').click();
+  await loc("#finishedHours").selectOption("custom");
+  await loc("#finishedHours-custom").fill("-1");
+  await loc("#finishedHours-custom").press("Enter");
+  check(await loc("#finishedHours-error").innerText()==="Choose a value from 0 hours to 365 days. The saved value is unchanged.",
+    "Settings did not keep the invalid timing message visible");
+  await shot(`settings-${theme}-invalid-timing`);
+  await loc("#finishedHours-custom").press("Escape");
+  check(await loc("#finishedHours-custom").isHidden() && (await loc("#finishedHours-error").textContent())==="",
+    "The invalid timing example carried over to the next Settings capture");
+  await loc('#settings [data-cmd="close"]').click();
+  await page.waitForFunction(()=>!document.querySelector("#settings").open);
+}
+
+async function pullMarkScreens({page,cdp,records,shot,check,report,base,update}) {
+  const saved = { cards:base.cards, readyPulls:base.readyPulls, pinned:base.pinned, theme:base.theme };
+  const checkedAt = Date.now()-120000, fresh = {status:"fresh",state:"open",review:"approved",approvalCount:2,
+    approvedBy:["Robin","Sam"],checks:"passed",unresolved:0,autoMerge:"off",checkedAt};
+  const examples = [
+    ["Write the export", "working",{...fresh,state:"draft",review:"none",requested:[],checks:"failing"},"Draft","failing"],
+    ["Read the new loader", "working",{status:"first"},"Checking",""],
+    ["Rename sample folders","done",{...fresh,state:"merged"},"Merged",""],
+    ["Review Kit's change","done",{...fresh,review:"required",requested:["Kit"],checks:"running"},"In review","running"],
+    ["Update workshop docs","waiting",fresh,"Approved (2)","passed"],
+    ["Clean up sample tests","waiting",{...fresh,review:"changes",changesBy:["Kit"],checks:"failing",unresolved:3},"Changes requested","failing"],
+    ["Move the settings","waiting",{status:"unconfirmed",checkedAt},"Not confirmed","unknown"],
+    ["Read an unsupported pull request","waiting",null,"",""],
+    ["Close the old example","done",{...fresh,state:"closed"},"Closed",""],
+    ["Open a change without review","waiting",{...fresh,review:"none",checks:"none",requested:[]},"Open",""],
+    ["Keep the ready shortcut and the Working card","working",fresh,"Approved (2)","passed"]
+  ].map(([title,lane,mark,word,icon],i)=>({ card:{id:records[i].id,name:records[i].title,lane,sessionKind:"workspace",project:"Sample.Workshop",
+    lastActivityAt:checkedAt-i*1000,selectedModel:"Auto",pr:{number:4840+i,title,state:"open",mark},actions:mark ? {"open-pr":true} : {}},word,icon }));
+  const pinned = examples.at(-1).card, changed = examples[5].card;
+  const row = {id:"c".repeat(64),repo:"sample/workshop",host:"github.com",title:pinned.pr.title,number:pinned.pr.number,status:"ready",
+    checks:"passed",approvalCount:2,review:"approved",autoMerge:"off",sessionIds:[pinned.id]};
+  const exampleCards = new Map(examples.map(({card})=>[card.id,card]));
+  Object.assign(base,{cards:saved.cards.map(card=>exampleCards.get(card.id) ?? {...card,hidden:true,dismissed:true}),
+    pinned:[pinned.id],readyPulls:{items:[row],notices:[]}});
+  const caption=(id, group)=>page.locator(`#list-${group} [data-id="${id}"]`);
+  report.pullMarks=[];
+  try {
+    for (const theme of ["dark","light","breeze"]) {
+      base.theme=theme;
+      for (const [width,height] of [[1280,840],[981,760],[740,620],[540,600],[450,420]]) {
+        await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false}); await update();
+        await caption(pinned.id,"pinned").locator('[data-state="ready"]').waitFor();
+        for (const {card,word,icon} of examples) {
+          const mark=caption(card.id,card.lane).locator('[data-part="pr-mark"]');
+          const actual=await mark.evaluate(n=>({word:n.querySelector(".pr-word")?.textContent || "", icon:n.querySelector(".pr-check")?.dataset.checks || "",
+            fits:n.getBoundingClientRect().right<=n.closest(".card").getBoundingClientRect().right, tip:n.dataset.tip}));
+          check(actual.word===word && actual.icon===icon && actual.fits,`${card.name} has the wrong pull request mark at ${width}x${height}`);
+          check(!word || actual.tip.split("\n")[0]===await mark.getAttribute("aria-label"),`${card.name} has a different tooltip and accessible name`);
+        }
+        check(await caption(pinned.id,"pinned").locator(".pr-word").innerText()==="Ready to merge" &&
+          await caption(pinned.id,"pinned").locator(".pr-check").count()===0,"Only the shortcut shows its ready word, without a check icon");
+        check((await page.locator(".ready-card .pr-fact").allTextContents()).join(",")==="Checks passed,Approved (2),Auto-merge off","The Ready to merge facts changed");
+        await page.locator("#workspace").evaluate(n=>n.scrollTop=0);
+        await shot(`pull-marks-board-${theme}-${width}-${height}`);
+        const mark=caption(changed.id,"waiting").locator(".pr-link");
+        await mark.focus();
+        await page.waitForFunction(()=>document.querySelector("#board-tooltip").textContent.includes("3 unresolved comments"));
+        await shot(`pull-marks-tip-${theme}-${width}-${height}`);
+        await caption(changed.id,"waiting").locator(".details-link").click();
+        await page.waitForFunction(()=>document.querySelector("#detail[open]")?.getAnimations().length===0);
+        const facts=await page.locator("#detail .facts").innerText();
+        check(/Changes requested by Kit[\s\S]*Failing[\s\S]*Unresolved comments\s+3[\s\S]*Auto-merge\s+Off/.test(facts),"Details lost the review, checks, comments or auto-merge");
+        if (height<=600) await page.locator("#detail .facts").evaluate(n=>{
+          const pane=n.closest("#detail-scroll");
+          pane.scrollTop+=n.getBoundingClientRect().top-pane.getBoundingClientRect().top-10;
+        });
+        await shot(`pull-marks-details-${theme}-${width}-${height}`);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(()=>!document.querySelector("#detail").open);
+        report.pullMarks.push({theme,width,height});
+      }
+    }
+    base.readyPulls.items=[{...row,status:"unconfirmed",previousStatus:"ready",pending:true}]; await update();
+    check(await caption(pinned.id,"pinned").locator(".pr-word").innerText()==="Checking" &&
+      await caption(pinned.id,"working").locator(".pr-word").innerText()==="Approved (2)","Rechecking changed the ordinary card's mark");
+  } finally {
+    Object.assign(base,saved); await cdp.send("Emulation.clearDeviceMetricsOverride"); await update();
+  }
 }
 
 // Feed the real packaged renderer a known board. No host account, sign-in or navigation is needed.
@@ -144,9 +251,21 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     report.pullLoadingHonest=true;
     base.loading=false;base.readyPulls=readyBeforeLoading;await update();await loc(".ready-card").first().waitFor();
     await emptySoundTips(page,check);
-    await settingsSizes(page,cdp,check,report,shot);
+    report.settingsSizes=[];
+    for (const theme of ["dark","light","breeze"]) {
+      base.theme=theme;await update();
+      await settingsSizes(page,cdp,check,report,shot,theme);
+      await settingsMessages(page,cdp,check,shot,theme);
+    }
+    base.theme="dark";await update();await cdp.send("Emulation.clearDeviceMetricsOverride");
+    await pullMarkScreens({page,cdp,records,shot,check,report,base,update});
     report.pullStatusTransitions=[];
     const originalPulls=structuredClone(base.readyPulls), originalStatus=structuredClone(base.pullStatus);
+    const originalPins=base.pinned, originalCards=base.cards;
+    base.pinned=[linked,...originalPins];
+    base.cards=originalCards.map(card=>card.id===linked ? {...card,pr:{number:10,state:"open",title:"Verified pilot pull"},
+      project:"Sample.Workshop II",selectedModel:"Auto",lastResponseModel:null,reasoningEffort:""} : card);
+    const recheckingPin=loc(`#list-pinned [data-id="${linked}"].card`);
     for (const width of [981,450]) {
       await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:660,deviceScaleFactor:1,mobile:false});
       const positions=()=>page.locator("#workspace,.group,.card").evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{
@@ -157,6 +276,9 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       await page.mouse.move(2,2);
       await page.waitForFunction(()=>!document.getAnimations().some(a=>a.effect?.target?.matches(".card")));
       const before=await positions(), buttonBefore=await loc("#connection").boundingBox();
+      if(width===450)check(await recheckingPin.locator(".card-actions").evaluate(n=>
+        n.getBoundingClientRect().top>=n.parentElement.querySelector('[data-part="pr-mark"]').getBoundingClientRect().bottom),
+        "The narrow pinned shortcut did not exercise a wrapped Ready to merge mark");
       await shot(`pull-status-done-before-${width}`);
       for (const state of ["checking","done","failed","retry","done"]) {
         const checking=state==="checking" || state==="retry",failed=state==="failed";
@@ -169,8 +291,11 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
         check(JSON.stringify(before)===JSON.stringify(after),`Pull ${state} moved board/card positions at ${width}px`);
         check(JSON.stringify(buttonBefore)===JSON.stringify(buttonAfter),`Pull ${state} resized the Live control at ${width}px`);
         check(await loc("#updates-label").innerText()===expected,"The indicator did not report the pull status");
+        check(await recheckingPin.locator(".pr-word").innerText()===(failed?"Not confirmed":checking?"Checking":"Ready to merge"),"The pinned shortcut did not show the current pull status");
         if(checking || failed)check(await loc("[data-toggle=ready] b").innerText()==="0" &&
-          !/Checks passed|Approved \(/.test(await loc("#list-ready").innerText()) && await loc(`[data-id="${linked}"].card`).count()===0,"Stale facts counted as ready or duplicated linked work");
+          !/Checks passed|Approved \(/.test(await loc("#list-ready").innerText()) &&
+          !/Ready to merge|all checks passed/.test(await recheckingPin.innerText()) &&
+          await loc(`[data-id="${linked}"].card`).count()===1,"Stale facts counted as ready or duplicated the pinned shortcut");
         await shot(`pull-status-${state}-${width}`);
         await click("#connection");
         check(await loc("#updates-pullbadge").innerText()===(failed?"Not confirmed":checking?"Checking":"Incomplete"),"Board updates omitted pull progress");
@@ -181,6 +306,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       }
     }
     await cdp.send("Emulation.clearDeviceMetricsOverride");
+    base.cards=originalCards; base.pinned=originalPins;
     base.readyPulls=originalPulls;base.pullStatus={...structuredClone(originalStatus),outcome:"partial",
       hosts:[{...okHost,name:"github.com"},{...okHost,name:"example.ghe.com",successAt:now-360000,failure:"read failed"}]};await update();
     finding(1,await loc("header.topbar").count()===1,"One current header, also used when opening Live; approved historical samples are kept separately.");

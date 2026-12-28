@@ -429,6 +429,22 @@ kbd { flex: none; padding: 0 5px; border: 1px solid var(--border); border-bottom
 .pr-link:hover { background: color-mix(in srgb, var(--pr) 24%, transparent); }
 .pr-link:active { background: color-mix(in srgb, var(--pr) 32%, transparent); }
 .pr-text { cursor: default; }
+.pr-text[data-part="pr-mark"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pr-word, .pr-checks { padding-left: 5px; margin-left: 2px; border-left: 1px solid color-mix(in srgb, var(--pr) 45%, transparent); }
+.pr-word { font-weight: 500; }
+.pr-word[data-tone="muted"] { color: var(--muted); }
+:is(.pr-link,.pr-text)[data-state="ready"] { --pr: var(--pr-open); background: color-mix(in srgb, var(--pr-open) 30%, transparent); border-color: var(--pr-open); }
+.pr-checks { display: inline-flex; align-items: center; }
+:is(.pr-link,.pr-text) .symbol.pr-check { width: 13px; height: 13px; }
+.pr-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 8px; font-size: 12.5px; color: var(--muted); }
+.pr-fact { display: inline-flex; align-items: center; gap: 5px; }
+.pr-fact .symbol { width: 14px; height: 14px; flex: none; }
+:is(.pr-check[data-checks="passed"], .pr-fact[data-checks="passed"] .symbol) { color: var(--pr-open); }
+:is(.pr-check[data-checks="failing"], .pr-fact[data-checks="failing"] .symbol) { color: var(--failed); }
+:is(.pr-check[data-checks="running"], .pr-fact[data-checks="running"] .symbol) { color: var(--working); }
+.pr-fact[data-checks="none"] .symbol { color: var(--faint); }
+:is(.pr-check[data-checks="unknown"], .pr-fact[data-checks="unknown"] .symbol) { color: var(--archive); }
+.pr-fact[data-checks="unknown"], .facts .pr-fact { color: var(--text); }
 .details-link { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
 .details-link .chevron { width: 12px; height: 12px; color: currentColor; }
 
@@ -591,17 +607,17 @@ dialog::backdrop { inset: var(--bar) var(--inset) var(--inset); border-radius: v
 #activity-button { gap: 3px; padding-inline: 8px; }
 #unread { color: var(--text); background: color-mix(in srgb,var(--text) 13%,var(--popover)); }
 #attention-mark { min-width: 16px; text-align:center; }
-.settings { inset: 0; margin: auto; width: min(620px, calc(100vw - 24px)); height: fit-content; max-height: calc(100dvh - 26px); }
+.settings { inset: 13px 0 auto; margin: 0 auto; width: min(620px, calc(100vw - 24px)); height: fit-content; max-height: calc(100dvh - 26px); }
 .settings::backdrop { background: color-mix(in srgb,var(--bg) 26%,transparent); }
-.settings-layout { min-height: 0; display: grid; grid-template-columns: minmax(124px, 30%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.settings-layout { min-height: 0; display: grid; grid-template-columns: minmax(124px, max-content) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 #categories { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-inline-end: 1px solid var(--border); }
 #categories button { display: flex; align-items: center; gap: 8px; text-align: start; padding: 8px; border-radius: 7px; color: var(--muted); }
 #categories .symbol { width: 16px; height: 16px; flex: none; }
 #categories button[aria-current] { color: var(--text); background: var(--card); }
 .menu-body { display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr); min-width:0; min-height:0; padding:0; overflow:hidden; }
-/* All sections size the same cell; only the selected one can be read, focused or scrolled. */
+/* Only the selected section sizes the dialog. See DESIGN.md and docs/ux/themes.md. */
 .settings-section { grid-area:1 / 1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; border:0; padding:18px; }
-.settings-section[inert] { visibility:hidden; }
+.settings-section[inert] { display:none; }
 .settings-section h3 { margin: 0 0 12px; font-size: 16px; }
 .settings-section.about h3:not(:first-child) { margin-top: 16px; }
 .settings-section :is(p,.menu-row) { margin-block: 9px; }

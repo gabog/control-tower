@@ -45,13 +45,23 @@ export function repositoryOf(raw, extraHost = "") {
     return { host, repo, url: `https://${host}/${repo}` };
 }
 
-function run(file, args) {
+function run(file, args, input) {
     const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" };
     if (/^gh(?:\.exe)?$/i.test(basename(file))) {
         // Use the saved account for the requested host, not credentials inherited from a different host.
         for (const key of ["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","GH_DEBUG"]) delete env[key];
     }
-    return execute(file, args, { timeout: 5000, windowsHide: true, maxBuffer: 1024 * 1024, env });
+    const command = execute(file, args, { timeout: 5000, windowsHide: true, maxBuffer: 1024 * 1024, env });
+    const { stdin } = command.child;
+    if (input === undefined || !stdin) return command;
+    const written = new Promise(resolve => {
+        stdin.once("error", resolve);
+        stdin.end(input, resolve);
+    });
+    return Promise.all([command, written]).then(([result, error]) => {
+        if (error) throw error;
+        return result;
+    });
 }
 
 function launch(file, args) {
@@ -232,5 +242,6 @@ export function createActions({ openExternal, copyText, desktopInstalled, platfo
         // A host whose saved account no longer works then fails its own read, which names the host and the recorded cause.
         readPullHosts: gh ? async () => savedHosts(await readText(join(ghConfigDir(env, platform, home), "hosts.yml"))
             .catch(error => { if (error?.code === "ENOENT") return ""; throw error; })) : null,
-        readPullQuery: gh ? (host, query) => runFile(gh, ["api", "graphql", "--hostname", host, "-f", `query=${query}`]) : null };
+        // A batch can be larger than the Windows process argument limit.
+        readPullQuery: gh ? (host, query) => runFile(gh, ["api", "graphql", "--hostname", host, "--input", "-"], JSON.stringify({ query })) : null };
 }

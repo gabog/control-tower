@@ -42,11 +42,18 @@ These mockups belong to open issues. They are not approved and are not assigned 
 
 - [GitHub-hosted remote session status](assets/remote-session-status.html) for [issue #19](https://github.com/gabog/control-tower/issues/19). Synthetic data only; not built.
 
+## Approved mockups for issues
+
+Gabo approved these on 21 December 2026.
+
+- [Pull request marks on session cards](assets/pull-request-marks-2026-12-21.html) for [issue #7](https://github.com/gabog/control-tower/issues/7).
+- [Settings fits its content](assets/settings-fits-content-2026-12-21.html) for [issue #4](https://github.com/gabog/control-tower/issues/4).
+
 ## Earlier approved mockups
 
 These come from the 0.1.3 review on 24 November 2026. Later decisions changed parts of them: a ready pull request appears only in Ready to merge, and approvals show as "Approved (2)". The proposal and review pages they belong to are in [history](../history/README.md).
 
-- [Ready to merge and refresh timing](assets/ready-to-merge-and-refresh-2026-11-24.html), with approvals and checks as icons and pull request review states such as "In review" on session cards. Neither part is built yet ([issue 7](https://github.com/gabog/control-tower/issues/7)).
+- [Ready to merge and refresh timing](assets/ready-to-merge-and-refresh-2026-11-24.html), with approvals and checks as icons and pull request review states such as "In review" on session cards.
 - [Bell marks](assets/bell-marks.html): a neutral unread count, with only the request mark in the Needs you color.
 
 ## Rules for every change
