@@ -1,0 +1,70 @@
+# Settings and About
+
+**Status:** Built. **Decided:** 28 December 2026.
+
+[Approved interactive sample](assets/control-tower-settings.html) | [Board design](../../DESIGN.md#settings-and-about) | [Local records](../diagnostics.md)
+
+## Layout
+
+Gabo found the old floating dialog too tall and narrow. He chose the way Teams gives a section the full width when two panes no longer fit. Control Tower keeps its own title bar, actions, icons, themes and controls. The board is hidden, not dimmed behind a panel. No second window opens.
+
+```mermaid
+flowchart LR
+    gear["Settings gear"] -->|656 px or wider| split["Categories beside section"]
+    gear -->|Below 656 px| list["Categories only"]
+    list -->|Choose| detail["Full-width section"]
+    detail -->|Back| selected["List with selection focused"]
+    split -->|Choose About| about["About Control Tower"]
+    about -->|Review| review["Report in detail pane"]
+    review -->|Cancel or Back| origin["About with Review focused"]
+    classDef nav fill:#e4f2fb,color:#19384e,stroke:#5a829c;
+    classDef section fill:#edeafa,color:#332e49,stroke:#877ca1;
+    classDef focus fill:#e1f3eb,color:#173a2d,stroke:#54866e;
+    class gear,list,split nav;
+    class detail,about,review section;
+    class selected,origin focus;
+```
+
+- Settings fills the window below the 48 px title bar, down to the 450 by 420 minimum. Do not resize the window to fit each section.
+- At 656 px and wider, the left pane uses 29% of the window width, between 280 and 420 px. Keep **Find in Settings** above the categories and **About Control Tower** at the bottom. The active category has a check and a contrasting background. The section heading and Close stay still while the contents scroll.
+- Below 656 px, opening Settings shows the category list. Show **Selected** next to the check. Choosing a category replaces the list with its contents. The arrow beside the heading goes back to the selected category. A report goes back to About first. Resizing an open section or report preserves it.
+- Use outlined groups and pair switches with **On** or **Off**. Keep the setting name and explanation together. Let long controls wrap below their labels rather than narrowing the label to a few letters. Only the current section is available to the keyboard.
+
+## Search and keyboard
+
+The top bar keeps the board query but its search box is inactive while Settings is open. Ctrl+F (Command+F on Mac) focuses **Find in Settings**. Filter the six categories by their titles, setting names and descriptions. Enter opens the first matching category and focuses the matching setting or group. Explain when no setting matches. Clearing the search shows all categories.
+
+Escape clears a Settings query, then cancels an open review, otherwise closes Settings. Escape inside a custom time field cancels that edit first. Close and the gear return to the board, with focus on the gear. Preserve the board's search, filters and reading position. Ctrl+K opens **Go to a session** on the board.
+
+## Sections
+
+| Category | Contents |
+| --- | --- |
+| Appearance | [Light, Dark and Cool Breeze](themes.md) with a miniature board in each theme's own colors. |
+| Alerts and sounds | Needs you and Finished alerts, [sounds and Play results](cards.md#sound-previews), and read notification history. |
+| Session timing | Finished, archive suggestions, Snooze and [advanced check intervals](session-transitions.md#session-timing-settings). |
+| Sessions | Copilot app and Copilot CLI switches, the warning when both are off, and inactive command-line session visibility. |
+| Window and motion | Start at sign-in and Quit on close on Windows, Animate card moves and [Visual effects](motion.md). |
+| About Control Tower | Running version, troubleshooting, Copilot app record availability, Board updates and [Performance on this computer](performance.md). |
+
+## Troubleshooting
+
+Start with the most recent recorded startup error, crash or freeze, its time in UTC and what was observed. A recorded recovery includes a duration. Without it, show **Recovery not recorded. Duration unknown.** A slow Quit or missing measurement is not proof of a freeze. Distinguish an empty history, recording off, and an unreadable log with Retry. An older record remains reviewable when recording is off.
+
+**Record problems on this computer** starts on. **Keep crash dumps on this computer** starts off and explains that dumps can contain private text. When the saved and running choices differ, show what is active until Quit and reopen. Neither switch changes performance recording.
+
+The separate [Performance section](performance.md#processor-and-memory) names **Control Tower CPU use** and explains the scale under the value. This is Control Tower's own use relative to one logical processor, not a percentage of the whole computer.
+
+**Review troubleshooting report** replaces the section, not the whole window. Start with the recorded problem, measurement coverage and privacy exclusions. Offer **Show exact file contents** before the event list. State whether measurements are missing, incomplete, unavailable or were off at the time. Only use [saved intervals from that run](../diagnostics.md#reviewed-report). Keep Cancel and **Choose save location** reachable at minimum size. A cancelled or failed Save leaves the same preview available. After a successful save, show confirmation in About and return focus to Review. Nothing is uploaded.
+
+## Review record
+
+**28 December 2026, proposed.** The independent design review scored the first full-page sample 30/40. It found that the incident was easy to miss, both search boxes advertised the same shortcut and the Clear label needed stronger contrast. The detector identified three existing pinned-card borders, not Settings issues. The revised preview puts the problem and coverage first, the board search stops advertising the shortcut, Clear uses the contrasting label color and a performance switch keeps focus after a change. The recheck covered the six sections, three themes, compact Back, search, problem states and simulated saves. Gabo approved the replacement page and separately chose app-only file names and line numbers in local logs and opt-in dumps.
+
+**28 December 2026, finished page.** The independent design review scored the first implementation 31/40. It found stale save confirmations, a lost report on Ctrl+F in a narrow window, unclear dump errors and differences in the report heading, feedback colors, sound layout and confirmation text. The detector reported only the same three [pinned status borders](pinned.md#review-record) in the board and the example. The changes restore the approved text and layout, clear old messages when leaving About and keep the report on screen. A failed start now says dumps are off; failed cleanup explains that removal will be retried.
+
+The source recheck used a generated Windows pilot profile in windowless Edge. It covered all six sections at seven sizes in Light, Dark and Cool Breeze. The report examples, exact file contents, cancellation, failed write, successful save and dump restart notice were compared at 1280 by 840 and 450 by 420. The detector's pinned borders stay.
+
+**28 December 2026, packaged Windows app.** The comparison paired 19 views per theme with the sample: six sections at both sizes, About at 656 and 650 px, Back at minimum size, and the CPU tile and report at both sizes. The live status, generated session name, sound availability, timestamps, measurements and resulting line wraps or scrollbars differ from the fixed examples. The native frame reserves space for Windows controls. Back focused the selected category. A controlled freeze showed the time from Electron's first warning to recovery, not the time before detection.
+
+With a disposable profile, cancelling the Windows Save dialog kept the preview and wrote no file. Saving wrote exactly the reviewed bytes and returned focus to Review. After opting in and reopening, a forced crash produced a local dump with uploads disabled. The report after reopening contained neither dumps nor stack entries.

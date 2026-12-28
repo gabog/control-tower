@@ -36,7 +36,7 @@ async function checkPressedLabel(page, button, check) {
     } finally {
       // Release away from the action so the pilot never deletes data or opens a native Save dialog here.
       if (input === "Space") { await button.evaluate(n=>n.blur()); await page.keyboard.up("Space"); }
-      else { await button.locator("..").locator("[data-cmd=close]").hover(); await page.mouse.up(); }
+      else { await button.locator("..").locator("#report-cancel").hover(); await page.mouse.up(); }
     }
     check(await button.isVisible(), `Releasing ${input} closed the confirmation`);
   }
@@ -52,8 +52,15 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
   }, [path, body]);
   const openAbout = async () => { await loc("#settings-button").click(); await section("About Control Tower"); await perf.waitFor(); await perf.scrollIntoViewIfNeeded(); };
   const waitState = (kind, label) => page.waitForFunction(k => document.querySelector("#perf")?.dataset.state === k, kind, { timeout: 8000 }).catch(() => check(false, label));
-  const fits = () => perf.evaluate(n => { const box = n.closest(".settings-section").getBoundingClientRect();
-    return [...n.querySelectorAll("*")].every(c => { const r = c.getBoundingClientRect(); return !r.width || (r.left >= box.left - .5 && r.right <= box.right + .5); }); });
+  const fits = () => perf.evaluate(n => {
+    const panel = n.closest(".settings-section"), box = panel.getBoundingClientRect();
+    return n.checkVisibility() && panel.scrollWidth === panel.clientWidth && [...n.querySelectorAll("*")].every(c => {
+      // Chromium can keep the old bounds of a closed details paragraph after a resize. Check it when expanded below.
+      if (!c.checkVisibility()) return true;
+      const r = c.getBoundingClientRect();
+      return r.left >= box.left - .5 && r.right <= box.right + .5;
+    });
+  });
   report.performance = { states: [], themes: [], keyboard: {}, export: {}, clear: {} };
 
   // The real collector first: a fresh profile records by default, so About shows on, waiting or a real interval, never Recording off.
@@ -90,7 +97,8 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
     }
     current = "recording"; await post("preferences", { recordPerformance: true }); await sleep(5200); await waitState("recording", "About did not return to the recording state");
     for (const id of ["perf-processes", "perf-work"]) await loc(`#${id} > summary`).click();
-    const rows = await perf.evaluate(n => [n.querySelectorAll("#perf-process-rows .perf-row").length, n.querySelectorAll("#perf-work-rows .perf-row").length]);
+    const rows = await perf.evaluate(n => ["perf-process-rows", "perf-work-rows"].map(id =>
+      [...n.querySelectorAll(`#${id} .perf-row`)].filter(row => row.checkVisibility()).length));
     check(rows[0] >= 4 && rows[1] >= 4, `Expanded details are missing rows: ${rows}`);
     check(!/\b(null|undefined|NaN)\b/.test(await perf.innerText()), "Expanded performance details show null, undefined or NaN");
     const startTheme = await page.evaluate(() => document.documentElement.dataset.theme);
@@ -100,20 +108,24 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 760, deviceScaleFactor: 1, mobile: false });
         await loc("#perf-processes").scrollIntoViewIfNeeded();
         check(await fits(), `Expanded performance details spill out of About in ${theme} at ${width}px`);
-        check((await perf.innerText()).includes("100% means one processor fully busy"), "Processor use does not explain 100%");
+        const cpu = loc("#perf-metrics .perf-metric").first();
+        check(await cpu.locator("small").first().innerText() === "Control Tower CPU use" &&
+          await cpu.locator("small").last().innerText() === "Relative to one logical processor, not the whole computer",
+          "The CPU tile must name Control Tower and explain the one-processor scale");
         await loc("#perf-clear").click();
-        check(await loc("#perf-clear-confirm").evaluate(button => {
+        check(await loc("#report-save").evaluate(button => {
           const style=getComputedStyle(button), color=getComputedStyle(button).getPropertyValue("--failed").trim();
           const ctx=document.createElement("canvas").getContext("2d");
           ctx.fillStyle=style.backgroundColor;
-          return ctx.fillStyle===color && style.backgroundColor!==getComputedStyle(document.querySelector("#perf-save")).backgroundColor;
+          return ctx.fillStyle===color && button.textContent==="Clear measurements";
         }), "Clear and Save must not look alike");
-        await checkPressedLabel(page, loc("#perf-clear-confirm"), check);
+        await checkPressedLabel(page, loc("#report-save"), check);
         await page.keyboard.press("Escape");
         await page.waitForFunction(()=>document.activeElement.id==="perf-clear");
         await loc("#perf-export").click();
-        await loc("#perf-save:enabled").waitFor();
-        await checkPressedLabel(page, loc("#perf-save"), check);
+        await loc("#report-save:enabled").waitFor();
+        check(await loc("#report-save").evaluate(b=>b.classList.contains("primary") && !b.classList.contains("danger")), "Save must not look destructive");
+        await checkPressedLabel(page, loc("#report-save"), check);
         await page.keyboard.press("Escape");
         await page.waitForFunction(()=>document.activeElement.id==="perf-export");
         await loc("#perf-processes").scrollIntoViewIfNeeded();
@@ -130,22 +142,21 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
     await loc("#recordPerformance").focus(); await page.keyboard.press("Space");
     for (const start = Date.now(); await prefs() !== false; await sleep(100)) check(Date.now() - start < 4500, "Space on the record switch did not save off");
     current = "off"; await waitState("off", "Turning recording off did not show Recording off");
-    // The switch is disabled while it saves, which moves focus away, so it is focused again before the second press.
-    await page.waitForFunction(() => !document.querySelector("#recordPerformance").disabled);
-    await loc("#recordPerformance").focus(); await page.keyboard.press("Space");
+    await page.waitForFunction(() => document.querySelector("#recordPerformance").getAttribute("aria-disabled")==="false");
+    check(await loc("#recordPerformance").evaluate(n=>n===document.activeElement),"Saving a switch lost keyboard focus");
+    await page.keyboard.press("Space");
     for (const start = Date.now(); await prefs() !== true; await sleep(100)) check(Date.now() - start < 4500, "Space on the record switch did not save on");
     current = "recording"; await waitState("recording", "Turning recording on did not show the recording state");
     await loc("#perf-processes > summary").focus(); await page.keyboard.press("Enter");
     const opened = await loc("#perf-processes").evaluate(n => n.open);
     await page.keyboard.press("Enter");
     await loc("#perf-export").focus(); await page.keyboard.press("Enter");
-    await loc("#perf-export-dialog[open]").waitFor();
-    const exportFocus = await page.evaluate(() => document.activeElement?.closest("dialog")?.id);
-    await page.keyboard.press("Escape"); await loc("#perf-export-dialog").waitFor({ state: "hidden" });
-    // The dialog's close event runs as a later task, so focus returns to the opener slightly after the dialog hides.
+    await loc('#report-content[data-report="performance"]').waitFor();
+    const exportFocus = await page.evaluate(() => document.activeElement?.id);
+    await page.keyboard.press("Escape"); await loc("#report-content").waitFor({ state: "hidden" });
     await page.waitForFunction(() => document.activeElement?.id === "perf-export", null, { timeout: 1000 }).catch(() => {});
     const back = await page.evaluate(() => document.activeElement?.id);
-    check(opened && exportFocus === "perf-export-dialog" && back === "perf-export", `Keyboard use failed: details ${opened}, dialog ${exportFocus}, focus ${back}`);
+    check(opened && exportFocus === "report-content" && back === "perf-export", `Keyboard use failed: details ${opened}, preview ${exportFocus}, focus ${back}`);
     report.performance.keyboard = { switchSaved: true, detailsOpened: opened, dialogFocus: exportFocus, focusReturnedTo: back };
   } finally {
     await page.unroute("**/api/performance", serve);
@@ -153,25 +164,26 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
   }
 
   // Export: the real preview, then the native Save dialog stubbed as cancel, failure and success so nothing is written outside scratch.
-  await loc("#perf-export").click(); await loc("#perf-export-dialog[open]").waitFor();
-  await page.waitForFunction(() => document.querySelector("#perf-preview-text")?.textContent.length > 0);
-  const preview = await page.evaluate(() => [document.querySelector("#perf-preview-text").textContent, document.querySelector("#perf-export-message").textContent]);
+  await loc("#perf-export").click(); await loc('#report-content[data-report="performance"]').waitFor();
+  await page.waitForFunction(() => document.querySelector("#file-text")?.textContent.length > 0);
+  const preview = await page.evaluate(() => [document.querySelector("#file-text").textContent, document.querySelector("#report-content strong").textContent]);
   const private_ = (await fetchJson("board")).cards.flatMap(c => [c.id, c.title]).filter(t => t?.length > 6);
   check(/^\d+ saved intervals?/.test(preview[1]) && !/[A-Za-z]:\\|\\\\|https?:/i.test(preview[0]) && !private_.some(t => preview[0].includes(t)),
     "The export preview is missing its count or shows a path, address, session ID or title");
-  await loc(".perf-fields > summary").click(); await shot("perf-export-preview");
+  await loc("#report-content summary").click(); await shot("perf-export-preview");
   const outcomes = [{ status: 200, json: { saved: false } }, { status: 400, json: { error: "The performance report was not saved." } }, { status: 200, json: { saved: true } }];
   const stub = route => route.fulfill(outcomes.shift());
   await page.route("**/api/performance/export", stub);
   try {
-    const save = async () => { await loc("#perf-save").click(); await sleep(400); return page.evaluate(() => ({ open: document.querySelector("#perf-export-dialog").open,
-      dialog: document.querySelector("#perf-export-message").textContent, about: document.querySelector("#perf-message").textContent })); };
+    const save = async () => { await loc("#report-save").click(); await sleep(400); return page.evaluate(() => ({ open: !document.querySelector("#report-content").hidden,
+      dialog: document.querySelector("#save-feedback").textContent, about: document.querySelector("#perf-message").textContent })); };
     const cancel = await save(), failed = await save();
     await shot("perf-export-failed");
+    await loc("#report-cancel").click(); await loc("#perf-export").click();
     const saved = await save();
-    check(cancel.open && cancel.dialog === "Nothing was saved." && !cancel.about.includes("saved."), `Cancel did not say nothing was saved: ${JSON.stringify(cancel)}`);
-    check(failed.open && failed.dialog === "The performance report was not saved." && !failed.about.includes("Performance report saved"), `A failed save claimed success: ${JSON.stringify(failed)}`);
-    check(!saved.open && saved.about === "Performance report saved.", `A stubbed successful save was not confirmed: ${JSON.stringify(saved)}`);
+    check(cancel.open && cancel.dialog === "Save cancelled. No file was saved." && !cancel.about.includes("saved."), `Cancel did not say nothing was saved: ${JSON.stringify(cancel)}`);
+    check(failed.open && failed.dialog.includes("The performance report was not saved.") && !failed.about.includes("Performance report saved"), `A failed save claimed success: ${JSON.stringify(failed)}`);
+    check(!saved.open && saved.about === "Performance report saved on this computer.", `A stubbed successful save was not confirmed: ${JSON.stringify(saved)}`);
     report.performance.export = { previewMessage: preview[1], cancel, failed, saved };
   } finally { await page.unroute("**/api/performance/export", stub); }
 
@@ -180,11 +192,11 @@ export async function performanceChecks({ page, cdp, root, shot, check, report, 
   let clears = 0; const count = request => { if (request.url().endsWith("/api/performance/clear")) clears++; };
   page.on("request", count);
   try {
-    await loc("#perf-clear").click(); await loc("#perf-clear-dialog[open]").waitFor(); await shot("perf-clear-confirm");
-    await loc("#perf-clear-dialog [data-cmd=close]").click(); await loc("#perf-clear-dialog").waitFor({ state: "hidden" });
+    await loc("#perf-clear").click(); await loc('#report-content[data-report="clear"]').waitFor(); await shot("perf-clear-confirm");
+    await loc("#report-cancel").click(); await loc("#report-content").waitFor({ state: "hidden" });
     check(clears === 0, "Cancelling Clear saved measurements still cleared");
     const beforeFiles = await list(), beforePrefs = (await fetchJson("board")).preferences, clickedAt = Date.now();
-    await loc("#perf-clear").click(); await loc("#perf-clear-confirm").click();
+    await loc("#perf-clear").click(); await loc("#report-save").click();
     await page.waitForFunction(() => document.querySelector("#perf-message")?.textContent === "Saved measurements cleared.", null, { timeout: 8000 });
     const afterFiles = await list(), afterPrefs = (await fetchJson("board")).preferences;
     const older = afterFiles.filter(f => /^perf-\d{13}-/.test(f) && Number(f.slice(5, 18)) < clickedAt);

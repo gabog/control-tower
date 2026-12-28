@@ -1,25 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
+import { join } from "node:path";
+import { settingsFile } from "../watch-sessions/settings.mjs";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
 
-test("a reader that exits during startup reports the cause once and quits", { skip: process.platform !== "win32", timeout: 5000 }, async t => {
+test("a saved dump opt-in precedes the window and the reader's startup failure survives Quit exactly once", { skip: process.platform !== "win32", timeout: 5000 }, async t => {
     const root = await nativeFixture(t), errors = [], noop = () => {};
-    let quit = 0;
-    const reader = new EventEmitter(), ready = Promise.withResolvers();
-    const app = Object.assign(new EventEmitter(), { setName: noop, setAppUserModelId: noop, setPath: noop,
-        getPath: () => root, getApplicationNameForProtocol: () => "", requestSingleInstanceLock: () => true,
-        whenReady: async () => {}, getVersion: () => "0.1.6", quit() { quit++; } });
-    globalThis.startupFixture = { app, startWorker() { ready.resolve(); return reader; }, powerMonitor: new EventEmitter(), dialog: { showErrorBox: (...args) => errors.push(args) } };
+    const dataDir = join(root, "board"), logs = join(root, "logs");
+    await mkdir(dataDir);
+    const { settingsPath } = await settingsFile({ dataDir, desktopDb: process.env.CONTROL_TOWER_DESKTOP_DB });
+    await writeFile(settingsPath, JSON.stringify({ preferences: { keepCrashDumps: true, recordPerformance: false } }));
+    const reader = new EventEmitter(), ready = Promise.withResolvers(), initialized = Promise.withResolvers();
+    const consent = Promise.withResolvers(), quit = Promise.withResolvers(), paths = {};
+    const app = Object.assign(new EventEmitter(), { setName: noop, setAppUserModelId: noop, setPath(key, path) { paths[key] = path; },
+        getPath: key => key === "logs" ? logs : root, getApplicationNameForProtocol: () => "", requestSingleInstanceLock: () => true,
+        whenReady: () => initialized.promise, getVersion: () => "0.1.6", quit() {
+            let prevented = false;
+            app.emit("before-quit", { preventDefault() { prevented = true; } });
+            if (!prevented) quit.resolve();
+        } });
+    globalThis.startupFixture = { app, startWorker() { ready.resolve(); return reader; }, powerMonitor: new EventEmitter(),
+        crashReporter: { start: consent.resolve }, dialog: { showErrorBox: (...args) => errors.push(args) } };
     const hooks = registerHooks({ resolve(specifier, ctx, next) {
-        const names = specifier === "electron" ? "app,BrowserWindow,clipboard,dialog,Menu,nativeImage,nativeTheme,Notification,powerMonitor,screen,session,shell,Tray,WebContentsView" :
+        const names = specifier === "electron" ? "app,BrowserWindow,clipboard,crashReporter,dialog,Menu,nativeImage,nativeTheme,Notification,powerMonitor,screen,session,shell,Tray,WebContentsView" :
             specifier === "./start-worker.mjs" ? "startWorker" : null;
         return names ? { shortCircuit: true, url: `data:text/javascript,export const {${names}}=globalThis.startupFixture` } : next(specifier, ctx);
     } });
     t.after(() => { hooks.deregister(); delete globalThis.startupFixture; });
     const outputs = [process.stdout, process.stderr], before = outputs.map(stream => stream.listeners("error"));
-    await import("./main.mjs"); await ready.promise;
+    await import("./main.mjs");
+    assert.deepEqual(await consent.promise, { uploadToServer: false });
+    assert.equal(paths.crashDumps, join(root, "problem-dumps"));
+    initialized.resolve(); await ready.promise;
     for (const [index, stream] of outputs.entries()) {
         await t.test(`${index ? "stderr" : "stdout"} ignores only a closed pipe`, () => {
             const handlers = stream.listeners("error").filter(fn => !before[index].includes(fn));
@@ -32,6 +47,11 @@ test("a reader that exits during startup reports the cause once and quits", { sk
         });
     }
     reader.emit("exit", 7); reader.emit("error", Error("secondary"));
+    await quit.promise;
     assert.deepEqual(errors, [["Control Tower could not start", "The session reader stopped unexpectedly (exit code 7)."]]);
-    assert.equal(quit, 1);
+    const directory = join(logs, "problems"), files = await readdir(directory);
+    assert.equal(files.length, 1);
+    const entry = JSON.parse(await readFile(join(directory, files[0]), "utf8"));
+    assert.deepEqual([entry.kind, entry.stage, entry.exitCode, entry.startupFinished, entry.performance],
+        ["reader-exit", "start-session-reader", 7, false, "off"]);
 });

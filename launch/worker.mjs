@@ -11,6 +11,8 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import os from "node:os";
 import { createRecorder, runContext, threadLoad } from "./performance.mjs";
+import { troubleshooting } from "./troubleshooting.mjs";
+import { errorFacts } from "../board/problem-record.js";
 
 // Reads sessions and serves the board away from the main process, so the window stays responsive while a scan runs.
 // It also owns performance recording (docs/ux/performance.md): aggregation and storage live here, apart from board publication.
@@ -47,7 +49,9 @@ const readyPulls = createReadyPulls({ host: pullHost, extraHost: env.CONTROL_TOW
 const options = { ...paths, readPullState: pullUpdates?.read, getReadyPulls: readyPulls.get, getPullStatus: cards => readyPulls.status(pullUpdates?.status(cards)), timing,
     log: message => console.warn(message) };
 const load = threadLoad("worker");
-const recorder = createRecorder({ dir: join(dirname(dataDir), "performance"), post, heap: load.heap, util: load.util,
+const performanceDir = join(dirname(dataDir), "performance");
+const problems = troubleshooting({ ask, directory: performanceDir });
+const recorder = createRecorder({ dir: performanceDir, post: message => post({ ...message, run: recorder.run }), heap: load.heap, util: load.util,
     context: runContext({ build: workerData.build, os: os.release(), logical: os.availableParallelism(), memoryBytes: os.totalmem(), source: env.CONTROL_TOWER_USER_DATA ? "fixture" : "ordinary" }),
     // The startup scan reads options.measure; later changes wait for the first scan and then reach the monitor in order.
     attach: fn => { options.measure = fn; monitor?.setMeasure(fn).catch(() => {}); readyPulls.setMeasure(fn); },
@@ -56,9 +60,10 @@ post({ type: "frame", theme, quitOnClose });
 // Recording must be set up before the first scan starts so the startup scan is measured; off takes the original path.
 if (recording) await recorder.start(true).catch(() => {}); else recorder.start(false).catch(() => {});
 monitor = startMonitor(options, { theme });
+let recordProblems = workerData.recordProblems;
 if (process.platform === "win32") watchAlerts(monitor, notice => post({ type: "alert", ...notice }));
 monitor.subscribe(board => {
-    // A Board menu timing change reaches the folder check and both pull request readers without a restart.
+    // Changing Session timing updates the folder check and both pull request readers without a restart.
     if (board.timing && board.timing !== timing && ["pullLifetime", "pullRetry", "reconcileEvery"].some(key => board.timing[key] !== timing[key])) {
         timing = board.timing; actions.setTiming(timing); pullUpdates?.setTiming(timing); readyPulls.setLifetime(timing.pullLifetime);
         // The board was built before the readers changed, so rebuild it once to show the new pull request status.
@@ -66,14 +71,20 @@ monitor.subscribe(board => {
     }
     const record = board.preferences?.recordPerformance !== false;
     if (record !== recording) { recording = record; recorder.setRecording(record).catch(() => {}); }
+    if (board.preferences.recordProblems !== recordProblems) {
+        recordProblems = board.preferences.recordProblems;
+        post({ type: "recordProblems", on: recordProblems });
+    }
     if (quitOnClose === board.preferences.quitOnClose) return;
     quitOnClose = board.preferences.quitOnClose;
     post({ type: "closePreference", quitOnClose });
 });
-const serving = startServer({ monitor, actions, readyPulls, pullHost, native: nativeSettings(monitor, ask),
+const serving = startServer({ monitor, actions, readyPulls, pullHost, native: nativeSettings(monitor, ask), problems,
+    onCleared: () => post({ type: "perfRecording", on: recorder.recording, run: recorder.run }),
     measurements: recorder, savePerformance: text => ask("savePerformance", { text }), onTheme: chosen => post({ type: "theme", theme: chosen }) });
-monitor.ready.then(() => post({ type: "loaded" }), error => post({ type: "failed", message: error.message }));
-serving.then(server => { if (!stopping) post({ type: "ready", url: server.url }); }, error => post({ type: "failed", message: error.message }));
+const failed = (stage, error) => post({ type: "failed", stage, message: error.message, facts: errorFacts(error, new URL("../", import.meta.url).href) });
+monitor.ready.then(() => post({ type: "loaded" }), error => failed("read-sessions", error));
+serving.then(server => { if (!stopping) post({ type: "ready", url: server.url }); }, error => failed("start-server", error));
 
 function stop() {
     return stopping ??= (async () => {

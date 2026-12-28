@@ -73,7 +73,7 @@ export function timingText(timing) {
   return ["Session changes normally appear automatically after Copilot saves them.",
     `Control Tower checks for missed session changes ${every(t.reconcileEvery)} and rereads all session records ${every(t.fullReread)}.`,
     `Pull request results are kept for up to ${span(t.pullLifetime)} before another check. Check again requests a full session read and new pull request checks.`,
-    "Change these times in Board menu > Session timing > Advanced. The panel shows your saved values. A successful read does not prove that Copilot has saved every recent change."];
+    "Change these times in Settings > Session timing > Advanced. The panel shows your saved values. A successful read does not prove that Copilot has saved every recent change."];
 }
 
 function sessionKeyOf(b) {

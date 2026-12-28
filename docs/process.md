@@ -14,7 +14,7 @@ This file covers how work is agreed with Gabo, what needs his OK, and how change
 - Keep a running list of everything he asked for in a session and check it before saying anything is done. Nothing on it is dropped unless he says so: "you don't get to leave anything out, I tell you what to leave out".
 - When answers get buried in a long session, give one summary of every request and where each stands.
 - Ask him only when a decision is really his. Choices his requests leave open are made, written down with the reason, and reported.
-- Write the documentation as the work happens: the issue, the style guide topic and this repository's documents change in the same change as the code.
+- Check documentation on every pull request, not just when the screen changes. Update [product requirements](../PRODUCT.md), [design](../DESIGN.md), [architecture](../ARCHITECTURE.md), affected Markdown, diagrams and samples in the same change as the code. Render changed Mermaid diagrams and inspect the result. List the documents in the pull request. Keep the issue and the style guide topic in step.
 - Watch long runs (builds, benchmarks, helper sessions) for stalls. When one stops making progress, say so at once, with the last finished step and what happens next. This rule came from overnight work during 0.1.6 where Gabo had to ask several times whether the work was still moving.
 - Start each issue, or any larger piece of work, in a new session that works from these documents and the GitHub issues, not from an old conversation. A long session is summarized again and again, and each summary loses details. Before a session ends, write anything the next session needs into these documents or an issue.
 
@@ -38,7 +38,7 @@ This file covers how work is agreed with Gabo, what needs his OK, and how change
 - Every change to the screen in an issue has a mockup, in all three themes (Light, Dark and Cool Breeze), showing errors and warnings as well as the normal state. Motion is shown as a GIF at normal speed. Mockups use made-up names only (the location Sample.Workshop and the person Kit), carry a "not built" label, and long pages get a generated Contents list.
 - An approved mockup is part of the requirement, not an illustration. Every visible detail in it (icons, marks, states, wording and placement) must be built unless Gabo removes it. When an issue's text and an approved mockup disagree, stop and ask Gabo; neither one wins on its own. Keep approved mockups in the repository, for example in `docs/ux/assets/`, so they outlive the session that made them.
 - This rule comes from a miss found after 0.1.6. The mockup reviewed on 24 November 2026 showed approvals and checks as icons and an "In review" mark on session cards. The 0.1.3 build brief described those cards only in words and said mockups count last when sources disagree, so neither detail was built ([issue 7](https://github.com/gabog/control-tower/issues/7)).
-- Mockups follow the app's real layout rules: the header changes at 760 and 560 pixels wide, the window is at least 450 by 420 pixels, and keyboard focus returns to where it was after a dialog closes.
+- Mockups follow the app's real layout rules: the header changes at 760 and 560 pixels wide, [Settings](ux/settings.md) switches to one pane below 656 pixels, the window is at least 450 by 420 pixels, and keyboard focus returns to the opener after a page or dialog closes.
 - Design reviews are HTML pages: for each issue, a picture, the proposed fix and our recommendation, with the calls Gabo must make highlighted.
 
 ## Building in a child session
@@ -71,7 +71,7 @@ Run the Impeccable design skill's critique on every change to the screen, withou
 - Tests write to the folder named by the `CONTROL_TOWER_TEST_SCRATCH` environment variable, or to `watch-sessions/.test-work` when it is not set. The app refuses a settings folder inside Copilot's own data folder, so a scratch folder there makes tests fail.
 - Window, data and timing checks use the [synthetic pilot](../test/pilot/README.md) with made-up sessions, never a real profile.
 - Pilot waits that proved reliable: after Escape, wait for the dialog's close event; under Full motion, wait for the cards to settle before dragging a pinned card; allow up to 1 second for Filters to close.
-- The About check saves the performance recording setting off and on first, and fails if About ever shows null, undefined or NaN.
+- The About check saves the performance recording setting off and on, and fails if About ever shows null, undefined or NaN. Exercise troubleshooting separately: a simulated Save, recovery or crash is not evidence that the native operation works.
 - Checks that copy text put the clipboard back afterwards.
 - Do not call the Azure DevOps command line from tests or helpers: it can open a sign-in window even for a read.
 

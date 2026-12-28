@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import { appendFile, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { errorFacts, validBoardProblem } from "../board/problem-record.js";
+import { settingsFile } from "../watch-sessions/settings.mjs";
+import { updatePreferences, preferences } from "../watch-sessions/preferences.mjs";
+import { createDiagnostics, problemContract, pruneDumps, savedRecordingChoices, startDumps, validProblem } from "./diagnostics.mjs";
+import { nativeFixture } from "./native-fixture.test-support.mjs";
+import { nameCrashHelper, packagedFiles } from "./package-files.mjs";
+
+const day = 86400000, now = Date.UTC(2026, 11, 28, 15);
+const fail = { kind: "startup-error", stage: "open-window", process: "main", code: "EACCES" };
+async function fixture(t) {
+    const root = await nativeFixture(t), directory = join(root, "problems");
+    const time = { now };
+    const start = () => {
+        const log = createDiagnostics({ directory, version: "0.1.7", clock: () => time.now, monotonic: () => time.now });
+        log.setRecording(true);
+        return log;
+    };
+    const files = async () => (await readdir(directory)).filter(name => name.endsWith(".jsonl")).sort();
+    const records = async () => (await readFile(join(directory, (await files()).at(-1)), "utf8")).trim().split("\n").map(JSON.parse);
+    return { directory, root, time, start, files, records };
+}
+
+test("only known app frames survive a hostile error, and the exported event never carries its stack", async t => {
+    const f = await fixture(t), log = f.start(), root = new URL("../", import.meta.url).href;
+    const error = { name: "TypeError", message: "private title", code: "EACCES",
+        stack: `TypeError: private title\n    at run (${root}launch/main.mjs:24:1)\n    at async ${root}launch/main.mjs:52:7\n    at C:\\Users\\private\\app.js:28:6\n    at ${root}launch/private.mjs:7:1` };
+    log.failure("startup-error", "main", error);
+    const result = await log.latest(), [saved] = await f.records();
+    assert.deepEqual(saved.frames, [{ file: "main.mjs", line: 24 }, { file: "main.mjs", line: 52 }]);
+    assert.equal(saved.category, "type-error");
+    assert.equal(result.latest.code, "EACCES");
+    assert.doesNotMatch(JSON.stringify(saved), /private|Users|file:|message/);
+    assert.doesNotMatch(JSON.stringify(result.problemRecords), /frames|stack|main\.mjs|launch|run/);
+    const boardRoot = "http://127.0.0.1:3001/example/";
+    const facts = errorFacts({ name: "private", code: "private", stack: `Error\n    at ${boardRoot}app.js:5:1\n    at ${boardRoot}other/app.js:6:2` }, boardRoot, true);
+    assert.deepEqual(facts, { category: "error", frames: [{ file: "app.js", line: 5 }] });
+    assert.ok(validBoardProblem({ kind: "board-rejection", ...facts }));
+    assert.deepEqual(errorFacts({ get stack() { throw new Error("private"); } }, root), { category: "error" });
+    assert.ok(!log.record({ ...fail, message: "private" }));
+    for (const patch of [{ path: "private" }, { title: "private" }, { category: "private" }, { code: "private" },
+        { frames: [{ file: "main.mjs", line: -1 }] }, { frames: [{ file: "other.mjs", line: 2 }] },
+        { run: "private" }, { app: { ...saved.app, path: "private" } }, { observedAtUtc: "yesterday" }, { reason: "private" }])
+        assert.equal(validProblem({ ...saved, ...patch }), false, JSON.stringify(patch));
+});
+
+test("every packaged app module leaves a short file and line entry, never its directory", async () => {
+    const root = new URL("../", import.meta.url);
+    for (const path of await packagedFiles(fileURLToPath(root))) {
+        if (!/\.m?js$/.test(path)) continue;
+        const board = path.startsWith("board/");
+        const stack = `Error\n    at start (${root.href}${path}:29:11)`;
+        const reduced = errorFacts({ stack }, board ? new URL("board/", root).href : root.href, board);
+        assert.deepEqual(reduced.frames, [{ file: path.split("/").at(-1), line: 29 }], path);
+    }
+});
+
+test("freezes keep their original time across recovery, sleep, opt-out and missing recovery", async t => {
+    const f = await fixture(t), log = f.start();
+    log.setStage("running");
+    log.freeze(); f.time.now += 6500; log.freeze();
+    assert.equal((await log.latest()).latest.outcome, "recovery-not-recorded");
+    log.resume(); log.resume();
+    const result = await log.latest();
+    assert.equal(result.problemRecords.length, 1);
+    assert.deepEqual(result.latest, { kind: "board-freeze", process: "board", stage: "running", observedAtUtc: new Date(now).toISOString(),
+        durationMs: 6500, outcome: "recovered" });
+    f.time.now++; log.freeze(); log.interrupt(); f.time.now += day; log.resume();
+    assert.equal((await log.latest()).latest.durationMs, undefined);
+    log.freeze(); log.setRecording(false); log.resume(); log.exited("board", { reason: "crashed" });
+    await log.flush();
+    assert.equal((await f.records()).length, 4);
+    log.setRecording(true); log.exited("helper", { reason: "clean-exit" }); log.exited("graphics", { reason: "oom", exitCode: -1 });
+    assert.equal((await log.latest()).latest.reason, "oom");
+    assert.equal((await f.records()).length, 5);
+});
+
+test("two freezes in the same millisecond survive a read and cleanup between writes", async t => {
+    const f = await fixture(t), log = f.start();
+    log.freeze();
+    const whileFrozen = log.latest();
+    log.interrupt();
+    const cleanup = log.prune();
+    log.freeze();
+    f.time.now += 57; log.resume();
+    assert.equal((await whileFrozen).latest.outcome, "recovery-not-recorded");
+    await cleanup;
+    await log.flush();
+    const { problemRecords } = await f.start().latest();
+    assert.deepEqual(problemRecords.map(r => [r.outcome, r.durationMs]), [["recovered", 57], ["recovery-not-recorded", undefined]]);
+    assert.ok(problemRecords.every(r => !Object.hasOwn(r, "freezeId")));
+    const [first, second, end] = await f.records();
+    assert.notEqual(first.freezeId, second.freezeId);
+    assert.equal(second.freezeId, end.freezeId);
+});
+
+test("a new launch excludes unrelated records, keeps 20 nearby and ignores torn or malformed lines", async t => {
+    const f = await fixture(t), prior = f.start();
+    prior.record(fail); await prior.flush();
+    await appendFile(join(f.directory, (await f.files())[0]), '{"message":"private');
+    const current = f.start();
+    current.record({ kind: "board-error", process: "board" });
+    f.time.now += 301000;
+    for (let i = 0; i < 22; i++) current.record({ kind: "board-rejection", process: "board" });
+    current.exited("board", { reason: "crashed", exitCode: 11 });
+    current.record({ kind: "board-error", process: "board" });
+    await current.flush();
+    const result = await f.start().latest();
+    assert.equal(result.incomplete, true);
+    assert.equal(result.latest.kind, "process-exit");
+    assert.equal(result.problemRecords.length, 20);
+    assert.equal(result.omittedProblemRecords, 4);
+    assert.equal(result.problemRecords.some(r => r.kind === "startup-error"), false);
+    assert.doesNotMatch(JSON.stringify(result), /private/);
+});
+
+test("limits keep at most five 1 MB files, age them out while off and do not touch unrelated files", async t => {
+    const f = await fixture(t), log = f.start();
+    log.setRecording(false);
+    assert.equal(log.record(fail), false);
+    assert.equal((await log.latest()).latest, null);
+    await assert.rejects(stat(f.directory), { code: "ENOENT" });
+    await mkdir(f.directory);
+    await writeFile(join(f.directory, "mine.txt"), "keep");
+    const names = Array.from({ length: 5 }, (_, i) => `problems-${now - 5 + i}.jsonl`);
+    for (const name of names) await writeFile(join(f.directory, name), " ".repeat(1000000));
+    log.setRecording(true); log.record(fail); await log.flush();
+    assert.deepEqual(await f.files(), [...names.slice(1), `problems-${now}.jsonl`]);
+    assert.equal((await log.latest()).latest.stage, "open-window");
+    f.time.now += day * 14;
+    log.setRecording(false); await log.prune();
+    assert.deepEqual(await readdir(f.directory), ["mine.txt"]);
+});
+
+test("a failed write is visible and bounded without blocking subsequent monitoring", async t => {
+    const f = await fixture(t), log = f.start();
+    await writeFile(f.directory, "not a folder");
+    log.record(fail); await log.flush();
+    await assert.rejects(log.latest());
+    const other = f.start();
+    other.setRecording(false);
+    other.freeze(); other.failure("app-error", "main", new Error("private"));
+    assert.equal(other.pending, false);
+});
+
+test("retry after a temporary read failure distinguishes an empty log from lost records", async t => {
+    const f = await fixture(t), log = f.start();
+    await writeFile(f.directory, "temporarily unavailable");
+    await assert.rejects(log.latest(), /not a directory/);
+    await rm(f.directory);
+    assert.deepEqual(await log.latest(), { latest: null, incomplete: false });
+});
+
+test("the two choices survive independently and the native reporter never gets an upload destination", async t => {
+    const f = await fixture(t), dataDir = join(f.root, "board");
+    await mkdir(dataDir);
+    const { settingsPath } = await settingsFile({ dataDir, home: process.env.COPILOT_HOME, desktopDb: process.env.CONTROL_TOWER_DESKTOP_DB });
+    assert.deepEqual(await savedRecordingChoices(dataDir), { recordProblems: true, keepCrashDumps: false, recordPerformance: true });
+    const chosen = updatePreferences(preferences, { recordProblems: false, keepCrashDumps: true, recordPerformance: false });
+    await writeFile(settingsPath, JSON.stringify({ preferences: chosen }));
+    assert.deepEqual(await savedRecordingChoices(dataDir), { recordProblems: false, keepCrashDumps: true, recordPerformance: false });
+    for (const key of ["keepCrashDumps", "recordProblems"]) assert.throws(() => updatePreferences(chosen, { [key]: "yes" }));
+    await writeFile(settingsPath, "{");
+    await assert.rejects(savedRecordingChoices(dataDir), SyntaxError);
+    const dir = join(f.root, "dumps"), calls = [];
+    await startDumps({ setPath: (...args) => calls.push(args) }, { start: options => calls.push(options) }, dir);
+    assert.deepEqual(calls, [["crashDumps", dir], { uploadToServer: false }]);
+    assert.ok((await stat(dir)).isDirectory());
+});
+
+test("native dumps are pruned separately across crash storage folders; Windows helper follows the executable", async t => {
+    const { root } = await fixture(t);
+    const dir = join(root, "reports");
+    await mkdir(dir);
+    for (let i = 0; i < 7; i++) {
+        const file = join(i === 0 ? root : dir, `example-${i}.dmp`);
+        await writeFile(file, "fictional memory");
+        const date = new Date(now - (i === 6 ? 15 : i) * day);
+        await utimes(file, date, date);
+    }
+    await writeFile(join(dir, "metadata"), "keep");
+    await pruneDumps(root, now);
+    assert.deepEqual((await readdir(dir)).sort(), ["example-1.dmp", "example-2.dmp", "example-3.dmp", "example-4.dmp", "metadata"]);
+    await nameCrashHelper(root, "Control Tower");
+    await writeFile(join(root, "electron_wer.dll"), "fixture");
+    await nameCrashHelper(root, "Control Tower");
+    assert.equal(await readFile(join(root, "Control Tower_wer.dll"), "utf8"), "fixture");
+});
+
+test("every local record field and event is listed in the diagnostic contract", async t => {
+    const doc = await readFile(new URL("../docs/diagnostics.md", import.meta.url), "utf8");
+    for (const key of Object.values(problemContract).flat()) assert.ok(doc.includes(`\`${key}\``), `Undocumented ${key}`);
+    const f = await fixture(t), log = f.start();
+    log.record({ ...fail, category: "error", frames: [{ file: "main.mjs", line: 12 }] });
+    log.freeze(); f.time.now++; log.resume();
+    log.exited("graphics", { reason: "oom", exitCode: 1 });
+    await log.flush();
+    function checkFields(record) {
+        if (Array.isArray(record)) return record.forEach(checkFields);
+        if (!record || typeof record !== "object") return;
+        for (const [key, value] of Object.entries(record)) {
+            assert.ok(doc.includes(`\`${key}\``), `Undocumented saved field ${key}`);
+            checkFields(value);
+        }
+    }
+    checkFields(await f.records());
+});

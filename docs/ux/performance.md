@@ -26,7 +26,7 @@ The current app has last-scan times and startup drawing marks, plus a separate m
 
 ### Processor and memory
 
-The Processor use tile says "100% means one processor fully busy". Several processors can work at once, so a value above 100% is valid.
+The first tile says **Control Tower CPU use** and **Relative to one logical processor, not the whole computer**. It covers the Control Tower processes measured by Electron, not Copilot or other applications. A value of 100% represents one fully busy logical processor. Several can work at once, so values above 100% are valid. The tile adds the average for each process over its own valid samples. It is not a total number of CPU seconds: processes may have been measured for different lengths of time.
 
 Use Electron's `app.getAppMetrics()` from one sampler only. Identify a process internally by process ID and creation time, because operating systems reuse IDs. Store and export a role and run-local ordinal, not the operating-system ID or arbitrary process name.
 
@@ -70,7 +70,7 @@ Record aggregate workload counts: known sessions, scanned sessions, displayed/fi
 
 ## About and report behavior
 
-Use **Board menu > About > Performance on this computer**, without adding a title-bar indicator or changing Live's meaning. Preserve About's existing version and database information and the Settings dialog's fixed header and navigation. Follow the existing themes, typography, focus and tooltip rules; review the actual layout before implementation.
+Use **Settings > About Control Tower > Performance on this computer**, without adding a title-bar indicator or changing Live's meaning. The [Settings page](settings.md) keeps the heading and Close in place. Performance follows Troubleshooting, Copilot app records and Board updates. Review and Clear each replace the detail pane until the person confirms or cancels. Return focus to the button that opened that step.
 
 The overview shows processor use, memory, slowest measured reader/render/search work, last measurement time, observation window and coverage. Default to the last 5 minutes of the current window state, showing the actual shorter duration when necessary. Label older data with its version and date; never combine app versions or window states into one headline.
 
@@ -87,6 +87,8 @@ Use these states and actions:
 - **Export performance report:** include all retained intervals for the current build, with runs and window states kept separate, not just About's last 5 minutes. First show the exact allowed fields, time range, version, coverage and local summary to be saved. Confirming opens the native Save dialog and saves one versioned JSON report. Cancelling writes nothing. Sharing remains a separate user action. A write failure stays visible and reports no success.
 - **Clear saved measurements:** confirm deletion of performance records only. Only the final Clear measurements button uses the failure colour, with system button colours in high contrast. Cancel and Escape return to the opening button. Suspend the writer, clear queued and saved measurements and current aggregates, and start a fresh measurement window if recording is on. Keep preferences and all Copilot records unchanged. Failed deletion is explicit, never a false cleared state.
 - **Pressed buttons:** Clear measurements and Choose save location keep their label colours while the mouse button or Space is held. In high contrast both use system button colours.
+
+**Troubleshooting is a separate report.** It reads only [nearby saved intervals](../diagnostics.md#reviewed-report) for the problem's build and recording run. It never ends the current interval, changes a recording choice, starts a second collector or adds problem records to the Performance export. Turning recording back on or clearing measurements creates a different run. The earlier problem must never pick up that new run's samples. Clearing measurements discards the troubleshooting preview but keeps problem logs, dumps and files saved by the user.
 
 Keep controls usable by keyboard in narrow and short windows. Do not announce every changing sample through a screen reader. Update only the visible Performance section, no faster than the resource cadence; telemetry must not publish the whole board, reset focus/scroll or wake a hidden renderer to draw itself.
 
@@ -109,10 +111,11 @@ Keep the existing folder layout. Add one bounded local collector/writer, `launch
 - `watch-sessions/events.mjs`, `watch-sessions/stores.mjs`, `watch-sessions/message-search.mjs`: actual reads, parse/query duration and search outcomes.
 - `watch-sessions/preferences.mjs`: persisted recording choice, validated through the existing preference path; date the new flag when implemented. Off bypasses collection as described above.
 - `open-session/ready-pulls.mjs`: existing host-discovery and batch timing/outcomes, without new queries.
-- `board/app.js`, `board/view.html`: About behavior, startup/update/interaction timings and bounded renderer observations; existing `board/styles.css` tokens remain the visual authority, with no new style promised here.
+- `board/app.js`, `board/view.html`: About content, startup/update/interaction timings and bounded renderer observations. `board/settings.js` and `board/settings.css` provide navigation and report review.
+- `launch/troubleshooting.mjs`: reads saved measurements and selects permitted numbers for the problem report. The run identifier stays internal to this match.
 - `launch/package-files.mjs`: include the new runtime collector explicitly and continue excluding measurement data, tests and reports.
 
-Each file above carries a source comment naming its part of this contract. `board/performance-view.js` turns a summary into the About copy, so the "Not available" and historical rules are tested without a window.
+`board/performance-view.js` turns a summary into the About copy, so the "Not available" and historical rules are tested without a window.
 
 ## Acceptance and future decisions
 
@@ -129,6 +132,12 @@ Each file above carries a source comment naming its part of this contract. `boar
 Earlier processor, scroll, click and freshness targets remain comparison references, not measured promises or a restored colleague pilot. Keep the report's baseline fixed after it is shared; future versions use the same definitions and workload, or explicitly explain why the comparison is not equivalent.
 
 ## Review record
+
+**28 December 2026, proposed CPU wording.** Gabo approved naming Control Tower and stating the scale below the percentage. The design review scored the sample 31/40. The explanation wrapped without clipping, including at the two-pane boundary. The review asked for the earlier wording to be replaced in the current guides and checks. The detector found only the three existing [pinned status borders](pinned.md#review-record).
+
+**28 December 2026, finished CPU wording.** The independent design review scored the tile 32/40. It matched the approved wording and line breaks, including the last word on its own line at 656 px. The detector reported only the same pinned status borders. The source recheck covered 1280, 656, 650 and 450 px in all three themes. The text stayed inside the tile. After clearing, the tile said Not available instead of zero. The [Windows app comparison](settings.md#review-record) also checked the label and explanation with measured values at 1280 and 450 px in each theme. The measurement and calculation are unchanged.
+
+**28 December 2026.** See [Settings and About](settings.md#review-record) for the full-page review and confirmation steps.
 
 **21 December 2026, finished pressed buttons.** Gabo approved correcting both confirmation labels. [Reviewer A](cards.md#review-record) found no new problem and Reviewer B flagged only the approved shortcut borders. In the Windows app across three themes and both sizes, computed contrast at rest, on hover, with Space held and with the mouse button down was at least 6.51:1 for Clear measurements and 5:1 for Choose save location. Both used system button text at 21:1 in emulated forced colours.
 

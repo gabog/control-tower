@@ -69,11 +69,25 @@ test("the worker serves the board, asks the main process to copy, passes on a re
 
     const timed = await post("api/timing", { pullLifetime: 600000 });
     assert.deepEqual([timed.status, (await (await fetch(url + "api/board")).json()).pullStatus.lifetime], [200, 600000],
-        "a Board menu change reaches the pull request reader without a restart");
+        "a Settings change reaches the pull request reader without a restart");
     assert.equal((await post("api/timing", { pullLifetime: 1 })).status, 400);
     assert.equal((await (await fetch(url + "api/board")).json()).timing.pullLifetime, 600000, "a rejected value keeps the saved one");
     assert.equal((await post("api/theme", { theme: "light" })).status, 200);
     assert.deepEqual(await next("theme"), { type: "theme", theme: "light" });
+    await t.test("the worker separates the problem switch from performance and renews the internal run after clearing", async () => {
+        assert.equal((await next("recordProblems")).on, true);
+        const initial = await next("perfRecording");
+        assert.ok(initial.on && initial.run);
+        const saved = await (await post("api/preferences", { recordProblems: false, keepCrashDumps: true })).json();
+        assert.equal((await next("recordProblems")).on, false);
+        assert.deepEqual([saved.preferences.recordPerformance, saved.preferences.keepCrashDumps], [true, true]);
+        assert.equal((await post("api/performance/clear", {})).status, 200);
+        const changed = await next("perfRecording");
+        assert.ok(changed.on && changed.run && changed.run !== initial.run);
+        const request = post("api/problems/latest", {}), read = await next("problemRecords");
+        worker.postMessage({ type: "reply", id: read.id, value: { latest: null, recording: false, dumpsActive: false, run: changed.run } });
+        assert.deepEqual(await (await request).json(), { latest: null, recording: false, dumpsActive: false });
+    });
     worker.postMessage({ type: "stop" });
     await next("stopped");
     assert.deepEqual(heard.filter(message => message.type === "failed"), []);

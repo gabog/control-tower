@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { appId, buildInstaller } from "./installer.mjs";
-import { packagedFiles } from "./package-files.mjs";
+import { nameCrashHelper, packagedFiles } from "./package-files.mjs";
 import { withRenameRetries } from "./rename-retry.mjs";
 
 const exec = promisify(execFile), root = fileURLToPath(new URL("../", import.meta.url));
@@ -26,6 +26,7 @@ try {
         name: meta.productName, executableName: meta.productName, electronVersion: meta.devDependencies.electron, appVersion: meta.version,
         icon: join(root, "launch", "assets", `control-tower.${target === "win32" ? "ico" : "icns"}`),
         appBundleId: appId, asar: true, prune: false, overwrite: true }));
+    if (target === "win32") await nameCrashHelper(bundle, meta.productName);
     const zip = join(output, `Control-Tower-${meta.version}-${target === "win32" ? "Windows" : "macOS"}-${arch}.zip`);
     if (target === "darwin") await exec("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", join(bundle, "Control Tower.app"), zip]);
     else await exec("tar.exe", ["-a", "-cf", zip, "-C", dirname(bundle), basename(bundle)]);

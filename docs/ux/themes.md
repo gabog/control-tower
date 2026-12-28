@@ -14,10 +14,9 @@ Gabo asked for light, dark and Cool Breeze themes. A complete palette per theme,
 
 - Every new color is added to all three themes at once, by name.
 - Every mockup and screenshot is checked in all three themes before it is shown.
-- Translucent cards and soft highlights give depth. Backdrop blur is only for the menu and palette, not for scrolling cards.
-- In Appearance, each theme button shows a miniature board in that theme's own colors. Changing the current theme must not recolor the other previews. The selected button has a visible outline and a pressed state for screen readers.
-- Switching between Appearance and another Settings section never moves the title, close button or category list. The Board menu's height follows the selected section; on shorter screens, only the selected section's content scrolls.
-- The Board menu starts 13 px below the window top and can extend to 13 px above the bottom. At 540 px wide and narrower, the categories stay above the selected section in three columns. [Settings fits its content](assets/settings-fits-content-2026-12-21.html) shows all six sections, the warning and error states, and the approved dimensions.
+- Translucent cards and soft highlights give depth. Reserve blur for floating controls. [Settings](settings.md) uses opaque backgrounds, separate navigation and content colors and outlined groups in [`board/settings.css`](../../board/settings.css).
+- In Appearance, each theme button shows a miniature board in that theme's own colors. Changing the current theme must not recolor the other previews. The selected button has a visible outline, a filled selection circle and a pressed state for screen readers.
+- The [full-page example](assets/control-tower-settings.html) shows the six sections in all three themes. Keep headings and Close fixed as the section scrolls. Below 656 px use a full-width list or detail with Back, not the earlier three-column layout.
 
 ## Samples
 
@@ -26,6 +25,8 @@ Gabo asked for light, dark and Cool Breeze themes. A complete palette per theme,
 | ![Dark](assets/session-icons-cards-dark.png) | ![Light](assets/session-icons-cards-light.png) | ![Cool Breeze](assets/session-icons-cards-breeze.png) |
 
 ## Review record
+
+**28 December 2026.** The [Settings review](settings.md#review-record) covers the replacement page, its theme previews and selection indicators. The earlier sizing reviews below describe the retired dialog.
 
 **23 December 2026, source renderer.** Reviewer A scored the paired screens 30/40 and asked to check the minimum width and recapture the warning after the dialog finished opening. Reviewer B found only the three [approved pinned status borders](pinned.md#review-record). In the recheck, the old and new mockup frames and the source renderer all measured 416 px wide at 450 by 420. The warning matched the approved height and wording in all three themes. No design change was needed. This review used made-up data in the board renderer, without a desktop window.
 

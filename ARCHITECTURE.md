@@ -6,13 +6,19 @@ Control Tower has one desktop window per profile. Its Electron main process owns
 flowchart LR
     records["Copilot files and databases"] -->|read only| reader["Session reader"]
     reader -->|current board| server["Private local server"]
-    server -->|live updates| board["Board in Electron window"]
+    prefs["Saved preferences"] --> reader
+    server -->|live updates| board["Board"]
+    server -->|page and preferences| settings["Settings"]
+    subgraph desktop["One Electron window"]
+        board
+        settings
+    end
     classDef data fill:#e1f3eb,color:#173a2d,stroke:#54866e;
     classDef worker fill:#e4f2fb,color:#19384e,stroke:#5a829c;
     classDef window fill:#edeafa,color:#332e49,stroke:#877ca1;
-    class records data;
+    class records,prefs data;
     class reader,server worker;
-    class board window;
+    class board,settings window;
 ```
 
 | Change | Start here |
@@ -25,7 +31,9 @@ flowchart LR
 | Command lookup and recovery | [`board/command-search.js`](board/command-search.js) defines the ordered search locations. Only the native actions expand environment variables and check files, once at startup. Board updates prints the same list using public labels. A missing executable is a startup result; a command that could not start is a failed read on a known host. |
 | Card placement and display | The reader keeps one record per session. Display paths do not replace verified action targets. The renderer keys the ordinary card by session ID and the shortcut by a separate pin key. Both carry the same action ID. All and the status filters count each matching session once. The title and bell count outstanding requests once per session, separately from unread notifications. Each group heading counts its cards, except Ready to merge: it counts confirmed rows and lists rows being checked and unconfirmed rows separately. |
 | Cards, filtering and dialogs | [`board/view.html`](board/view.html) defines the window structure and dialogs. [`board/app.js`](board/app.js) subscribes to SSE, combines filters and updates DOM elements by key. Unchanged cards are reused; live updates preserve focus and scroll position and defer drawing while hidden. [`board/styles.css`](board/styles.css) owns the theme and layout tokens. The pure helpers beside it hold logic that tests run without a window: `board-model.js` (card and Recent activity formatting), `board-updates.js` (everything the Live control, its tooltip and the Board updates panel show), `timing-rows.js` (the Session timing rows, presets and ranges), `scroll-anchor.js` (which card stays still while the board redraws) and `performance-view.js` (the About performance view). |
-| Local performance measurements | [`launch/performance.mjs`](launch/performance.mjs) holds `createSampler` (main process resources every 5 seconds) and `createCollector` (60-second summaries written as `perf-<start ms>-<n>.jsonl` in the `performance` folder of the app's user-data directory, beside the `board` folder that holds settings; `launch/main.mjs` line 195 and `launch/worker.mjs` line 50). See the two paragraphs below and [the contract](docs/ux/performance.md). |
+| Settings and About | [`board/settings.js`](board/settings.js) switches between the board and [full-page Settings](docs/ux/settings.md), manages search, section selection, Back and review steps. [`board/settings.css`](board/settings.css) styles both layouts. The controls use the same preference, timing, theme, alert and sound operations as the board. [`board/troubleshooting.js`](board/troubleshooting.js) formats observed problems and explains missing measurements. |
+| Local problem records and dumps | [`board/problem-record.js`](board/problem-record.js) reduces errors to fixed categories and known app frames. [`launch/diagnostics.mjs`](launch/diagnostics.mjs) validates records, queues disk access, pairs freezes with recoveries and limits storage. Main owns this writer independently of the reader. Only a saved opt-in starts Electron's local crash reporter. See [events and fields](docs/diagnostics.md). |
+| Local performance measurements | [`launch/performance.mjs`](launch/performance.mjs) holds `createSampler` (main process resources every 5 seconds) and `createCollector` (60-second summaries written as `perf-<start ms>-<n>.jsonl` in the `performance` folder of the app's user-data directory, beside the `board` folder that holds settings). [`launch/troubleshooting.mjs`](launch/troubleshooting.mjs) reuses its saved intervals, not its collector or export preview. See [the measurement contract](docs/ux/performance.md). |
 | Building or changing About's version | [`launch/package.mjs`](launch/package.mjs) writes a minimal manifest from `package.json`, stages only files selected by `package-files.mjs`, then packages and zips them. [`launch/rename-retry.mjs`](launch/rename-retry.mjs) retries a rename for up to a minute when Windows refuses it with EACCES, EBUSY or EPERM, which virus scanning causes while it holds a new file open. On Windows, [`launch/installer.mjs`](launch/installer.mjs) then wraps the same package in a per-user Setup.exe whose shortcuts carry the app ID that `main.mjs` gives Windows. [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml) checks PRs and builds each merge. [`launch/version.mjs`](launch/version.mjs) calculates the patch from first-parent history; CI stamps only its temporary manifests. [`launch/prereleases.mjs`](launch/prereleases.mjs) publishes both files, retains the two newest automated `main` pre-releases, and leaves automated `release/*` pre-releases for Gabo to manage without deleting tags or official releases. These helpers stay out of the app bundle. The server reads the stamped manifest; About displays the app version, not Electron's. See [release rules](docs/releasing.md). |
 
 ## Data locations and boundaries
@@ -47,7 +55,7 @@ The marks on cards use separate display facts. The own pull request read keeps t
 - **Status sources.** Session events (`assistant.turn_end`, `session.idle`, `session.task_complete`, requests and answers) decide most states. The desktop database adds `is_running`, `was_interrupted` and `interruption_reason` (`stores.mjs`), which `cards.mjs` uses to tell a session that stopped after an error from one that was stopped. The [card transition rules](docs/ux/session-transitions.md) map every status the Copilot app shows.
 - **Which sessions show.** A session shows when the Copilot app lists it: not archived, and either it has a workspace or it is a chat or agent session (`stores.mjs`). Copilot CLI sessions show too when that switch is on. When the desktop database cannot be read, nothing is hidden. [docs/decisions.md](docs/decisions.md) explains why.
 - **Opening the database quickly.** The desktop database is opened read-only with `readonly_shm=1` (`stores.mjs`), which uses the writer's index without writing to it. It replaced a full rescan before every Open: a click waited 3.4 to 3.6 seconds while every session was read again, and 5.5 of 6.1 measured seconds went to opening and closing the databases rather than to queries.
-- **Scans.** The watcher ignores folder change events; only renames start a full scan. A light scan runs every `reconcileEvery` (1 minute) and a full reread every `fullReread` (10 minutes), or sooner after an activity error or when a watcher is missing (`index.mjs`). Both are in **Board menu > Session timing > Advanced**.
+- **Scans.** The watcher ignores folder change events; only renames start a full scan. A light scan runs every `reconcileEvery` (1 minute) and a full reread every `fullReread` (10 minutes), or sooner after an activity error or when a watcher is missing (`index.mjs`). Both are in **Settings > Session timing > Advanced**.
 - **Pull requests.** `ready-pulls.mjs` checks again when its cached result reaches `pullLifetime` (5 minutes by default). Each page of your open pull requests uses its existing list and details reads; linked requests are batched as described above. The explicit `pull-updates.mjs` reader retries failed reads, including display-only failures, after the saved `pullRetry` (1 minute by default). A failed display retry clears the mark and reports the cause, but does not discard or extend previously confirmed placement facts.
 - **Settings files.** When `workspace.yaml` holds both an older and a newer name for a field, the newer name wins.
 
@@ -58,9 +66,40 @@ The marks on cards use separate display facts. The own pull request read keeps t
 - **Alerts.** The default sounds are Copilot's `notification.mp3` for Needs you and `success.mp3` for Finished (`preferences.mjs`). The alert picture is drawn in the Windows alert text color, read from `SystemUsesLightTheme` with reg.exe (`launch/notice-media.mjs`).
 - **Measured load.** On 224 synthetic sessions, idle use stayed under 1% of one processor in every window state, and the app held about 255 to 290 MiB of private memory against about 97 MiB for a blank Electron window. See the [0.1.6 baseline](docs/releases/0.1.6-baseline/notes.json).
 
-[Local performance measurements](docs/ux/performance.md) separate process resources, worker/read/query time and rendering cost. One main-process resource sampler sends bounded summaries to a worker-owned collector and writer, `launch/performance.mjs`. The worker remains part of main-process memory and CPU, never an extra process total. The renderer sends only validated numeric/categorical summaries through the existing private server; those records use a separate path and do not republish the board. Existing operations supply counters without extra file/database/GitHub reads.
+### Local troubleshooting
+
+After the single-instance lock, main reads the recording choices from the same profile and source-specific file as the reader. It waits for that decision before creating the board. The writer can record a failure even if the worker never starts. Board errors pass through an origin-checked POST after removing message text and paths. Main observes exceptions without replacing Electron's handler and listens for unexpected process exits, hangs and responses. An orderly Quit stops capture and gives pending writes time to finish alongside worker shutdown.
+
+```mermaid
+flowchart LR
+    faults["Startup, exits and freezes"] --> writer["Main: problem log"]
+    page["Board errors"] -->|reduced fields| writer
+    writer -->|permitted fields| review["Worker: one report"]
+    perf["Saved performance intervals"] -->|same run and build| review
+    review --> about["About: review exact file"]
+    about -->|confirm| save["Main: Save dialog"]
+    opt["Saved dump opt-in"] -->|next launch| local["Local dumps only"]
+    classDef data fill:#e1f3eb,color:#173a2d,stroke:#54866e;
+    classDef worker fill:#e4f2fb,color:#19384e,stroke:#5a829c;
+    classDef window fill:#edeafa,color:#332e49,stroke:#877ca1;
+    classDef private fill:#fff0cd,color:#513513,stroke:#966420;
+    class faults,page,perf data;
+    class writer,review worker;
+    class about,save window;
+    class opt,local private;
+```
+
+The worker asks main for the last [recorded problem](docs/diagnostics.md) and nearby events. The launch and performance run identifiers stay internal. The worker keeps a single reviewed snapshot; the page returns its temporary identifier, never text to write or a path. The native Save dialog determines the destination. Main writes a temporary file there and replaces the destination only after the write succeeds. Cancelling or a write failure leaves the troubleshooting preview available for retry.
+
+The dump folder is separate from logs and never feeds either report. Starting Electron's reporter is irreversible for the running process. Settings distinguishes the saved choice from the running one. On Windows the packager renames `electron_wer.dll`, when present, to `Control Tower_wer.dll` beside the executable before creating the ZIP and installer.
+
+### Local performance
+
+[Local performance measurements](docs/ux/performance.md) separate process resources, worker/read/query time and rendering cost. One main-process resource sampler sends bounded summaries to a worker-owned collector and writer, `launch/performance.mjs`. The worker remains part of main-process memory and CPU, never an extra process total. `board/performance-view.js` sums each measured Control Tower process's average CPU use relative to one logical processor. This is neither a whole-computer percentage nor a measurement of Copilot. The renderer sends only validated numeric/categorical summaries through the existing private server; those records use a separate path and do not republish the board. Existing operations supply counters without extra file/database/GitHub reads.
 
 The collector keeps 60-second summaries in that `performance` folder, with 7-day and 10-MiB combined disk limits and a 1-MiB pending-data limit. Samples run every 5 seconds until disabled. Preserve a saved off choice and bypass collection while off. No session content, private identifiers, arbitrary strings or raw errors enter these records. About offers a reviewed, explicitly saved JSON snapshot and confirmed clearing of performance data only. The native main process owns the Save dialog; the renderer never supplies a path. See the contract for interval definitions, unsupported metrics, safe failures, packaging exclusions and independent verification before these numbers are trusted.
+
+### Files and permissions
 
 - **Read:** `COPILOT_HOME/session-state` holds local workspace metadata and events. `session-store.db` supplies usage; the optional desktop `data.db` supplies current desktop records and decides which sessions the board shows (see [Board design](DESIGN.md#board-and-notifications)). The reader does not check the database version; it fails only when a table or column it needs is missing, and names it, by its full table name, with the version in About and the log. A session listed more than once has its records skipped instead of failing the read. See the [README](README.md#data-and-prerequisites) for default paths and `CONTROL_TOWER_DESKTOP_DB`. Missing or unreadable records reduce what can be shown; never label a local folder as a CLI session just because it exists.
 - **Write:** Electron's `userData/board/reader-<hash>.json` scopes preferences and history to the Copilot home and desktop database, not the executable path or version. Keep pin order, snoozes, dismissals, seen/read marks, alert choices, timing, search, filters, folds and theme here. Saves are serialized and replace the old file only after writing a temporary file. The same board directory holds `window.json` for geometry and the private paths to any picked sounds. Never put these files in the package. `CONTROL_TOWER_USER_DATA` selects a different profile; keep it outside the monitored Copilot home.

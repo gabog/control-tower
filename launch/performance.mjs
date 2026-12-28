@@ -142,7 +142,7 @@ export async function readRecords(dir, since = 0, fs = { readdir, readFile }) {
             if (!line.trim()) continue;
             let value;
             try { value = JSON.parse(line); } catch { malformed++; continue; }
-            if (validate(value) && value.kind === "summary" && value.end >= since) records.push(value); else malformed++;
+            if (value?.kind === "summary" && validate(value) && value.end >= since) records.push(value); else malformed++;
         }
     }
     return { records, malformed, failed: false };
@@ -392,6 +392,8 @@ export function createRecorder({ dir, context, post, attach, now = () => Date.no
         });
     }
     return {
+        /** The current run, for matching a problem with already saved intervals. Off has no run. */
+        get run() { return collector?.run ?? null; },
         get recording() { return Boolean(collector); },
         /** Adds one timed operation from the worker, such as server delivery; nothing while recording is off. */
         measure,
@@ -424,7 +426,8 @@ export function createRecorder({ dir, context, post, attach, now = () => Date.no
             const report = collector ? await collector.exportReport() : await buildReport(dir, context, { now, limits, ...(fs ? { fs } : {}) });
             const text = `${JSON.stringify(report, null, 2)}\n`;
             preview = text;
-            return { text, bytes: Buffer.byteLength(text), intervals: report.coverage.intervals, start: report.start, end: report.end };
+            return { text, bytes: Buffer.byteLength(text), intervals: report.coverage.intervals, samples: report.coverage.samples,
+                build: report.build, start: report.start, end: report.end };
         },
         /** Hands the previewed text to the native Save dialog; a cancelled dialog writes nothing. */
         async save(write) {

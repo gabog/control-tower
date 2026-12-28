@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 
 // The files of each folder that the packaged app loads. Tests, notes and build scripts stay out. The performance collector
@@ -7,9 +7,15 @@ const folders = [
     ["board", name => /^(?:[a-z][\w-]*\.(?:js|mjs|css|svg|png)|view\.html)$/.test(name)],
     ["watch-sessions", name => /^[a-z][\w-]*\.mjs$/.test(name)],
     ["open-session", name => /^[a-z][\w-]*\.mjs$/.test(name)],
-    ["launch", name => ["main.mjs", "server.mjs", "start-worker.mjs", "worker.mjs", "alerts.mjs", "sounds.mjs", "notice-media.mjs", "window-state.mjs", "performance.mjs"].includes(name)],
+    ["launch", name => ["main.mjs", "server.mjs", "start-worker.mjs", "worker.mjs", "alerts.mjs", "sounds.mjs", "notice-media.mjs", "window-state.mjs", "performance.mjs", "diagnostics.mjs", "troubleshooting.mjs"].includes(name)],
     ["launch/assets", name => name === "control-tower.png"],
 ];
+
+/** Windows looks up Electron's crash helper by the packaged executable name. */
+export async function nameCrashHelper(bundle, productName) {
+    const files = await readdir(bundle);
+    if (files.includes("electron_wer.dll")) await rename(join(bundle, "electron_wer.dll"), join(bundle, `${productName}_wer.dll`));
+}
 
 /** Lists the files under root that go into the packaged app, as folder/name paths. */
 export async function packagedFiles(root) {

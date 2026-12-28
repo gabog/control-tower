@@ -1,19 +1,22 @@
-import { app, BrowserWindow, Menu, nativeTheme, Notification, Tray, WebContentsView, clipboard, dialog, nativeImage, powerMonitor, screen, session, shell } from "electron";
+import { app, BrowserWindow, Menu, nativeTheme, Notification, Tray, WebContentsView, clipboard, crashReporter, dialog, nativeImage, powerMonitor, screen, session, shell } from "electron";
 import { join, resolve } from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { startWorker } from "./start-worker.mjs";
 import { restoreWindow, trackWindow } from "./window-state.mjs";
 import { createSounds } from "./sounds.mjs";
 import { noticeMedia, systemDark } from "./notice-media.mjs";
 import { createSampler, startSampling, threadLoad } from "./performance.mjs";
+import { createDiagnostics, pruneDumps, savedRecordingChoices, startDumps } from "./diagnostics.mjs";
+import { validBoardProblem } from "../board/problem-record.js";
 
 // The console that launched the app can close while the board is still running.
 for (const stream of [process.stdout, process.stderr]) {
     stream.on("error", error => { if (error.code !== "EPIPE") throw error; });
 }
 
-// Main owns the only process-resource sampler and the native Save dialog for performance reports (docs/ux/performance.md).
+// Main owns the resource sampler and both native Save dialogs. The problem writer must survive a reader failure.
 // The worker is a thread of this process, so its load is part of main's processor total, never another process.
 const entered = performance.now();
 // Background and symbol colours of the native frame per theme, so the window matches the board before the page loads.
@@ -29,15 +32,72 @@ if (process.env.CONTROL_TOWER_USER_DATA) app.setPath("userData", resolve(process
 let win = null, worker = null, serverUrl = null, site = null, started = false, failed = false;
 let quitting = null, stopped = false, workerGone = false, onStopped = null, relaunching = false, closing = false;
 let dataDir, tray, sounds, quitOnClose = false, saveBounds;
+let problems, logs, dumps, cleanupTimer, dumpsActive = false, dumpStartFailed = false, dumpCleanupFailed = false;
 // Sampling runs only while recording is on; stages are milliseconds from application entry, sent once.
 let sampling = null, stages = {}, stagesSent = false;
 const media = noticeMedia({ WebContentsView, nativeImage, session }), notices = new Set();
 
-function fail(error) {
-    if (failed || quitting) return;
+function fail(error, step, kind = "app-error", facts) {
+    if (failed || quitting || closing) return;
     failed = true;
+    const origin = kind.startsWith("reader-") || kind === "startup-error" ? "reader" : "main";
+    const event = (!started || !pageLoaded) && kind === "app-error" ? "startup-error" : kind;
+    if (facts) problems?.record({ ...facts, kind: event, process: origin, stage: step });
+    else problems?.failure(event, origin, error, step);
     dialog.showErrorBox(started ? "Control Tower stopped working" : "Control Tower could not start", error?.message || String(error));
     app.quit();
+}
+
+function exception(error) { problems.failure("main-exception", "main", error); }
+function rejection(error) {
+    // Preserve Electron's non-fatal rejection exit code even with a listener installed.
+    process.exitCode = 1;
+    problems.failure("main-rejection", "main", error);
+}
+function recordProblems(on) {
+    if (problems.recording === on) return;
+    problems.setRecording(on);
+    const method = on ? "on" : "off";
+    process[method]("uncaughtExceptionMonitor", exception);
+    process[method]("unhandledRejection", rejection);
+}
+async function pruneCrashFiles() {
+    try { await pruneDumps(dumps); dumpCleanupFailed = false; }
+    catch { dumpCleanupFailed = true; console.warn("Old crash dumps could not be removed."); }
+}
+async function prepareDiagnostics() {
+    const choices = await savedRecordingChoices(dataDir);
+    if (closing) return;
+    logs = join(process.env.CONTROL_TOWER_USER_DATA ? join(app.getPath("userData"), "logs") : app.getPath("logs"), "problems");
+    dumps = join(app.getPath("userData"), "problem-dumps");
+    problems = createDiagnostics({ directory: logs, version: app.getVersion() });
+    problems.setPerformance(choices.recordPerformance);
+    recordProblems(choices.recordProblems);
+    // Electron cannot stop a crash reporter in the same process. Apply the saved choice before creating any windows.
+    if (choices.keepCrashDumps) {
+        try { await startDumps(app, crashReporter, dumps); dumpsActive = true; }
+        catch { dumpStartFailed = true; console.warn("Local crash dumps could not be started."); }
+    }
+    if (closing) return;
+    const cleanup = () => {
+        void problems.prune().catch(() => console.warn("Old problem records could not be removed."));
+        void pruneCrashFiles();
+    };
+    cleanup();
+    cleanupTimer = setInterval(cleanup, 3600000);
+    cleanupTimer.unref();
+    app.on("render-process-gone", (_event, contents, details) => {
+        if (closing) return;
+        const role = contents === win?.webContents ? "board" : "helper";
+        if (role === "board") problems.interrupt();
+        problems.exited(role, details);
+        if (dumpsActive) void pruneCrashFiles();
+    });
+    app.on("child-process-gone", (_event, details) => {
+        if (closing) return;
+        problems.exited(details.type === "GPU" ? "graphics" : "helper", details);
+        if (dumpsActive) void pruneCrashFiles();
+    });
 }
 
 function paint(theme) {
@@ -92,7 +152,9 @@ function windowState() {
 const tell = message => { if (!workerGone) worker.postMessage(message); };
 let pageLoaded = false;
 // The board is usable once the first scan has finished and the page has loaded, in either order.
-function usable() { if (started && pageLoaded) stage("startup.usable"); }
+function usable() {
+    if (started && pageLoaded) { stage("startup.usable"); problems?.setStage("running"); }
+}
 // A window state change ends the open measurement interval at once instead of at the next sample.
 function changed() { if (sampling) tell({ type: "perfState", state: windowState() }); }
 function stage(name) {
@@ -109,11 +171,15 @@ function record(on) {
         sampler: createSampler({ metrics: () => app.getAppMetrics(), boardPid: () => win && !win.isDestroyed() ? win.webContents.getOSProcessId() : 0 }) });
     stage();
 }
-async function saveReport(text) {
-    const result = await dialog.showSaveDialog(win, { title: "Save performance report", defaultPath: join(app.getPath("documents"), `control-tower-performance-${app.getVersion()}.json`),
+async function saveReport(text, type = "performance") {
+    const result = await dialog.showSaveDialog(win, { title: `Save ${type} report`, defaultPath: join(app.getPath("documents"), `control-tower-${type}-${app.getVersion()}.json`),
         filters: [{ name: "JSON", extensions: ["json"] }], properties: ["createDirectory", "showOverwriteConfirmation"] });
     if (result.canceled || !result.filePath) return { saved: false };
-    await writeFile(result.filePath, String(text));
+    const temp = `${result.filePath}.${randomUUID()}.tmp`;
+    try {
+        await writeFile(temp, text, { flag: "wx", mode: 0o600 });
+        await rename(temp, result.filePath);
+    } finally { await rm(temp, { force: true }); }
     return { saved: true };
 }
 
@@ -133,14 +199,31 @@ async function alert(message) {
 
 function hear(message) {
     switch (message?.type) {
-        case "frame": if (!closing) { quitOnClose = message.quitOnClose; createWindow(message.theme); } break;
+        case "frame": if (!closing) { problems?.setStage("open-window"); quitOnClose = message.quitOnClose; createWindow(message.theme); } break;
         case "ready":
             serverUrl = message.url; site = new URL(message.url).origin; stage("startup.worker");
+            problems?.setStage("load-board");
             // Closing the window while the page loads cancels the load; that is not a failure to report.
             if (win && !win.isDestroyed()) win.loadURL(serverUrl).catch(error => { if (!closing) fail(error); });
             break;
         case "loaded": started = true; usable(); changed(); break;
-        case "perfRecording": record(message.on === true); break;
+        case "perfRecording": problems?.setPerformance(message.on, message.run); record(message.on === true); break;
+        case "recordProblems": if (problems && !closing) recordProblems(message.on === true); break;
+        case "boardProblem": answer(message.id, () => {
+            if (!validBoardProblem(message.problem)) throw new Error("Invalid board problem.");
+            return { accepted: !closing && problems?.record({ ...message.problem, process: "board" }) === true };
+        }); break;
+        case "problemRecords": answer(message.id, async () => {
+            if (!problems) throw new Error("Problem recording is unavailable.");
+            const status = { dumpsActive, dumpStartFailed, dumpCleanupFailed, recording: problems.recording };
+            try { return { ...await problems.latest(), ...status }; }
+            catch { return { ...status, latest: null, incomplete: true }; }
+        }); break;
+        case "openProblems": answer(message.id, async () => {
+            if (!(await problems?.latest())?.latest || await shell.openPath(logs)) throw new Error("The problem records folder could not be opened.");
+            return { opened: true };
+        }); break;
+        case "saveProblems": answer(message.id, () => saveReport(message.text, "troubleshooting")); break;
         case "savePerformance": answer(message.id, () => saveReport(message.text)); break;
         case "open": answer(message.id, () => openOutside(message.url)); break;
         case "copy": answer(message.id, () => clipboard.writeText(String(message.text))); break;
@@ -160,7 +243,7 @@ function hear(message) {
             return result.canceled ? null : result.filePaths[0];
         })); break;
         case "login": answer(message.id, () => login(message.enabled)); break;
-        case "failed": fail(new Error(message.message)); break;
+        case "failed": fail(new Error(message.message), message.stage, "startup-error", message.facts); break;
         case "stopped": onStopped?.(); break;
     }
 }
@@ -190,27 +273,46 @@ if (!app.requestSingleInstanceLock()) {
     app.on("window-all-closed", () => app.quit());
     app.on("before-quit", event => {
         closing = true; saveBounds?.(); record(false);
-        if (!worker || stopped) return;
+        clearInterval(cleanupTimer);
+        if (problems) recordProblems(false);
+        if (stopped || (!worker && !problems?.pending)) return;
         event.preventDefault();
         if (win && !win.isDestroyed()) win.hide();
-        quitting ??= stopWorker().then(() => { stopped = true; app.quit(); });
+        quitting ??= finishQuit();
     });
     app.on("will-quit", () => { tray?.destroy(); media.close(); });
-    app.whenReady().then(async () => {
-        dataDir = join(app.getPath("userData"), "board");
+    // Start reading the opt-in as soon as this instance owns the profile. Never create a renderer before it has been applied.
+    dataDir = join(app.getPath("userData"), "board");
+    const prepared = prepareDiagnostics().catch(() => console.warn("Local problem recording could not be initialized."));
+    Promise.all([prepared, app.whenReady()]).then(async () => {
+        if (closing) return;
         await mkdir(dataDir, { recursive: true });
         sounds = createSounds(dataDir);
-        worker = startWorker({ dataDir, desktopInstalled: Boolean(app.getApplicationNameForProtocol("ghapp://")), build: app.getVersion() });
+        problems?.setStage("start-session-reader");
+        worker = startWorker({ dataDir, desktopInstalled: Boolean(app.getApplicationNameForProtocol("ghapp://")), build: app.getVersion(), recordProblems: problems?.recording });
         // Time spent asleep is a gap, not processor idle or a late sample.
-        powerMonitor.on("suspend", () => sampling?.gap());
+        powerMonitor.on("suspend", () => { problems?.interrupt(); sampling?.gap(); });
         powerMonitor.on("resume", () => sampling?.gap());
         worker.on("message", message => { try { hear(message); } catch (error) { fail(error); } });
-        worker.on("error", fail);
+        worker.on("error", error => fail(error, started && pageLoaded ? "running" : "start-session-reader", "reader-error"));
         worker.on("exit", code => {
             workerGone = true; onStopped?.();
-            fail(new Error(`The session reader stopped unexpectedly (exit code ${code}).`));
+            fail(new Error(`The session reader stopped unexpectedly (exit code ${code}).`), started && pageLoaded ? "running" : "start-session-reader", "reader-exit", { exitCode: code });
         });
     }).catch(fail);
+}
+
+async function finishQuit() {
+    const reader = worker ? stopWorker() : Promise.resolve();
+    if (problems?.pending) {
+        let timeout;
+        const limit = new Promise(resolve => { timeout = setTimeout(resolve, 5000); });
+        await Promise.race([problems.flush(), limit]);
+        clearTimeout(timeout);
+    }
+    await reader;
+    stopped = true;
+    app.quit();
 }
 
 function createWindow(theme) {
@@ -234,6 +336,8 @@ function createWindow(theme) {
         titleBarStyle: mac ? "hiddenInset" : "hidden", titleBarOverlay: mac ? true : overlay(theme),
         webPreferences: { session: profile, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, devTools: false } });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.on("unresponsive", () => { if (!closing) problems?.freeze(); });
+    win.on("responsive", () => { if (!closing) problems?.resume(); });
     win.webContents.on("will-navigate", (event, url) => { if (url !== serverUrl) event.preventDefault(); });
     stage("startup.window");
     win.webContents.on("did-finish-load", () => { if (pageLoaded) return; pageLoaded = true; stage("startup.board"); usable(); });

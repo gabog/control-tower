@@ -36,7 +36,8 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     const contents = () => Object.assign(new EventEmitter(), { setWindowOpenHandler: noop, loadURL: async () => {}, isDestroyed: () => false, getOSProcessId: () => 7,
         executeJavaScript: async source => runInNewContext(source, context), close: noop });
     const area = { workArea: { x: 0, y: 0, width: 1400, height: 900 } };
-    const mock = { app, powerMonitor, nativeTheme: { shouldUseDarkColorsForSystemIntegratedUI: false }, screen: { getAllDisplays: () => [area], getPrimaryDisplay: () => area }, session: { fromPartition: partition },
+    const mock = { app, powerMonitor, crashReporter: { start: () => assert.fail("Dumps need consent") },
+        nativeTheme: { shouldUseDarkColorsForSystemIntegratedUI: false }, screen: { getAllDisplays: () => [area], getPrimaryDisplay: () => area }, session: { fromPartition: partition },
         nativeImage: { createFromDataURL: url => "icon " + url }, WebContentsView: class { webContents = contents(); },
         Tray: class extends EventEmitter { constructor() { super(); tray = this; } setToolTip() {} setContextMenu(menu) { this.menu = menu; } destroy() { this.destroyed = true; } },
         Notification: class extends EventEmitter { static isSupported() { return true; } constructor(options) { super(); this.options = options; } show() { shown.push(this); } },
@@ -53,7 +54,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
         },
         Menu: { setApplicationMenu: noop, buildFromTemplate: x => x }, dialog: { showErrorBox: (...args) => errors.push(args),
             showOpenDialog: async () => ({ canceled: !nextFile, filePaths: [nextFile] }), showSaveDialog: async (owner, options) => { saves.push(options); return saves.result; } }, clipboard: { writeText: value => { copied = value; } },
-        shell: { openExternal: url => { opened.push(url); }, beep: () => { fallback++; } } };
+        shell: { openExternal: url => { opened.push(url); }, openPath: path => { opened.push(path); return ""; }, beep: () => { fallback++; } } };
     let registry = "    SystemUsesLightTheme    REG_DWORD    0x1\r\n";
     const execFile = (file, args, options, done) => {
         if (file.endsWith("\\powershell.exe")) {
@@ -75,6 +76,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
         return next(specifier, ctx);
     } });
     t.after(() => { hooks.deregister(); delete globalThis.nativeTest; });
+    const previousMonitors = process.listeners("uncaughtExceptionMonitor"), previousRejections = process.listeners("unhandledRejection");
     const { applyLogin } = await import("./main.mjs");
     let registered = false, allowed = true;
     const fakeLogin = { getLoginItemSettings: () => ({ openAtLogin: registered, executableWillLaunchAtLogin: registered && allowed }),
@@ -83,7 +85,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     allowed = false; assert.throws(() => applyLogin(fakeLogin, true), /did not apply/); assert.equal(registered, false);
     const dir = join(root, "board"); await until(() => startOptions);
     const hear = m => worker.emit("message", m);
-    assert.deepEqual(startOptions, { dataDir: dir, desktopInstalled: true, build: "0.1.6" });
+    assert.deepEqual(startOptions, { dataDir: dir, desktopInstalled: true, build: "0.1.6", recordProblems: true });
     await writeFile(join(dir, "window.json"), JSON.stringify({ width: 900, height: 650, x: 45, y: 55, maximized: true }));
     hear({ type: "frame", theme: "breeze", quitOnClose: false }); hear({ type: "perfRecording", on: true });
     hear({ type: "ready", url: "http://127.0.0.1:12345/private/" }); hear({ type: "loaded" });
@@ -110,6 +112,43 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     hear({ type: "perfRecording", on: false }); win.emit("blur"); powerMonitor.emit("resume"); assert.equal(replies.length, 0);
     hear({ type: "perfRecording", on: true }); hear({ type: "perfRecording", on: true }); win.webContents.emit("did-finish-load");
     assert.equal(replies.filter(m => m.type === "perfStartup").length, 0); hear({ type: "perfRecording", on: false }); replies.length = 0;
+    await t.test("main records only unexpected stops, captures board recovery and saves the reviewed file through the native owner", async () => {
+        const ask = async (type, data) => {
+            hear({ type, id: 80, ...data });
+            return (await until(() => replies.shift())).value;
+        };
+        const exception = process.listeners("uncaughtExceptionMonitor").find(fn => !previousMonitors.includes(fn));
+        const rejection = process.listeners("unhandledRejection").find(fn => !previousRejections.includes(fn));
+        exception(new TypeError("private text"));
+        const code = process.exitCode;
+        try { rejection(new RangeError("private text")); assert.equal(process.exitCode, 1); }
+        finally { process.exitCode = code; }
+        win.emit("unresponsive"); win.emit("responsive");
+        app.emit("render-process-gone", {}, win.webContents, { reason: "crashed", exitCode: 12 });
+        app.emit("child-process-gone", {}, { type: "GPU", reason: "oom", exitCode: 8 });
+        app.emit("child-process-gone", {}, { type: "Utility", reason: "clean-exit", exitCode: 0 });
+        assert.deepEqual(await ask("boardProblem", { problem: { kind: "board-error", category: "type-error" } }), { accepted: true });
+        hear({ type: "recordProblems", on: false });
+        assert.deepEqual(process.listeners("uncaughtExceptionMonitor"), previousMonitors);
+        assert.deepEqual(process.listeners("unhandledRejection"), previousRejections);
+        win.emit("unresponsive");
+        app.emit("render-process-gone", {}, win.webContents, { reason: "killed", exitCode: 1 });
+        const result = await ask("problemRecords");
+        assert.deepEqual([result.recording, result.dumpsActive, result.dumpStartFailed, result.dumpCleanupFailed, result.latest.process],
+            [false, false, false, false, "graphics"]);
+        assert.deepEqual(result.problemRecords.map(r => r.kind), ["process-exit", "board-error", "process-exit", "board-freeze", "main-rejection", "main-exception"]);
+        assert.equal(result.problemRecords[3].outcome, "recovered");
+        assert.ok(result.problemRecords.every(r => r.stage === "running"));
+        assert.doesNotMatch(JSON.stringify(result), /private text/);
+        assert.deepEqual(await ask("openProblems"), { opened: true });
+        assert.equal(opened.pop(), join(process.env.CONTROL_TOWER_USER_DATA ? join(root, "logs") : root, "problems"));
+        const filePath = join(root, "local-report.json"), text = JSON.stringify(result.problemRecords);
+        saves.result = { canceled: false, filePath };
+        assert.deepEqual(await ask("saveProblems", { text }), { saved: true });
+        assert.equal(await readFile(filePath, "utf8"), text);
+        assert.match(saves.at(-1).defaultPath, /control-tower-troubleshooting-0\.1\.6\.json$/);
+        hear({ type: "recordProblems", on: true });
+    });
     assert.ok(win.max); assert.equal(win.options.x, 45); assert.equal(win.options.backgroundColor, "#cde8e0");
     assert.equal(win.loaded, "http://127.0.0.1:12345/private/");
     const board = profiles.get("control-tower");

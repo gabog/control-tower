@@ -2,7 +2,7 @@
 
 **Status:** Implemented in 0.1.3, with pull-request progress refined in 0.1.4. The Live control and Board updates panel were replaced in 0.1.6; see [Board updates](board-updates.md) and the rules in [DESIGN.md](../../DESIGN.md#board-updates).
 
-For 0.1.6 the intervals below are defaults. The board reads them, and the Still waiting delay, through one function, `timingSettings` in [`watch-sessions/timing.mjs`](../../watch-sessions/timing.mjs), which keeps each valid saved value and uses the default for the rest. [Session timing settings](session-transitions.md#session-timing-settings) lists every duration; each one can be changed in **Board menu > Session timing**, and a change applies at the next check without a restart. Live and About describe the saved values, not the defaults.
+The intervals below are defaults. The board reads them, and the Still waiting delay, through one function, `timingSettings` in [`watch-sessions/timing.mjs`](../../watch-sessions/timing.mjs), which keeps each valid saved value and uses the default for the rest. [Session timing settings](session-transitions.md#session-timing-settings) lists every duration; change the check intervals in **Settings > Session timing > Advanced**. A change applies at the next check without a restart. Live and About describe the saved values, not the defaults.
 
 ## Decision
 

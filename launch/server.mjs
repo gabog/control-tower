@@ -8,7 +8,8 @@ import { linkReadyPulls } from "../open-session/ready-pulls.mjs";
 // validated route that never returns or republishes the board, so a sample cannot cause a board update.
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const types = { "html": "text/html", "js": "text/javascript", "css": "text/css", "svg": "image/svg+xml", "png": "image/png" };
-const allowedAssets = new Set(["view.html", "app.js", "styles.css", "icon.svg", "icon.png", "icon-32.png", "board-model.js", "board-updates.js", "command-search.js", "scroll-anchor.js", "timing-rows.js", "icons.js", "performance-view.js"]);
+const allowedAssets = new Set(["view.html", "app.js", "styles.css", "icon.svg", "icon.png", "icon-32.png", "board-model.js", "board-updates.js", "command-search.js", "scroll-anchor.js", "timing-rows.js", "icons.js", "performance-view.js",
+    "settings.js", "settings.css", "problem-record.js", "troubleshooting.js"]);
 const themes = new Set(["light", "dark", "breeze"]);
 
 /**
@@ -16,7 +17,7 @@ const themes = new Set(["light", "dark", "breeze"]);
  * @remarks onTheme is called with the new theme after it is saved, so the native window can match it. measurements is the
  * worker's performance recorder; savePerformance asks main to show the native Save dialog for the reviewed report text.
  */
-export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
+export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, problems, onCleared, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
     const prefix = `/${randomBytes(32).toString("hex")}/`, streams = new Map();
     let url, host, origin, timer, closed = false, cached = null;
     function send(stream, data) {
@@ -123,6 +124,11 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
                 if (!res.destroyed) json(200, result);
                 return;
             }
+            if (route.startsWith("api/problems/")) {
+                if (!problems) return json(404, { error: "Not found." });
+                try { return json(200, await problems.request(route.slice("api/problems/".length), input)); }
+                catch { return json(400, { error: "The local troubleshooting request failed." }); }
+            }
             if (route.startsWith("api/performance/")) {
                 if (!measurements) return json(404, { error: "Not found." });
                 switch (route) {
@@ -139,10 +145,11 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
                         return json(200, { saved: result?.saved === true });
                     }
                     case "api/performance/clear":
+                        problems?.discard();
                         try { await measurements.clear(); } catch (error) {
                             const known = ["Some saved measurements could not be cleared.", "Saved measurements could not be cleared."];
                             return json(400, { error: known.includes(error?.message) ? error.message : "Saved measurements could not be cleared." });
-                        }
+                        } finally { onCleared?.(); }
                         return json(200, { cleared: true });
                     default: return json(404, { error: "Not found." });
                 }

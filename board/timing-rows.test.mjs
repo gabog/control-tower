@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rows, durationText, rowNote, rowView, customValue, choiceValue, restoreDefaults, cliNote } from "./timing-rows.js";
+import { rows, durationText, rowNote, rowView, customStart, customValue, choiceValue, restoreDefaults, cliNote } from "./timing-rows.js";
 import { timingDefaults, timingBounds } from "../watch-sessions/timing.mjs";
 import { preferences, updatePreferences } from "../watch-sessions/preferences.mjs";
 
@@ -54,6 +54,15 @@ test("the select shows presets, keeps a saved value that is not a preset and alw
     assert.deepEqual(choiceValue('"tomorrow"'), { value: "tomorrow" });
     assert.deepEqual(choiceValue("60000"), { value: 60000 });
     assert.deepEqual(choiceValue("custom"), { custom: true });
+});
+
+test("Custom starts in the displayed unit and does not change a saved value when accepted unchanged", () => {
+    for (const [key, saved, shown] of [["stillWaiting", 15000, 15], ["pullRetry", 90000, 1.5], ["finishedHours", 0, 0],
+        ["archiveDays", null, 3], ["snoozeHours", "tomorrow", 1]]) {
+        const item = row(key);
+        assert.equal(customStart(item, saved), shown, key);
+        assert.equal(customValue(item, String(shown)), typeof saved === "number" ? saved : item.def, key);
+    }
 });
 
 test("a custom value converts from the row's unit and is rejected outside its range or unit", () => {
