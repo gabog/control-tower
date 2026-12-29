@@ -10,10 +10,11 @@ Gabo found the old floating dialog too tall and narrow. He chose the way Teams g
 
 ```mermaid
 flowchart LR
-    gear["Settings gear"] -->|656 px or wider| split["Categories beside section"]
+    gear["Settings gear: close drawers and remember the reading card"] -->|656 px or wider| split["Categories beside section"]
     gear -->|Below 656 px| list["Categories only"]
     list -->|Choose| detail["Full-width section"]
     detail -->|Back| selected["List with selection focused"]
+    split -->|Narrow with focus in section| detail
     split -->|Choose About| about["About Control Tower"]
     about -->|Review| review["Report in detail pane"]
     review -->|Cancel or Back| origin["About with Review focused"]
@@ -32,9 +33,13 @@ flowchart LR
 
 ## Search and keyboard
 
-The top bar keeps the board query but its search box is inactive while Settings is open. Ctrl+F (Command+F on Mac) focuses **Find in Settings**. Filter the six categories by their titles, setting names and descriptions. Enter opens the first matching category and focuses the matching setting or group. Explain when no setting matches. Clearing the search shows all categories.
+The top bar keeps the board query but its search box is inactive while Settings is open. Ctrl+F (Command+F on Mac) focuses **Find in Settings**. Filter the six categories by their titles, setting names and descriptions. **CPU** finds About before the first measurement loads. Enter opens the first matching category and focuses the matching setting or group. Explain when no setting matches. Clearing the search shows all categories.
 
-Escape clears a Settings query, then cancels an open review, otherwise closes Settings. Escape inside a custom time field cancels that edit first. Close and the gear return to the board, with focus on the gear. Preserve the board's search, filters and reading position. Ctrl+K opens **Go to a session** on the board.
+When a search is active and the window narrows, keep the results if the person is searching. If focus is inside a section, keep that control visible and clear the search as its pane hides. Never move focus to a filtered-out category.
+
+Escape clears a Settings query, then cancels an open review, otherwise closes Settings. A preset saves when selected. Inside a custom time field, Escape cancels that edit first and returns to the dropdown. Arrow keys change the proposed value; Enter or leaving the field saves a valid edit. Leaving an untouched field does not replace **Never** or **Until tomorrow**.
+
+Opening Settings by keyboard or pointer closes Notifications and Details. Close and the gear return to the board, with focus on the gear. Preserve the board's search, filters and [reading position](motion.md), including when updates move other cards. Ctrl+K opens **Go to a session** on the board.
 
 ## Sections
 
@@ -49,13 +54,15 @@ Escape clears a Settings query, then cancels an open review, otherwise closes Se
 
 ## Troubleshooting
 
-Start with the most recent recorded startup error, crash or freeze, its time in UTC and what was observed. A recorded recovery includes a duration. Without it, show **Recovery not recorded. Duration unknown.** A slow Quit or missing measurement is not proof of a freeze. Distinguish an empty history, recording off, and an unreadable log with Retry. An older record remains reviewable when recording is off.
+Start with the most recent recorded startup error, crash or freeze, its time in UTC and what was observed. Update the open section when a problem or recovery arrives. A main-process exception during startup is a **Control Tower error**, not proof the app failed to start. A recorded recovery includes a duration. Without it, show **Recovery not recorded. Duration unknown.** A slow Quit or missing measurement is not proof of a freeze.
+
+Distinguish an empty history, recording off, and an unreadable log with Retry. Keep readable records and warn about missing ones. If an update fails, keep the last known details, explain that they could not be updated and offer **Retry** before enabling Review again. Announce changed problem details without moving focus away from an available control. An older problem keeps its details and remains reviewable when recording is off. If only other errors were saved, show how many and when, with **Open problem records folder** available and Review disabled.
 
 **Record problems on this computer** starts on. **Keep crash dumps on this computer** starts off and explains that dumps can contain private text. When the saved and running choices differ, show what is active until Quit and reopen. Neither switch changes performance recording.
 
 The separate [Performance section](performance.md#processor-and-memory) names **Control Tower CPU use** and explains the scale under the value. This is Control Tower's own use relative to one logical processor, not a percentage of the whole computer.
 
-**Review troubleshooting report** replaces the section, not the whole window. Start with the recorded problem, measurement coverage and privacy exclusions. Offer **Show exact file contents** before the event list. State whether measurements are missing, incomplete, unavailable or were off at the time. Only use [saved intervals from that run](../diagnostics.md#reviewed-report). Keep Cancel and **Choose save location** reachable at minimum size. A cancelled or failed Save leaves the same preview available. After a successful save, show confirmation in About and return focus to Review. Nothing is uploaded.
+**Review troubleshooting report** replaces the section, not the whole window. Start with the recorded problem, any missing records, measurement coverage and privacy exclusions. Offer **Show exact file contents** before the event list. State whether measurements are missing, incomplete, unavailable or were off at the time. Only use [saved intervals from that run](../diagnostics.md#reviewed-report). Keep Cancel and **Choose save location** reachable at minimum size. New records, a cancelled Save or a failed write do not change the file under review. After a successful save, show confirmation in About and return focus to Review. Nothing is uploaded.
 
 ## Review record
 
@@ -68,3 +75,9 @@ The source recheck used a generated Windows pilot profile in windowless Edge. It
 **28 December 2026, packaged Windows app.** The comparison paired 19 views per theme with the sample: six sections at both sizes, About at 656 and 650 px, Back at minimum size, and the CPU tile and report at both sizes. The live status, generated session name, sound availability, timestamps, measurements and resulting line wraps or scrollbars differ from the fixed examples. The native frame reserves space for Windows controls. Back focused the selected category. A controlled freeze showed the time from Electron's first warning to recovery, not the time before detection.
 
 With a disposable profile, cancelling the Windows Save dialog kept the preview and wrote no file. Saving wrote exactly the reviewed bytes and returned focus to Review. After opting in and reopening, a forced crash produced a local dump with uploads disabled. The report after reopening contained neither dumps nor stack entries.
+
+**29 December 2026, proposed corrections.** The independent design review scored the sample 29/40. It found that arrow keys could save a custom time too early, a hidden search could consume Escape, the folder was hard to find when no report was available, and the missing-history warning came too late. The detector found only the three approved pinned-card borders. The sample keeps edits pending, clears a hidden query, names the board window's CPU readings, shows the other errors' count and latest time, and puts missing history first. The recheck covered the changed examples in all three themes at 1280 by 840 and 450 by 420 and cancellation of valid, invalid and stepped values. The approved layout stays unchanged.
+
+**29 December 2026, finished corrections.** The independent design review scored the page 31/40. It found unexplained gaps outside CPU use, silent updates that could replace a known recovery with a read error, and too much emphasis on disabled Review. The detector found the same three pinned-card borders in the board and sample. The rendered comparison also showed a difference in disabled text color. The page names missing measures, updates a status region, retains known facts with Retry after a failed read and highlights Review only when available. Presets still save immediately, as required by the keyboard checks. Custom edits can be cancelled.
+
+The windowless recheck compared 61 pairs per theme, including all 11 problem examples at both sizes. The navigation stayed in place and the report contents matched. The generated board's update status, names, sound availability, times and measurements differ from the fixed examples, with corresponding line wraps, scrollbar and control hover differences. In Full and Reduced motion, reordering a card above the reader while Settings was open moved the reading card by less than one pixel after Close at both 1200 and 450 px.

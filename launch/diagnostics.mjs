@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { appendFile, lstat, mkdir, open, readFile, readdir, rm } from "node:fs/promises";
+import { appendFile, lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { release } from "node:os";
 import { join } from "node:path";
 import { errorFacts, validErrorFacts } from "../board/problem-record.js";
@@ -47,9 +47,14 @@ export function validProblem(r) {
 
 /** Reads recording and dump choices before starting the reader or any native crash capture. */
 export async function savedRecordingChoices(dataDir) {
-    const { settingsPath } = await settingsFile({ dataDir, home: process.env.COPILOT_HOME, desktopDb: process.env.CONTROL_TOWER_DESKTOP_DB });
-    const saved = await regular(settingsPath) ? JSON.parse(await readFile(settingsPath, "utf8"))?.preferences : undefined;
-    return { recordProblems: saved?.recordProblems === undefined ? preferences.recordProblems : saved.recordProblems === true,
+    let saved;
+    try {
+        const { settingsPath } = await settingsFile({ dataDir, home: process.env.COPILOT_HOME, desktopDb: process.env.CONTROL_TOWER_DESKTOP_DB });
+        if (await regular(settingsPath)) saved = JSON.parse(await readFile(settingsPath, "utf8"))?.preferences;
+    } catch {
+        console.warn("Recording settings could not be read. Using the defaults without crash dumps.");
+    }
+    return { recordProblems: typeof saved?.recordProblems === "boolean" ? saved.recordProblems : preferences.recordProblems,
         keepCrashDumps: saved?.keepCrashDumps === true, recordPerformance: saved?.recordPerformance !== false };
 }
 
@@ -63,12 +68,12 @@ async function entries(directory) {
     }
 }
 
-async function retain(files, now) {
+async function retain(files, now, remove = true) {
     files.sort((a, b) => b.time - a.time);
     const kept = [];
     for (const file of files) {
-        if (now - file.time >= maxAge || kept.length >= maxFiles) await rm(file.path, { force: true });
-        else kept.push(file);
+        if (now - Math.max(file.time, file.modified ?? 0) < maxAge && kept.length < maxFiles) kept.push(file);
+        else if (remove) await rm(file.path, { force: true });
     }
     return kept.reverse();
 }
@@ -97,8 +102,14 @@ export async function startDumps(app, reporter, directory) {
     reporter.start({ uploadToServer: false });
 }
 
-/** Keeps a bounded local error log independent of the reader, which may be the failing component. */
-export function createDiagnostics({ directory, version: build, clock = Date.now, monotonic = () => performance.now() }) {
+function parseRecord(line) {
+    let record;
+    try { record = JSON.parse(line); } catch { return null; }
+    return validProblem(record) ? record : null;
+}
+
+/** Keeps a bounded local error log independent of the reader and notifies About after a batch of writes. */
+export function createDiagnostics({ directory, version: build, clock = Date.now, monotonic = () => performance.now(), onChange, readLog = readFile }) {
     const app = { version: build, electronVersion: process.versions.electron ?? null, platform: process.platform,
         osVersion: version.test(release()) ? release() : null, architecture: ["x64", "arm64", "ia32"].includes(process.arch) ? process.arch : "other" };
     const launch = randomUUID();
@@ -113,15 +124,44 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
         return result;
     }
 
-    async function logs(now) {
+    async function logs(now, readStatus) {
         const files = [];
         for (const item of await entries(directory)) {
             const match = fileName.exec(item.name);
             if (!match || !item.isFile()) continue;
-            const path = join(directory, item.name), file = await regular(path);
-            if (file) files.push({ path, time: Number(match[1]), bytes: Number(file.size) });
+            const path = join(directory, item.name);
+            try {
+                const file = await regular(path);
+                if (file) files.push({ path, time: Number(match[1]), modified: Number(file.mtimeMs), bytes: Number(file.size) });
+            } catch (error) {
+                if (!readStatus) throw error;
+                readStatus.incomplete = true;
+            }
         }
-        return retain(files, now);
+        return retain(files, now, !readStatus);
+    }
+
+    async function prune() {
+        const now = clock();
+        for (const file of await logs(now)) {
+            // A new append can keep an older file alive. Remove just the expired lines at scheduled cleanup.
+            if (now - file.time < maxAge || file.bytes > maxFileBytes) continue;
+            const text = await readLog(file.path, "utf8"), kept = [];
+            for (const line of text.split("\n")) {
+                if (!line.trim()) continue;
+                const record = parseRecord(line);
+                if (!record) incomplete = true;
+                else if (Date.parse(record.observedAtUtc) > now - maxAge) kept.push(line);
+            }
+            if (!kept.length) { await rm(file.path, { force: true }); continue; }
+            const remaining = kept.join("\n") + "\n";
+            if (remaining === text) continue;
+            const temp = `${file.path}.${randomUUID()}.tmp`;
+            try {
+                await writeFile(temp, remaining, { flag: "wx", mode: 0o600 });
+                await rename(temp, file.path);
+            } finally { await rm(temp, { force: true }); }
+        }
     }
 
     async function append(line) {
@@ -161,22 +201,26 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
             catch {
                 incomplete = true; activeFile = null;
                 console.warn("A problem record could not be saved.");
-            } finally { pending--; }
+            } finally {
+                pending--;
+                if (!pending) onChange?.();
+            }
         });
         return true;
     }
 
     async function latest() {
         const now = clock(), rows = [], freezes = new Map();
-        let unreadable = false;
-        for (const file of await logs(now)) {
-            if (file.bytes > maxFileBytes) { unreadable = true; continue; }
-            const text = await readFile(file.path, "utf8");
+        const status = { incomplete };
+        for (const file of await logs(now, status)) {
+            if (file.bytes > maxFileBytes) { status.incomplete = true; continue; }
+            let text;
+            try { text = await readLog(file.path, "utf8"); }
+            catch { status.incomplete = true; continue; }
             for (const line of text.split("\n")) {
                 if (!line.trim()) continue;
-                let r;
-                try { r = JSON.parse(line); } catch { unreadable = true; continue; }
-                if (!validProblem(r)) { unreadable = true; continue; }
+                const r = parseRecord(line);
+                if (!r) { status.incomplete = true; continue; }
                 const time = Date.parse(r.observedAtUtc);
                 if (time <= now - maxAge || time > now) continue;
                 if (r.kind === "board-freeze") {
@@ -184,7 +228,7 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
                     if (freezes.has(id)) {
                         const index = freezes.get(id);
                         if (r.outcome === "recovered" && r.observedAtUtc === rows[index].observedAtUtc) rows[index] = r;
-                        else unreadable = true;
+                        else status.incomplete = true;
                         continue;
                     }
                     freezes.set(id, rows.length);
@@ -193,11 +237,13 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
             }
         }
         const last = rows.findLast(r => !["board-error", "board-rejection", "main-rejection"].includes(r.kind));
-        if (!last) return { latest: null, incomplete: unreadable || incomplete };
+        status.recordCount = rows.length;
+        if (!last && rows.length) status.lastErrorAtUtc = rows.at(-1).observedAtUtc;
+        if (!last) return { latest: null, ...status };
         const at = Date.parse(last.observedAtUtc);
         const related = rows.filter(r => r !== last && sameLaunch(r, last) &&
             Date.parse(r.observedAtUtc) >= at - 300000 && Date.parse(r.observedAtUtc) <= at + 60000).reverse();
-        return { latest: publicProblem(last), app: last.app, performance: last.performance, run: last.run, incomplete: unreadable || incomplete,
+        return { latest: publicProblem(last), app: last.app, performance: last.performance, run: last.run, ...status,
             problemRecords: [last, ...related.slice(0, 19)].map(publicProblem), omittedProblemRecords: Math.max(0, related.length - 19) };
     }
 
@@ -234,7 +280,7 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
                 outcome: "recovered", durationMs: Math.max(0, Math.round(monotonic() - pair.started)) });
         },
         interrupt() { freeze = null; },
-        prune: () => schedule(() => logs(clock())),
+        prune: () => schedule(prune),
         flush: () => queue,
     };
 }

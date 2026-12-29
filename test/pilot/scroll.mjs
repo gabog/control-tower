@@ -57,6 +57,7 @@ export async function scrollChecks({page,cdp,shot,check,report}) {
   const scenarios=[
     {name:"within another group",read:"done",change:()=>top(ids("working").at(-8))},
     {name:"within the read group",read:"done",change:()=>top(ids("done").at(-3))},
+    {name:"above the reading card while Settings is open",read:"done",settings:true,change:()=>top(ids("done").at(-3))},
     {name:"between groups",read:"done",change:()=>{const c=ids("working").at(-5);c.lane="done";top(c);}},
     {name:"pinned card changes lane",read:"done",change:()=>{cards.find(c=>c.id===pinned[1]).lane="working";}},
     {name:"several cards at once",read:"done",change:()=>{const a=ids("working").at(-4),b=ids("done").at(-2);a.lane="done";top(a);b.lane="waiting";top(b);top(ids("waiting").at(-6));}},
@@ -113,9 +114,15 @@ export async function scrollChecks({page,cdp,shot,check,report}) {
           return {top:node.getBoundingClientRect().top,scrollTop:pane.scrollTop,focusInReader:node.contains(document.activeElement),columns};
         },reader);
         const before=await measure();
+        if(s.settings) await page.locator("#settings-button").press("Enter");
         s.change(picked);
         if(s.twice){await send();s.twice();}
         await update();
+        if(s.settings){
+          const first=await page.locator("#list-done .card").first().getAttribute("data-id");
+          check(await page.locator("#workspace").isHidden()&&first===ids("done")[0].id,"The hidden board missed the live reorder");
+          await page.locator("#settings [data-close-settings]:visible").press("Enter");
+        }
         const soon=await measure();
         await page.waitForTimeout(900);
         const after=await measure();

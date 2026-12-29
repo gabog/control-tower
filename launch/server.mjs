@@ -20,18 +20,18 @@ const themes = new Set(["light", "dark", "breeze"]);
 export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, problems, onCleared, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
     const prefix = `/${randomBytes(32).toString("hex")}/`, streams = new Map();
     let url, host, origin, timer, closed = false, cached = null;
-    function send(stream, data) {
+    function send(stream, data, event = "board") {
         const state = streams.get(stream);
         if (!state || stream.destroyed) return false;
-        if (state.waiting) { state.latest = data; return true; }
+        if (state.waiting) { state.pending.set(event, data); return true; }
         if (stream.write(data)) return false;
         // A full board may exceed the socket buffer even when the window is healthy.
-        // Wait for that write and keep only the newest board in the meantime.
+        // Keep the newest board and at most one separate notice to reread problem records.
         state.waiting = true;
         stream.once("drain", () => {
             state.waiting = false;
-            const latest = state.latest;
-            state.latest = null;
+            const latest = [...state.pending.values()].join("");
+            state.pending.clear();
             if (latest) send(stream, latest);
         });
         return true;
@@ -92,7 +92,7 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
                 if (route === "api/performance" && measurements) return json(200, await measurements.summary());
                 if (route === "api/stream") {
                     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", Connection: "keep-alive" });
-                    streams.set(res, { waiting: false, latest: null }); res.on("close", () => streams.delete(res));
+                    streams.set(res, { waiting: false, pending: new Map() }); res.on("close", () => streams.delete(res));
                     send(res, `event: board\ndata: ${JSON.stringify(board())}\n\n`); return;
                 }
                 const file = route || "view.html";
@@ -209,7 +209,10 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
         server.listen(0, "127.0.0.1", () => { server.off("error", reject); resolve(); });
     });
     host = `127.0.0.1:${server.address().port}`; origin = `http://${host}`; url = `${origin}${prefix}`;
-    return { url, async close() {
+    function problemsChanged() {
+        for (const stream of streams.keys()) send(stream, "event: problems\ndata: {}\n\n", "problems");
+    }
+    return { url, problemsChanged, async close() {
         if (closed) return; closed = true; clearTimeout(timer); unsubscribe();
         for (const stream of streams.keys()) stream.end();
         streams.clear();

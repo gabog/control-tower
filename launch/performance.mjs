@@ -386,9 +386,12 @@ export function createRecorder({ dir, context, post, attach, now = () => Date.no
         return changing = changing.then(async () => {
             if (Boolean(collector) === on) return;
             saved = null;
-            if (on) { collector = createCollector({ dir, context, ...options }); attach(measure); }
-            else { const ending = collector; collector = null; attach(null); await ending.close(); }
+            const ending = collector;
+            collector = on ? createCollector({ dir, context, ...options }) : null;
+            attach(on ? measure : null);
+            // A problem during the final disk write no longer belongs to the stopped run.
             post({ type: "perfRecording", on });
+            if (ending) await ending.close();
         });
     }
     return {

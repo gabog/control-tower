@@ -20,6 +20,7 @@
 }
 #settings[data-mode=compact] { grid-template-columns: minmax(0,1fr); }
 #settings button:disabled { opacity: .68; }
+#review-problems:disabled { color: var(--muted); }
 #settings-navigation, #settings-detail { display: grid; min-height: 0; min-width: 0; }
 #settings-navigation { background: var(--nav); border-right: 1px solid var(--rule); grid-template-rows: 61px auto minmax(0,1fr); }
 #settings-detail { container: detail / inline-size; grid-template-rows: 61px minmax(0,1fr) auto; }

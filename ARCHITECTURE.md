@@ -8,7 +8,7 @@ flowchart LR
     reader -->|current board| server["Private local server"]
     prefs["Saved preferences"] --> reader
     server -->|live updates| board["Board"]
-    server -->|page and preferences| settings["Settings"]
+    server -->|page, preferences and problem notices| settings["Settings"]
     subgraph desktop["One Electron window"]
         board
         settings
@@ -68,16 +68,17 @@ The marks on cards use separate display facts. The own pull request read keeps t
 
 ### Local troubleshooting
 
-After the single-instance lock, main reads the recording choices from the same profile and source-specific file as the reader. It waits for that decision before creating the board. The writer can record a failure even if the worker never starts. Board errors pass through an origin-checked POST after removing message text and paths. Main observes exceptions without replacing Electron's handler and listens for unexpected process exits, hangs and responses. An orderly Quit stops capture and gives pending writes time to finish alongside worker shutdown.
+After the single-instance lock, main reads the recording choices from the same profile and source-specific file as the reader. If that read fails, local recording uses the reader's defaults, cleanup still runs and dumps stay off. The writer can record a failure even if the worker never starts. The board removes message text and paths, then sends at most 20 distinct errors per page through an origin-checked POST. Main observes exceptions without replacing Electron's handler and listens for unexpected process exits, hangs and responses. An orderly Quit stops capture and gives pending writes time to finish alongside worker shutdown.
 
 ```mermaid
 flowchart LR
     faults["Startup, exits and freezes"] --> writer["Main: problem log"]
-    page["Board errors"] -->|reduced fields| writer
+    page["Board errors"] -->|distinct reduced fields| writer
     writer -->|permitted fields| review["Worker: one report"]
     perf["Saved performance intervals"] -->|same run and build| review
-    review --> about["About: review exact file"]
-    about -->|confirm| save["Main: Save dialog"]
+    writer -->|change notice via worker| about["About: current problem"]
+    review --> preview["About: review exact file"]
+    preview -->|confirm| save["Main: Save dialog"]
     opt["Saved dump opt-in"] -->|next launch| local["Local dumps only"]
     classDef data fill:#e1f3eb,color:#173a2d,stroke:#54866e;
     classDef worker fill:#e4f2fb,color:#19384e,stroke:#5a829c;
@@ -85,11 +86,13 @@ flowchart LR
     classDef private fill:#fff0cd,color:#513513,stroke:#966420;
     class faults,page,perf data;
     class writer,review worker;
-    class about,save window;
+    class about,preview,save window;
     class opt,local private;
 ```
 
-The worker asks main for the last [recorded problem](docs/diagnostics.md) and nearby events. The launch and performance run identifiers stay internal. The worker keeps a single reviewed snapshot; the page returns its temporary identifier, never text to write or a path. The native Save dialog determines the destination. Main writes a temporary file there and replaces the destination only after the write succeeds. Cancelling or a write failure leaves the troubleshooting preview available for retry.
+After a batch of problem writes, main notifies the worker. The private event stream keeps at most one pending notice alongside the newest board. The notice contains no records. About asks for the latest status on a change or reconnection. A newer read supersedes an older one, but opening a report or a Clear confirmation does not cancel a read. The page keeps the reviewed file unchanged when another problem arrives.
+
+The worker asks main for the last [recorded problem](docs/diagnostics.md) and nearby events. One unreadable file does not hide records in other files. The launch and performance run identifiers stay internal. The worker keeps a single reviewed snapshot; the page returns its temporary identifier, never text to write or a path. The native Save dialog determines the destination. Main writes a temporary file there and replaces the destination only after the write succeeds. Cancelling or a write failure leaves the troubleshooting preview available for retry.
 
 The dump folder is separate from logs and never feeds either report. Starting Electron's reporter is irreversible for the running process. Settings distinguishes the saved choice from the running one. On Windows the packager renames `electron_wer.dll`, when present, to `Control Tower_wer.dll` beside the executable before creating the ZIP and installer.
 
@@ -97,7 +100,7 @@ The dump folder is separate from logs and never feeds either report. Starting El
 
 [Local performance measurements](docs/ux/performance.md) separate process resources, worker/read/query time and rendering cost. One main-process resource sampler sends bounded summaries to a worker-owned collector and writer, `launch/performance.mjs`. The worker remains part of main-process memory and CPU, never an extra process total. `board/performance-view.js` sums each measured Control Tower process's average CPU use relative to one logical processor. This is neither a whole-computer percentage nor a measurement of Copilot. The renderer sends only validated numeric/categorical summaries through the existing private server; those records use a separate path and do not republish the board. Existing operations supply counters without extra file/database/GitHub reads.
 
-The collector keeps 60-second summaries in that `performance` folder, with 7-day and 10-MiB combined disk limits and a 1-MiB pending-data limit. Samples run every 5 seconds until disabled. Preserve a saved off choice and bypass collection while off. No session content, private identifiers, arbitrary strings or raw errors enter these records. About offers a reviewed, explicitly saved JSON snapshot and confirmed clearing of performance data only. The native main process owns the Save dialog; the renderer never supplies a path. See the contract for interval definitions, unsupported metrics, safe failures, packaging exclusions and independent verification before these numbers are trusted.
+The collector keeps 60-second summaries in that `performance` folder, with 7-day and 10-MiB combined disk limits and a 1-MiB pending-data limit. Samples run every 5 seconds until disabled. Preserve a saved off choice and bypass collection while off. On stop, the worker tells main to drop the run identifier before waiting for the final write. No session content, private identifiers, arbitrary strings or raw errors enter these records. About offers a reviewed, explicitly saved JSON snapshot and confirmed clearing of performance data only. The native main process owns the Save dialog; the renderer never supplies a path. See the contract for interval definitions, unsupported metrics, safe failures, packaging exclusions and independent verification before these numbers are trusted.
 
 ### Files and permissions
 

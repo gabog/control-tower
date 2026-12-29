@@ -15,8 +15,8 @@ const fail = { kind: "startup-error", stage: "open-window", process: "main", cod
 async function fixture(t) {
     const root = await nativeFixture(t), directory = join(root, "problems");
     const time = { now };
-    const start = () => {
-        const log = createDiagnostics({ directory, version: "0.1.7", clock: () => time.now, monotonic: () => time.now });
+    const start = options => {
+        const log = createDiagnostics({ directory, version: "0.1.7", clock: () => time.now, monotonic: () => time.now, ...options });
         log.setRecording(true);
         return log;
     };
@@ -127,13 +127,55 @@ test("limits keep at most five 1 MB files, age them out while off and do not tou
     await mkdir(f.directory);
     await writeFile(join(f.directory, "mine.txt"), "keep");
     const names = Array.from({ length: 5 }, (_, i) => `problems-${now - 5 + i}.jsonl`);
-    for (const name of names) await writeFile(join(f.directory, name), " ".repeat(1000000));
+    for (const [i, name] of names.entries()) {
+        const file = join(f.directory, name), created = new Date(now - 5 + i);
+        await writeFile(file, " ".repeat(1000000));
+        await utimes(file, created, created);
+    }
     log.setRecording(true); log.record(fail); await log.flush();
+    await utimes(join(f.directory, `problems-${now}.jsonl`), new Date(now), new Date(now));
     assert.deepEqual(await f.files(), [...names.slice(1), `problems-${now}.jsonl`]);
     assert.equal((await log.latest()).latest.stage, "open-window");
     f.time.now += day * 14;
     log.setRecording(false); await log.prune();
     assert.deepEqual(await readdir(f.directory), ["mine.txt"]);
+});
+
+test("an old file keeps a recent crash but cleanup removes expired entries while recording is off", async t => {
+    const f = await fixture(t), log = f.start(), path = join(f.directory, `problems-${now}.jsonl`);
+    log.record(fail); await log.flush();
+    await utimes(path, new Date(now), new Date(now));
+    f.time.now += 13 * day;
+    log.exited("board", { reason: "crashed" }); await log.flush();
+    await utimes(path, new Date(f.time.now), new Date(f.time.now));
+    f.time.now += day;
+    log.setRecording(false); await log.prune();
+    assert.equal((await log.latest()).latest?.reason, "crashed");
+    assert.deepEqual((await f.records()).map(r => r.kind), ["process-exit"]);
+    f.time.now += 13 * day;
+    await log.prune();
+    assert.deepEqual(await f.files(), []);
+});
+
+test("an unreadable older file leaves a newer crash available and a retry can read both", async t => {
+    const f = await fixture(t), log = f.start();
+    log.record(fail); await log.flush();
+    const older = join(f.directory, `problems-${now - 1}.jsonl`);
+    await writeFile(older, JSON.stringify((await f.records())[0]) + "\n");
+    log.exited("board", { reason: "crashed" }); await log.flush();
+    let locked = older;
+    const reader = f.start({ readLog(path, encoding) {
+        if (path === locked) throw Object.assign(new Error("Private file name"), { code: "EACCES" });
+        return readFile(path, encoding);
+    } });
+    const partial = await reader.latest();
+    assert.equal(partial.latest.reason, "crashed");
+    assert.equal(partial.incomplete, true);
+    assert.doesNotMatch(JSON.stringify(partial), /Private/);
+    locked = null;
+    const complete = await reader.latest();
+    assert.equal(complete.incomplete, false);
+    assert.equal(complete.problemRecords.length, 3);
 });
 
 test("a failed write is visible and bounded without blocking subsequent monitoring", async t => {
@@ -152,7 +194,7 @@ test("retry after a temporary read failure distinguishes an empty log from lost 
     await writeFile(f.directory, "temporarily unavailable");
     await assert.rejects(log.latest(), /not a directory/);
     await rm(f.directory);
-    assert.deepEqual(await log.latest(), { latest: null, incomplete: false });
+    assert.deepEqual(await log.latest(), { latest: null, recordCount: 0, incomplete: false });
 });
 
 test("the two choices survive independently and the native reporter never gets an upload destination", async t => {
@@ -164,8 +206,10 @@ test("the two choices survive independently and the native reporter never gets a
     await writeFile(settingsPath, JSON.stringify({ preferences: chosen }));
     assert.deepEqual(await savedRecordingChoices(dataDir), { recordProblems: false, keepCrashDumps: true, recordPerformance: false });
     for (const key of ["keepCrashDumps", "recordProblems"]) assert.throws(() => updatePreferences(chosen, { [key]: "yes" }));
-    await writeFile(settingsPath, "{");
-    await assert.rejects(savedRecordingChoices(dataDir), SyntaxError);
+    for (const invalid of ['{"preferences":{"keepCrashDumps":true}', '{"preferences":{"keepCrashDumps":"true","recordProblems":1}}']) {
+        await writeFile(settingsPath, invalid);
+        assert.deepEqual(await savedRecordingChoices(dataDir), { recordProblems: true, keepCrashDumps: false, recordPerformance: true });
+    }
     const dir = join(f.root, "dumps"), calls = [];
     await startDumps({ setPath: (...args) => calls.push(args) }, { start: options => calls.push(options) }, dir);
     assert.deepEqual(calls, [["crashDumps", dir], { uploadToServer: false }]);

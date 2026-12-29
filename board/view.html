@@ -240,10 +240,12 @@
           <div class="block-head"><span data-icon="health"></span><h3>Troubleshooting on this computer</h3></div>
           <div class="group-content">
             <div class="problem-summary">
-              <p class="problem-name"><span class="note" id="last-label" hidden>Last recorded problem</span><strong id="problem-name">Reading problem records…</strong></p>
-              <p class="note" id="problem-detail"></p>
+              <div role="status" aria-atomic="true">
+                <p class="problem-name"><span class="note" id="last-label" hidden>Last recorded problem</span><strong id="problem-name">Reading problem records…</strong></p>
+                <p class="note" id="problem-detail"></p>
+              </div>
               <div class="actions">
-                <button id="review-problems" class="action primary" disabled>Review troubleshooting report</button>
+                <button id="review-problems" class="action" disabled>Review troubleshooting report</button>
                 <button id="records-folder" class="text-link" hidden title="Open the folder of local problem records, not your saved report"><span data-icon="folder"></span>Open problem records folder</button>
                 <button id="retry-problems" class="action" hidden>Retry</button>
               </div>
@@ -266,7 +268,7 @@
           </div></div>
           <div class="group-content"><p id="about-last" class="note"></p></div>
         </section>
-        <section class="block perf" id="perf" aria-labelledby="perf-heading" data-keywords="processor memory measurements performance" hidden>
+        <section class="block perf" id="perf" aria-labelledby="perf-heading" data-keywords="control tower cpu use processor memory measurements performance" hidden>
           <div class="block-head"><span data-icon="performance"></span><h3 id="perf-heading">Performance on this computer</h3></div>
           <div class="group-content">
             <div class="perf-toolbar"><strong id="perf-state"></strong><span class="perf-pill" id="perf-window-state"></span><span class="perf-pill" id="perf-window"></span></div>

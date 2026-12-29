@@ -7,25 +7,40 @@ import { regular } from "../watch-sessions/settings.mjs";
 const stamp = ms => new Date(ms).toISOString();
 const nonnegative = value => Number.isFinite(value) && value >= 0;
 const count = value => nonnegative(value) && Number.isSafeInteger(value);
+const unsupported = values => Array.isArray(values) ? values.filter(value => typeof value === "string") : [];
 
-// Copy only named numbers, never a saved object, file name, run ID or stack frame.
+// Copy only named numbers and validated metric names, never a saved object, file name, run ID or stack frame.
 function project(r) {
     const interval = { fromUtc: stamp(r.start), toUtc: stamp(r.end), windowState: r.state,
         samples: r.samples, expectedSamples: r.expected, excludedMs: r.excludedMs, gaps: r.gaps, droppedSoFar: r.dropped };
+    const missing = unsupported(r.unsupported);
+    if (missing.length) interval.unsupported = missing;
     for (const [role, name] of [["main", "main"], ["renderer", "board"]]) {
         const rows = r.processes?.[role];
-        if (!Array.isArray(rows)) continue;
+        if (!Array.isArray(rows) || !rows.length) continue;
+        const flags = new Set(rows.flatMap(row => unsupported(row?.unsupported)));
+        if (flags.size) interval[name + "Unsupported"] = [...flags];
+        if (rows.every(row => count(row?.cpuSamples))) interval[name + "ProcessorSamples"] = rows.reduce((sum, row) => sum + row.cpuSamples, 0);
         for (const [source, field] of [["cpuMax", "ProcessorPeakPercentOfOneCore"], ["privateMaxKiB", "PrivateMemoryPeakKiB"]]) {
             const values = rows.map(row => row?.[source]).filter(nonnegative);
             if (values.length) interval[name + field] = Math.max(...values);
         }
     }
-    for (const [kind, field] of [["loop.main", "mainQueueDelayMaxMs"], ["loop.worker", "readerQueueDelayMaxMs"], ["render.longtask", "boardLongTaskMaxMs"]]) {
+    for (const [kind, field] of [["loop.main", "mainQueueDelay"], ["loop.worker", "readerQueueDelay"], ["render.longtask", "boardLongTask"]]) {
         const op = r.ops?.[kind];
-        if (count(op?.count) && op.count > 0 && nonnegative(op.max)) interval[field] = op.max;
+        if (!count(op?.count)) continue;
+        interval[field + (kind === "render.longtask" ? "Count" : "Samples")] = op.count;
+        if (op.count > 0 && nonnegative(op.max)) interval[field + "MaxMs"] = op.max;
     }
-    if (count(r.ops?.["render.longtask"]?.count)) interval.boardLongTaskCount = r.ops["render.longtask"].count;
     return interval;
+}
+
+function missingMeasurements(interval) {
+    if (interval.unsupported || interval.mainUnsupported || interval.boardUnsupported) return true;
+    const counts = [interval.mainProcessorSamples, interval.boardProcessorSamples, interval.mainQueueDelaySamples, interval.readerQueueDelaySamples];
+    const peaks = [interval.mainProcessorPeakPercentOfOneCore, interval.boardProcessorPeakPercentOfOneCore,
+        interval.mainPrivateMemoryPeakKiB, interval.boardPrivateMemoryPeakKiB, interval.mainQueueDelayMaxMs, interval.readerQueueDelayMaxMs];
+    return counts.some(n => n !== interval.samples) || !peaks.every(nonnegative) || (interval.boardLongTaskCount > 0 && !nonnegative(interval.boardLongTaskMaxMs));
 }
 
 /** Selects up to eight saved intervals from the same run and build without touching the active collector. */
@@ -53,8 +68,9 @@ export async function nearbyMeasurements(directory, problem, now = Date.now()) {
         if (r.start > covered || r.gaps || r.excludedMs || r.dropped || r.rejected || r.malformed || !r.samples || r.samples !== r.expected) partial = true;
         covered = Math.max(covered, r.end);
     }
-    return { state: partial || covered < to ? "partial" : "matched", requestedFromUtc: stamp(from), requestedToUtc: stamp(to),
-        omittedIntervals: eligible.length - selected.length, intervals: selected.map(project) };
+    const intervals = selected.map(project);
+    return { state: partial || covered < to || intervals.some(missingMeasurements) ? "partial" : "matched",
+        requestedFromUtc: stamp(from), requestedToUtc: stamp(to), omittedIntervals: eligible.length - selected.length, intervals };
 }
 
 /** Owns the exact reviewed troubleshooting snapshot, separately from the performance export. */
@@ -83,8 +99,8 @@ export function troubleshooting({ ask, directory }) {
             if (Object.keys(input).length) throw new Error("Unexpected problem request fields.");
             if (action === "folder") return ask("openProblems");
             if (action === "latest") {
-                const { latest, incomplete, dumpsActive, dumpStartFailed, dumpCleanupFailed, recording } = await ask("problemRecords");
-                return { latest, incomplete, dumpsActive, dumpStartFailed, dumpCleanupFailed, recording };
+                const { latest, recordCount, lastErrorAtUtc, incomplete, dumpsActive, dumpStartFailed, dumpCleanupFailed, recording } = await ask("problemRecords");
+                return { latest, recordCount, lastErrorAtUtc, incomplete, dumpsActive, dumpStartFailed, dumpCleanupFailed, recording };
             }
             if (action !== "preview" || saving) throw new Error("Invalid problem request.");
             discard();
@@ -94,8 +110,8 @@ export function troubleshooting({ ask, directory }) {
             const performance = await nearbyMeasurements(directory, data);
             if (revision !== generation) throw new Error("Review the report again.");
             const report = { schema: 1, app: data.app, problemRecords: data.problemRecords,
-                omittedProblemRecords: data.omittedProblemRecords, performance };
-            preview = { id: randomUUID(), text: JSON.stringify(report, null, 2) + "\n", incomplete: data.incomplete };
+                omittedProblemRecords: data.omittedProblemRecords, incomplete: data.incomplete === true, performance };
+            preview = { id: randomUUID(), text: JSON.stringify(report, null, 2) + "\n", incomplete: report.incomplete };
             return preview;
         },
     };

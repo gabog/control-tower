@@ -1,6 +1,7 @@
 const date = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "medium" });
 const at = value => value.slice(11, 19);
 const minutes = value => `${value.slice(11, 16)} UTC`;
+const timestamp = value => `${date.format(new Date(value))}, ${minutes(value)}.`;
 const seconds = ms => `${Number((ms / 1000).toFixed(3))} ${ms === 1000 ? "second" : "seconds"}`;
 const parts = { main: "Control Tower", reader: "Session reader", board: "Board window", graphics: "Graphics process", helper: "Helper process" };
 const steps = { "prepare-profile": "prepare the local profile", "start-session-reader": "start the session reader",
@@ -19,20 +20,54 @@ export function problemDescription(event) {
           event.reason === "killed" ? "The process was ended." : event.process === "board" ? "The process that draws the board stopped." : "The process stopped unexpectedly." };
     case "board-error": return { title: "Board window error", detail: "" };
     case "board-rejection": return { title: "Board window request failed", detail: "" };
+    case "main-exception": return { title: "Control Tower error", detail: event.stage === "running" ? "" : "The main process reported an error during startup." };
     case "main-rejection": return { title: "Application request failed", detail: "" };
     default:
       return event.stage !== "running" ? { title: "Control Tower could not start", detail: `It could not ${steps[event.stage]}.` } :
-        { title: `${part} ${event.kind === "main-exception" ? "error" : "stopped working"}`, detail: "" };
+        { title: `${part} stopped working`, detail: "" };
   }
 }
 
 /** Returns the text of the latest problem and the recording state to show alongside it. */
-export function latestProblem(event, recording) {
+export function latestProblem(event, recording, { recordCount, lastErrorAtUtc } = {}) {
+  const off = recording ? "" : " Saved before recording was turned off.";
+  if (!event && recordCount) return { title: `${recordCount} other ${recordCount === 1 ? "error" : "errors"} recorded`,
+    detail: `Latest: ${timestamp(lastErrorAtUtc)} The log contains only board errors or failed requests.${off}` };
   if (!event) return recording ? { title: "No recorded problem", detail: "No startup error, crash or freeze to review." } :
     { title: "Problem recording is off", detail: "No saved problem records are available." };
   const { title, detail } = problemDescription(event);
-  const time = `${date.format(new Date(event.observedAtUtc))}, ${minutes(event.observedAtUtc)}.`;
-  return { title, detail: `${time} ${!recording ? "Saved before recording was turned off." : detail}`.trim() };
+  return { title, detail: `${timestamp(event.observedAtUtc)}${detail ? ` ${detail}` : ""}${off}` };
+}
+
+function measurementGaps(intervals, samples) {
+  const names = { processor: "CPU", privateMemory: "private memory", residentMemory: "resident memory",
+    heap: "JavaScript memory", longTasks: "long board tasks", loopDelay: "queue delay" };
+  const missing = new Set(), counts = [];
+  for (const interval of intervals) {
+    for (const [field, prefix] of [["unsupported", ""], ["mainUnsupported", "Main process "], ["boardUnsupported", "Board window "]])
+      for (const key of interval[field] || []) missing.add(prefix + names[key]);
+    if (interval.samples && interval.mainPrivateMemoryPeakKiB == null) missing.add("Main process private memory");
+    if (interval.samples && interval.boardPrivateMemoryPeakKiB == null) missing.add("Board window private memory");
+    if (interval.boardLongTaskCount && interval.boardLongTaskMaxMs == null) missing.add("long board tasks");
+  }
+  for (const [field, peak, label] of [
+    ["mainProcessorSamples", "mainProcessorPeakPercentOfOneCore", "Main process CPU"],
+    ["boardProcessorSamples", "boardProcessorPeakPercentOfOneCore", "Board window CPU"],
+    ["mainQueueDelaySamples", "mainQueueDelayMaxMs", "Main process queue delay"],
+    ["readerQueueDelaySamples", "readerQueueDelayMaxMs", "Reader queue delay"],
+  ]) {
+    if (intervals.some(i => i.samples && (!Number.isInteger(i[field]) || i[field] > i.samples || (i[field] && i[peak] == null)))) {
+      missing.add(label);
+      continue;
+    }
+    const valid = intervals.reduce((sum, i) => sum + (i[field] ?? 0), 0);
+    if (valid < samples) {
+      counts.push(`${label}: ${valid} of ${samples} samples.`);
+      missing.delete(label);
+    }
+  }
+  if (missing.size) counts.push(`Not available for all samples: ${[...missing].join(", ")}.`);
+  return counts.join(" ");
 }
 
 /** Formats saved coverage separately from missing time and incomplete samples. */
@@ -60,6 +95,8 @@ export function measurementCoverage(performance, recording = true) {
   const partial = performance.state === "partial";
   const counts = expected ? `${samples} of ${expected} expected samples` : "No resource samples";
   let detail = `${counts} across the ${intervals.length} saved ${intervals.length === 1 ? "interval" : "intervals"} (${range}).`;
+  const gapsByMeasure = partial && measurementGaps(intervals, samples);
+  if (gapsByMeasure) detail += ` ${gapsByMeasure}`;
   const minutesCovered = Math.floor(covered / 600) / 100;
   const summary = missing.length ? `Saved intervals cover ${minutesCovered || "less than 0.01"} of 6 minutes.` :
     partial ? "Some measurements are incomplete." : "All six minutes have saved measurements.";
@@ -88,7 +125,7 @@ export function reviewProblemReport(text, recording) {
   });
   const omitted = report.omittedProblemRecords ? ` ${report.omittedProblemRecords} more records omitted.` : "";
   return { heading: "Review troubleshooting report", incident: problemDescription(event).title,
-    summary: ` at ${minutes(event.observedAtUtc)}. ${coverage.summary}`,
+    summary: ` at ${minutes(event.observedAtUtc)}.${report.incomplete ? " Some problem records are missing." : ""} ${coverage.summary}`,
     included: report.performance.intervals ? "Problem records and saved measurements." : "Problem records only.",
     info: `${date.format(new Date(event.observedAtUtc))}. Recorded with Control Tower ${report.app.version} during one launch.${omitted}`,
     events, coverage, footer: `${coverage.footer} Saved files do not expire.` };

@@ -70,7 +70,8 @@ async function prepareDiagnostics() {
     if (closing) return;
     logs = join(process.env.CONTROL_TOWER_USER_DATA ? join(app.getPath("userData"), "logs") : app.getPath("logs"), "problems");
     dumps = join(app.getPath("userData"), "problem-dumps");
-    problems = createDiagnostics({ directory: logs, version: app.getVersion() });
+    problems = createDiagnostics({ directory: logs, version: app.getVersion(),
+        onChange: () => { if (worker && !closing) tell({ type: "problemsChanged" }); } });
     problems.setPerformance(choices.recordPerformance);
     recordProblems(choices.recordProblems);
     // Electron cannot stop a crash reporter in the same process. Apply the saved choice before creating any windows.
@@ -220,7 +221,7 @@ function hear(message) {
             catch { return { ...status, latest: null, incomplete: true }; }
         }); break;
         case "openProblems": answer(message.id, async () => {
-            if (!(await problems?.latest())?.latest || await shell.openPath(logs)) throw new Error("The problem records folder could not be opened.");
+            if (!(await problems?.latest())?.recordCount || await shell.openPath(logs)) throw new Error("The problem records folder could not be opened.");
             return { opened: true };
         }); break;
         case "saveProblems": answer(message.id, () => saveReport(message.text, "troubleshooting")); break;

@@ -11,7 +11,9 @@ import { latestProblem, measurementCoverage, reviewProblemReport } from "../boar
 
 const at = Date.UTC(2026, 11, 28, 10), build = "0.1.7";
 const incident = run => ({ app: { version: build }, latest: { observedAtUtc: new Date(at).toISOString() }, performance: "recording", run });
+const processSamples = () => [{ cpuMax: 7, cpuSamples: 12, privateMaxKiB: 80, unsupported: [] }];
 const interval = (run, start, extra = {}) => ({ schema: 1, kind: "summary", build, run, start, end: start + 60000, state: "focused",
+    processes: { main: processSamples(), renderer: processSamples() }, ops: { "loop.main": { count: 12, max: 10 }, "loop.worker": { count: 12, max: 3 } },
     samples: 12, expected: 12, excludedMs: 0, gaps: 0, dropped: 0, ...extra });
 
 test("a real saved interval is reused without reopening, flushing or changing its recorder", async t => {
@@ -48,6 +50,7 @@ test("the report matches the exact run, build, retention and window, limiting an
     assert.equal(full.intervals.length, 6);
     assert.equal(full.intervals[0].fromUtc, full.requestedFromUtc);
     assert.equal(full.intervals.at(-1).toUtc, full.requestedToUtc);
+    assert.deepEqual([full.intervals[0].mainProcessorSamples, full.intervals[0].boardProcessorSamples, full.intervals[0].readerQueueDelaySamples], [12, 12, 12]);
     assert.equal((await read(at + 8 * 86400000)).state, "no-match");
     assert.equal((await nearbyMeasurements(directory, { ...problem, performance: "off" })).state, "off-at-problem");
     assert.equal((await nearbyMeasurements(directory, incident(null))).state, "no-match");
@@ -62,6 +65,32 @@ test("the report matches the exact run, build, retention and window, limiting an
     await writeFile(file, JSON.stringify(records.at(-1)) + "\n");
     await truncate(file, LIMITS.maxBytes + 1);
     assert.equal((await read(at + 120000)).state, "unavailable", "An oversized file must not enter the review");
+});
+
+test("complete tick counts do not hide missing or unsupported measurements", async t => {
+    const directory = await nativeFixture(t), run = randomUUID(), file = join(directory, `perf-${at}-2.jsonl`);
+    for (const [label, change, expected, explanation] of [
+        ["one board CPU sample", r => { r.processes.renderer[0].cpuSamples = 1; },
+            { boardProcessorSamples: 1, boardProcessorPeakPercentOfOneCore: 7 }, /Board window CPU: 61 of 72 samples/],
+        ["no CPU baseline", r => Object.assign(r.processes.main[0], { cpuSamples: 0, cpuMax: null }),
+            { mainProcessorSamples: 0, mainProcessorPeakPercentOfOneCore: undefined }, /Main process CPU: 60 of 72 samples/],
+        ["missing process", r => { delete r.processes.main; }, { mainProcessorSamples: undefined }, /Not available .*Main process CPU/],
+        ["unsupported memory", r => { r.processes.renderer[0].unsupported.push("privateMemory"); },
+            { boardUnsupported: ["privateMemory"] }, /Board window private memory/],
+        ["unsupported CPU", r => { r.processes.main[0].unsupported.push("processor"); }, { mainUnsupported: ["processor"] }, /Main process CPU/],
+        ["unsupported long tasks", r => { r.unsupported = ["longTasks"]; }, { unsupported: ["longTasks"] }, /long board tasks/],
+        ["partial queue delay", r => { r.ops["loop.worker"].count = 2; },
+            { readerQueueDelaySamples: 2, readerQueueDelayMaxMs: 3 }, /Reader queue delay: 62 of 72 samples/],
+    ]) await t.test(label, async () => {
+        const rows = Array.from({ length: 6 }, (_, i) => interval(run, at - (5 - i) * 60000));
+        change(rows[1]);
+        await writeFile(file, rows.map(r => JSON.stringify(r)).join("\n"));
+        const result = await nearbyMeasurements(directory, incident(run), at + 60000);
+        assert.equal(result.state, "partial");
+        const actual = result.intervals[1];
+        for (const [key, value] of Object.entries(expected)) assert.deepEqual(actual[key], value, key);
+        assert.match(measurementCoverage(result).detail, explanation);
+    });
 });
 
 test("missing samples and fractional sleep gaps keep the measured values without claiming full coverage", async t => {
@@ -122,6 +151,7 @@ test("cancel and write failure retain the exact preview; save, clear and close i
     await assert.rejects(request("export", { id: "fake" }));
     await assert.rejects(request("folder", { path: "C:\\private" }));
     const { text, id } = await request("preview");
+    assert.equal(JSON.parse(text).incomplete, false);
     const view = reviewProblemReport(text);
     assert.match(view.incident, /Board window crashed/);
     assert.equal(view.included, "Problem records only.");
@@ -143,11 +173,46 @@ test("cancel and write failure retain the exact preview; save, clear and close i
     assert.doesNotMatch(JSON.stringify(saved), /private|frame|file:|launch|stack|dump/i);
 });
 
+test("a saved report distinguishes missing history from records left out by the size limit", async t => {
+    const directory = await nativeFixture(t), log = createDiagnostics({ directory, version: build });
+    log.setRecording(true);
+    log.exited("board", { reason: "crashed" });
+    assert.equal(log.record({ kind: "unknown" }), false);
+    let saved;
+    const reports = troubleshooting({ directory, ask(type, payload) {
+        if (type === "problemRecords") return log.latest();
+        assert.equal(type, "saveProblems");
+        saved = payload.text;
+        return { saved: true };
+    } });
+    const preview = await reports.request("preview", {});
+    await reports.request("export", { id: preview.id });
+    assert.equal(saved, preview.text);
+    const report = JSON.parse(saved);
+    assert.deepEqual([preview.incomplete, report.incomplete, report.omittedProblemRecords], [true, true, 0]);
+    assert.match(reviewProblemReport(saved).summary, /Some problem records are missing/);
+});
+
+test("a monitored main exception is not proof of startup failure", () => {
+    const event = { kind: "main-exception", process: "main", stage: "load-board", observedAtUtc: new Date(at).toISOString() };
+    assert.equal(latestProblem(event, true).title, "Control Tower error");
+    assert.match(latestProblem(event, true).detail, /during startup/);
+    assert.equal(latestProblem({ ...event, kind: "startup-error" }, true).title, "Control Tower could not start");
+    assert.doesNotMatch(latestProblem({ ...event, stage: "running" }, true).detail, /startup/);
+});
+
+test("other saved errors stay distinct from an empty history when recording is off", () => {
+    const latest = latestProblem(null, false, { recordCount: 2, lastErrorAtUtc: new Date(at).toISOString() });
+    assert.equal(latest.title, "2 other errors recorded");
+    assert.match(latest.detail, /Latest: .*10:00 UTC\. The log contains only board errors or failed requests\. Saved before/);
+});
+
 test("an unmatched or interrupted freeze is never shown as a measured zero or a proven recovery", () => {
     const event = { kind: "board-freeze", observedAtUtc: new Date(at).toISOString(), outcome: "recovery-not-recorded" };
     assert.match(latestProblem(event, true).detail, /Duration unknown/);
     assert.match(latestProblem({ ...event, outcome: "recovered", durationMs: 6500 }, true).detail, /6\.5 seconds/);
-    assert.match(latestProblem(event, false).detail, /Saved before/);
+    assert.match(latestProblem(event, false).detail, /Recovery not recorded\. Duration unknown\. Saved before/);
+    assert.match(latestProblem({ ...event, outcome: "recovered", durationMs: 6500 }, false).detail, /6\.5 seconds\. Saved before/);
     assert.equal(latestProblem(null, false).title, "Problem recording is off");
     assert.equal(latestProblem(null, true).title, "No recorded problem");
     assert.match(measurementCoverage({ state: "no-match" }).detail, /No saved/);

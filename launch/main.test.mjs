@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { registerHooks } from "node:module";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { runInNewContext } from "node:vm";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
+import { settingsFile } from "../watch-sessions/settings.mjs";
 
 const noop = () => {}, event = () => ({ prevented: false, preventDefault() { this.prevented = true; } });
 async function until(fn) {
@@ -23,7 +24,8 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     const app = Object.assign(new EventEmitter(), { setName: noop, setAppUserModelId: noop, setPath: noop, isPackaged: false, relaunch() { relaunches++; },
         requestSingleInstanceLock: () => true, whenReady: async () => {}, getPath: () => root, getApplicationNameForProtocol: () => "Fake", getVersion: () => "0.1.6", getAppMetrics: () => [],
         quit() { quits++; const e = event(); app.emit("before-quit", e); if (!e.prevented) app.emit("will-quit"); } });
-    const worker = Object.assign(new EventEmitter(), { postMessage: m => replies.push(m), terminate: async () => { terminated = true; } });
+    const changes = [];
+    const worker = Object.assign(new EventEmitter(), { postMessage: m => (m.type === "problemsChanged" ? changes : replies).push(m), terminate: async () => { terminated = true; } });
     const partition = name => {
         const p = Object.assign(new EventEmitter(), { webRequest: { onBeforeRequest(fn) { p.before = fn; } },
             setPermissionRequestHandler(fn) { p.request = fn; }, setPermissionCheckHandler(fn) { p.check = fn; } });
@@ -77,13 +79,20 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     } });
     t.after(() => { hooks.deregister(); delete globalThis.nativeTest; });
     const previousMonitors = process.listeners("uncaughtExceptionMonitor"), previousRejections = process.listeners("unhandledRejection");
+    const dir = join(root, "board"), dump = join(root, "problem-dumps", "old.dmp");
+    await mkdir(dir); await mkdir(join(root, "problem-dumps"));
+    const { settingsPath } = await settingsFile({ dataDir: dir, desktopDb: process.env.CONTROL_TOWER_DESKTOP_DB });
+    await writeFile(settingsPath, '{"preferences":{"keepCrashDumps":true}');
+    await writeFile(dump, "synthetic");
+    await utimes(dump, new Date(0), new Date(0));
     const { applyLogin } = await import("./main.mjs");
     let registered = false, allowed = true;
     const fakeLogin = { getLoginItemSettings: () => ({ openAtLogin: registered, executableWillLaunchAtLogin: registered && allowed }),
         setLoginItemSettings: s => { registered = s.openAtLogin; } };
     applyLogin(fakeLogin, true); assert.equal(registered, true); applyLogin(fakeLogin, false); assert.equal(registered, false);
     allowed = false; assert.throws(() => applyLogin(fakeLogin, true), /did not apply/); assert.equal(registered, false);
-    const dir = join(root, "board"); await until(() => startOptions);
+    await until(() => startOptions);
+    await until(() => stat(dump).then(() => false, error => error.code === "ENOENT"));
     const hear = m => worker.emit("message", m);
     assert.deepEqual(startOptions, { dataDir: dir, desktopInstalled: true, build: "0.1.6", recordProblems: true });
     await writeFile(join(dir, "window.json"), JSON.stringify({ width: 900, height: 650, x: 45, y: 55, maximized: true }));
@@ -119,6 +128,14 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
         };
         const exception = process.listeners("uncaughtExceptionMonitor").find(fn => !previousMonitors.includes(fn));
         const rejection = process.listeners("unhandledRejection").find(fn => !previousRejections.includes(fn));
+        assert.deepEqual(await ask("boardProblem", { problem: { kind: "board-rejection", category: "error" } }), { accepted: true });
+        const onlyErrors = await ask("problemRecords");
+        assert.equal(onlyErrors.latest, null);
+        assert.equal(onlyErrors.recordCount, 1);
+        assert.ok(Number.isFinite(Date.parse(onlyErrors.lastErrorAtUtc)));
+        assert.deepEqual(changes.splice(0), [{ type: "problemsChanged" }]);
+        assert.deepEqual(await ask("openProblems"), { opened: true });
+        assert.equal(opened.pop(), join(process.env.CONTROL_TOWER_USER_DATA ? join(root, "logs") : root, "problems"));
         exception(new TypeError("private text"));
         const code = process.exitCode;
         try { rejection(new RangeError("private text")); assert.equal(process.exitCode, 1); }
@@ -136,7 +153,8 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
         const result = await ask("problemRecords");
         assert.deepEqual([result.recording, result.dumpsActive, result.dumpStartFailed, result.dumpCleanupFailed, result.latest.process],
             [false, false, false, false, "graphics"]);
-        assert.deepEqual(result.problemRecords.map(r => r.kind), ["process-exit", "board-error", "process-exit", "board-freeze", "main-rejection", "main-exception"]);
+        assert.deepEqual(result.problemRecords.map(r => r.kind), ["process-exit", "board-error", "process-exit", "board-freeze", "main-rejection", "main-exception", "board-rejection"]);
+        assert.deepEqual(changes, [{ type: "problemsChanged" }], "one update after the queued writes, including recovery");
         assert.equal(result.problemRecords[3].outcome, "recovered");
         assert.ok(result.problemRecords.every(r => r.stage === "running"));
         assert.doesNotMatch(JSON.stringify(result), /private text/);

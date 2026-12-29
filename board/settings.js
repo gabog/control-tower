@@ -3,14 +3,15 @@ import { latestProblem, reviewProblemReport } from "./troubleshooting.js";
 const $ = id => document.getElementById(id);
 
 /** Manages the full-page Settings navigation and reviewed reports in docs/ux/settings.md. */
-export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, mac }) {
+export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, captureScroll, mac }) {
   const page = $("settings"), gear = $("settings-button"), nav = $("settings-navigation"), detail = $("settings-detail");
   const list = $("categories"), buttons = [...list.querySelectorAll("[data-category]")], search = $("settings-find");
   const title = $("page-title"), back = $("settings-return"), version = $("app-version");
   const preview = $("report-content"), footer = $("report-actions"), save = $("report-save"), cancel = $("report-cancel");
-  const closeDetail = detail.querySelector("[data-close-settings]");
+  const closeDetail = detail.querySelector("[data-close-settings]"), closeNav = nav.querySelector("[data-close-settings]");
   const compact = matchMedia("(width < 656px)");
   let selected = buttons[0], categoriesOnly = false, report = null, revision = 0, latest, savedDumps, appVersion;
+  let problemRead = 0, restoreScroll;
   const section = button => $(button.dataset.category);
   const aboutShown = () => !page.hidden && !detail.hidden && !$("about").hidden;
 
@@ -43,23 +44,26 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
     if (output.textContent !== message) output.textContent = message;
     output.classList.toggle("error", error);
   }
+  const hasRecords = data => Boolean(data?.latest || data?.recordCount);
+  const unavailable = data => data === null || (data?.incomplete && !hasRecords(data));
   function problemSummary() {
     const recording = $("recordProblems").checked;
     $("recordProblems-note").textContent = recording ?
-      "Keeps startup errors, crashes and freezes here. App file names and line numbers stay in the log. Nothing is uploaded." :
+      "Keeps errors, crashes and freezes here. App file names and line numbers stay in the log. Nothing is uploaded." :
       "No new problem records. Saved records stay until they expire.";
     const event = latest?.latest;
-    const unavailable = latest === null || (latest?.incomplete && !event);
     const copy = latest === undefined ? { title: "Reading problem records…", detail: "" } :
-      unavailable ? { title: "Problem records are unavailable", detail: "The records could not be read. A report cannot be prepared yet." } :
-        latestProblem(event, recording);
+      unavailable(latest) ? { title: "Problem records are unavailable", detail: "The records could not be read. A report cannot be prepared yet." } :
+        latestProblem(event, recording, latest);
+    const note = latest?.stale ? " The latest records could not be read. Select Retry." :
+      latest?.incomplete && hasRecords(latest) ? " Some problem records are missing." : "";
     $("last-label").hidden = !event;
-    $("problem-name").textContent = copy.title;
-    $("problem-name").classList.toggle("error", !!unavailable);
-    $("problem-detail").textContent = copy.detail + (latest?.incomplete && event ? " Some problem records are missing." : "");
-    $("review-problems").disabled = !event;
-    $("records-folder").hidden = !event;
-    $("retry-problems").hidden = !unavailable;
+    feedback("problem-name", copy.title, unavailable(latest));
+    feedback("problem-detail", copy.detail + note);
+    $("review-problems").disabled = !event || !!latest?.stale;
+    $("review-problems").classList.toggle("primary", !$("review-problems").disabled);
+    $("records-folder").hidden = !hasRecords(latest);
+    $("retry-problems").hidden = !unavailable(latest) && !latest?.stale;
   }
   function showDumpState() {
     const input = $("keepCrashDumps"), label = input.previousElementSibling;
@@ -75,25 +79,29 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
     if (latest?.dumpCleanupFailed) message.push("Some old crash dumps could not be removed. Control Tower retries while it is running.");
     feedback("dump-status", message.join(" "), failed || unknown || latest?.dumpCleanupFailed);
   }
-  async function loadProblems() {
-    const token = ++revision;
-    if (document.activeElement !== $("retry-problems")) {
+  async function loadProblems(keepCurrent = false) {
+    const token = ++problemRead;
+    if (!keepCurrent) {
       latest = undefined;
       problemSummary();
     }
-    try {
-      const result = await post("problems/latest");
-      if (token !== revision) return;
-      latest = result;
-    } catch {
-      if (token !== revision) return;
-      latest = null;
-    }
-    const retry = document.activeElement === $("retry-problems");
+    let result;
+    try { result = await post("problems/latest"); }
+    catch { result = null; }
+    if (token !== problemRead) return;
+    latest = unavailable(result) && hasRecords(latest) ? { ...latest, stale: true } : result;
+    const focus = document.activeElement;
     problemSummary(); showDumpState();
-    if (retry && latest && $("retry-problems").hidden) (latest.latest ? $("review-problems") : $("recordProblems")).focus();
+    if (aboutShown() && focus?.closest(".problem-summary") && (focus.hidden || focus.disabled)) {
+      const target = !$("retry-problems").hidden ? "retry-problems" : latest?.latest ? "review-problems" : "recordProblems";
+      $(target).focus();
+    }
   }
-  $("retry-problems").onclick = () => void loadProblems();
+  function problemsChanged() {
+    // Update the underlying About section without replacing an open report or disturbing a save.
+    if (!document.hidden && (aboutShown() || report)) void loadProblems(true);
+  }
+  $("retry-problems").onclick = () => void loadProblems(true);
   $("records-folder").onclick = async () => {
     const token = revision;
     feedback("problem-feedback");
@@ -156,7 +164,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
     page.dataset.mode = narrow ? "compact" : "split";
     nav.hidden = narrow && !listOnly;
     detail.hidden = listOnly;
-    nav.querySelector("[data-close-settings]").hidden = !listOnly;
+    closeNav.hidden = !listOnly;
     back.hidden = !report && !narrow;
     back.title = report ? "Back to About" : "Back to Settings";
     back.setAttribute("aria-label", back.title);
@@ -169,7 +177,9 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
     }
     preview.hidden = footer.hidden = !report;
     if (nav.hidden && nav.contains(focus)) title.focus({ preventScroll: true });
-    else if ((focus === back && back.hidden) || (listOnly && detail.contains(focus))) selected.focus({ preventScroll: true });
+    else if (focus === closeNav && closeNav.hidden) closeDetail.focus({ preventScroll: true });
+    else if ((focus === back && back.hidden) || (listOnly && detail.contains(focus)))
+      (selected.hidden ? search : selected).focus({ preventScroll: true });
     onAbout();
   }
   function choose(button) {
@@ -188,11 +198,13 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
   compact.addEventListener("change", () => {
     if (page.hidden) return;
     const wasAbout = aboutShown();
-    categoriesOnly = compact.matches && !report && !!search.value;
+    categoriesOnly = compact.matches && !report && !!search.value && !detail.contains(document.activeElement);
+    if (compact.matches && !categoriesOnly) clearSearch();
     layout();
     if (!wasAbout && aboutShown()) void loadProblems();
   });
   function open() {
+    restoreScroll = captureScroll();
     page.hidden = false;
     $("workspace").hidden = true;
     document.querySelector(".search-box").inert = true;
@@ -208,14 +220,19 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
   function close(restore = true) {
     if (report?.saving) return false;
     leaveReport();
-    latest = undefined; feedback("defaults-result");
+    problemRead++; latest = undefined; feedback("defaults-result");
     page.hidden = true;
-    $("workspace").hidden = false;
+    const workspace = $("workspace");
+    workspace.hidden = false;
+    // Showing the board restarts the cards' entrance animation. Measure their resting positions, not the initial lift.
+    for (const animation of workspace.getAnimations({ subtree: true })) if (animation.animationName === "rise") animation.finish();
     document.querySelector(".search-box").inert = false;
     document.querySelector(".skip").inert = false;
     gear.setAttribute("aria-pressed", "false");
     gear.title = "Open settings"; gear.setAttribute("aria-label", gear.title);
-    clearSearch(); onAbout(); onClose();
+    clearSearch(); onAbout();
+    restoreScroll?.(); restoreScroll = null;
+    onClose();
     if (restore) gear.focus({ preventScroll: true });
     return true;
   }
@@ -262,7 +279,8 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
     if (!report || report.saving) return;
     const { origin, kind } = report;
     leaveReport(saved); layout();
-    origin.focus({ preventScroll: true });
+    const target = origin.disabled ? (!$("retry-problems").hidden ? $("retry-problems") : $("recordProblems")) : origin;
+    target.focus({ preventScroll: true });
     if (saved) {
       const id = kind === "problem" ? "problem-feedback" : "perf-message";
       feedback(id, kind === "clear" ? "Saved measurements cleared." :
@@ -288,7 +306,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
           element("p", { class: "note" }, `${view?.included || "Performance measurements only."} One JSON file. Nothing is uploaded.`),
           element("p", { class: "note" }, "No session text, titles, prompts, paths or crash dumps.")),
         element("details", {}, element("summary", {}, "Show exact file contents"), element("pre", { id: "file-text" }, data.text)));
-        if (view) nodes.push(block("logs", "Problem records", view.info + (data.incomplete ? " Some problem records are missing." : ""),
+        if (view) nodes.push(block("logs", "Problem records", view.info,
           element("ul", {}, view.events.map(line => element("li", {}, line)))),
           block("performance", view.coverage.title, "Only existing saved measurements are used.", element("p", { class: "note" }, view.coverage.detail)));
         else {
@@ -345,5 +363,5 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, m
       }
     }
   };
-  return { render, close, find, escape, aboutShown, get open() { return !page.hidden; } };
+  return { render, close, find, escape, aboutShown, problemsChanged, get open() { return !page.hidden; } };
 }

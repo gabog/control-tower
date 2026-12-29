@@ -1,4 +1,5 @@
 import { updateStates } from "./updates.mjs";
+import { settingsUpdateChecks } from "./settings.mjs";
 
 async function emptySoundTips(page,check) {
   const loc=s=>page.locator(s), list=Promise.withResolvers();
@@ -257,6 +258,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     report.pullLoadingHonest=true;
     base.loading=false;base.readyPulls=readyBeforeLoading;await update();await loc(".ready-card").first().waitFor();
     await emptySoundTips(page,check);
+    await settingsUpdateChecks({page,cdp,check});
     report.settingsSizes=[];
     for (const theme of ["dark","light","breeze"]) {
       base.theme=theme;await update();

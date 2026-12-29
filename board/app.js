@@ -65,10 +65,15 @@ import { errorFacts } from "./problem-record.js";
   function searchState() { return { controller: null, timer: null, status: "", rows: new Map() }; }
   const boardSearch = searchState(), sessionSearch = searchState();
 
+  // A failing draw can repeat on every update. Limit this page before queuing requests, using only the reduced facts.
+  const reportedProblems = new Set();
   function reportProblem(kind, error) {
-    if (state.board?.preferences?.recordProblems === false) return;
-    const facts = errorFacts(error, new URL(".", import.meta.url).href, true);
-    void post("problems/event", { kind, ...facts }).catch(() => console.warn("A board problem could not be recorded."));
+    if (state.board?.preferences?.recordProblems === false || reportedProblems.size >= 20) return;
+    const problem = { kind, ...errorFacts(error, new URL(".", import.meta.url).href, true) };
+    const signature = JSON.stringify(problem);
+    if (reportedProblems.has(signature)) return;
+    reportedProblems.add(signature);
+    void post("problems/event", problem).catch(() => console.warn("A board problem could not be recorded."));
   }
   window.addEventListener("error", event => reportProblem("board-error", event.error));
   window.addEventListener("unhandledrejection", event => reportProblem("board-rejection", event.reason));
@@ -748,7 +753,7 @@ import { errorFacts } from "./problem-record.js";
       input.removeAttribute("aria-invalid");
       text($("defaults-result"), "");
       if (choice.custom) {
-        input.value = customStart(row, savedOf(row));
+        input.defaultValue = input.value = customStart(row, savedOf(row));
         input.focus(); input.select();
       } else void saveRow(row, choice.value);
     };
@@ -764,14 +769,21 @@ import { errorFacts } from "./problem-record.js";
         text($(`${row.key}-error`), `${error.message} The saved value is unchanged.`);
       }
     };
+    const cancel = () => {
+      visible(custom, false); input.removeAttribute("aria-invalid"); text($(`${row.key}-error`), "");
+      entry.signature = null; renderTimingRows();
+    };
     input.oninput = () => typed(false);
-    input.onchange = () => typed(true);
+    // Arrow steps fire change immediately. Leaving an untouched field must not replace Never or Until tomorrow.
+    input.onblur = () => {
+      if (!custom.hidden && input.value === input.defaultValue) cancel();
+      else typed(true);
+    };
     input.onkeydown = e => {
       if (e.key === "Enter") { e.preventDefault(); typed(true); }
       else if (e.key === "Escape") {
         e.preventDefault(); e.stopPropagation();
-        visible(custom, false); input.removeAttribute("aria-invalid"); text($(`${row.key}-error`), "");
-        entry.signature = null; renderTimingRows(); select.focus();
+        cancel(); select.focus();
       }
     };
     return entry;
@@ -1326,10 +1338,12 @@ import { errorFacts } from "./problem-record.js";
   }
   $("activity-button").onclick = event => { show($("activity"), focusOrigin(event.currentTarget)); if (state.board) renderActivity(); };
   let soundAction = 0;
-  const settings = setupSettings({ element, icon, post, mac, onAbout: aboutPoll, onClose: () => {
+  const settings = setupSettings({ element, icon, post, mac, captureScroll, onAbout: aboutPoll, onClose: () => {
     if (changedPins.size) highlightPins();
   }, onOpen: () => {
-    hideTip(); closeUpdates(); stopMotion(); stopPinEffects(); renderSettings(); void loadSounds(++soundAction);
+    hideTip(); closeUpdates();
+    for (const popup of document.querySelectorAll(":popover-open")) popup.hidePopover();
+    stopMotion(); stopPinEffects(); renderSettings(); void loadSounds(++soundAction);
   } });
   $("filter-options").addEventListener("toggle", event => attr($("choose-filters"), "aria-expanded", event.newState === "open"));
   function filtersChanged() { draw(); saveView(); }
@@ -1679,6 +1693,7 @@ import { errorFacts } from "./problem-record.js";
     if (pendingToast) { notify(pendingToast); pendingToast = null; } else visible($("toast"), false);
     clock = setInterval(updateClock, 60000);
     if (perf.poll || settings.open) aboutPoll();
+    settings.problemsChanged();
   }
   document.addEventListener("visibilitychange", visibility);
   visibility();
@@ -1691,6 +1706,7 @@ import { errorFacts } from "./problem-record.js";
     if (!Array.isArray(board?.cards)) { if (state.board) updates.invalid = true; else boardError = true; scheduleDraw(); return; }
     state.connected = true; Object.assign(updates, { disconnected: false, invalid: false, lastValidAt: Date.now() }); receive(board); scheduleDraw();
   });
-  stream.onopen = () => { state.connected = true; scheduleDraw(); };
+  stream.addEventListener("problems", settings.problemsChanged);
+  stream.onopen = () => { state.connected = true; settings.problemsChanged(); scheduleDraw(); };
   stream.onerror = () => { state.connected = false; state.loaded = true; if (state.board) updates.disconnected = true; scheduleDraw(); };
 })();

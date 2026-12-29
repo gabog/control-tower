@@ -85,8 +85,23 @@ test("the worker serves the board, asks the main process to copy, passes on a re
         const changed = await next("perfRecording");
         assert.ok(changed.on && changed.run && changed.run !== initial.run);
         const request = post("api/problems/latest", {}), read = await next("problemRecords");
-        worker.postMessage({ type: "reply", id: read.id, value: { latest: null, recording: false, dumpsActive: false, run: changed.run } });
-        assert.deepEqual(await (await request).json(), { latest: null, recording: false, dumpsActive: false });
+        const errors = { latest: null, recordCount: 1, lastErrorAtUtc: new Date().toISOString(), recording: false, dumpsActive: false };
+        worker.postMessage({ type: "reply", id: read.id, value: { ...errors, run: changed.run } });
+        assert.deepEqual(await (await request).json(), errors);
+    });
+    await t.test("a problem change reaches the window on the existing stream without the local record", async () => {
+        const res = await fetch(url + "api/stream", { signal: AbortSignal.timeout(3000) });
+        const stream = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        try {
+            worker.postMessage({ type: "problemsChanged" });
+            let data = "";
+            while (!/event: problems\n[^\n]*\n\n/.test(data)) {
+                const { value, done } = await stream.read();
+                assert.equal(done, false);
+                data += value;
+            }
+            assert.match(data, /event: problems\ndata: \{\}\n\n/);
+        } finally { await stream.cancel(); }
     });
     worker.postMessage({ type: "stop" });
     await next("stopped");

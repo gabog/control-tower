@@ -481,8 +481,10 @@ details > p { color:var(--secondary); font-size:13px; }
                 <div class="block-head"><span data-icon="health"></span><div><h3>Troubleshooting on this computer</h3></div></div>
                 <div class="group-content">
                   <div class="problem-summary">
-                    <p class="problem-name"><span class="note" id="last-label">Last recorded problem</span><span id="problem-name"></span></p>
-                    <p id="problem-detail" class="note"></p>
+                    <div role="status" aria-atomic="true">
+                      <p class="problem-name"><span class="note" id="last-label">Last recorded problem</span><span id="problem-name"></span></p>
+                      <p id="problem-detail" class="note"></p>
+                    </div>
                     <div class="actions">
                       <button id="review" class="action primary">Review troubleshooting report</button>
                       <button id="records-folder" class="text-link" title="Open the folder of local problem records, not your saved report"><span data-icon="folder"></span>Open problem records folder</button>
@@ -508,7 +510,7 @@ details > p { color:var(--secondary); font-size:13px; }
                 </div></div>
                 <div class="group-content"><p class="note">Last successful session read: 11:16:54 AM.</p></div>
               </section>
-              <section class="block" data-keywords="processor memory measurements performance">
+              <section class="block" data-keywords="control tower cpu use processor memory measurements performance">
                 <div class="block-head"><span data-icon="performance"></span><div><h3>Performance on this computer</h3></div></div>
                 <div class="group-content" id="perf-slot"></div>
               </section>
@@ -535,6 +537,8 @@ details > p { color:var(--secondary); font-size:13px; }
   <label>Theme <select id="demo-theme"><option value="light">Light</option><option value="dark">Dark</option><option value="breeze">Cool Breeze</option></select></label>
   <label id="demo-case-label">Example <select id="demo-case" aria-label="About example">
     <option value="freeze">Freeze, partial data</option><option value="startup">Startup error, no match</option>
+    <option value="exception">Main error, incomplete history</option><option value="other">Other errors only</option>
+    <option value="stale">Cannot update last problem</option>
     <option value="crash">Crash, recording off</option><option value="retained">Both off, saved crash</option>
     <option value="never-recovered">Freeze, no end recorded</option><option value="empty">No recorded problem</option>
     <option value="off">Recording off, no records</option><option value="unavailable">Cannot read records</option>
@@ -671,6 +675,7 @@ const app = { version: "0.0.0-demo.1", electronVersion: "45.0.0", platform: "win
 const freeze = { kind: "board-freeze", observedAtUtc: "2026-12-18T19:16:44Z", stage: "running", process: "board", outcome: "recovered", durationMs: 6500 };
 const boardError = { kind: "board-error", observedAtUtc: "2026-12-18T19:16:39Z", stage: "running", process: "board", category: "type-error" };
 const startup = { kind: "startup-error", observedAtUtc: "2026-12-18T20:01:05Z", stage: "start-session-reader", process: "main", code: "EACCES" };
+const exception = { kind: "main-exception", observedAtUtc: "2026-12-18T20:02:10Z", stage: "load-board", process: "main", category: "type-error" };
 const crash = { kind: "process-exit", observedAtUtc: "2026-12-18T20:09:12Z", stage: "running", process: "board", reason: "crashed", exitCode: 1 };
 const interrupted = { kind: "board-freeze", observedAtUtc: "2026-12-18T20:20:03Z", stage: "running", process: "board", outcome: "recovery-not-recorded" };
 const measured = {
@@ -678,9 +683,11 @@ const measured = {
   requestedFromUtc: "2026-12-18T19:11:44Z", requestedToUtc: "2026-12-18T19:17:44Z", omittedIntervals: 0,
   intervals: [
     { fromUtc: "2026-12-18T19:15:40Z", toUtc: "2026-12-18T19:16:40Z", windowState: "focused", samples: 10, expectedSamples: 12,
+      mainProcessorSamples: 10, boardProcessorSamples: 10, mainQueueDelaySamples: 10, readerQueueDelaySamples: 10,
       excludedMs: 0, gaps: 0, droppedSoFar: 0, mainProcessorPeakPercentOfOneCore: 9.5, boardProcessorPeakPercentOfOneCore: 7.1,
       mainPrivateMemoryPeakKiB: 103424, boardPrivateMemoryPeakKiB: 56576, mainQueueDelayMaxMs: 42, readerQueueDelayMaxMs: 20, boardLongTaskCount: 1, boardLongTaskMaxMs: 68 },
     { fromUtc: "2026-12-18T19:16:40Z", toUtc: "2026-12-18T19:17:40Z", windowState: "focused", samples: 12, expectedSamples: 12,
+      mainProcessorSamples: 12, boardProcessorSamples: 1, boardUnsupported: ["processor"], mainQueueDelaySamples: 12, readerQueueDelaySamples: 12,
       excludedMs: 0, gaps: 0, droppedSoFar: 0, mainProcessorPeakPercentOfOneCore: 20.4, boardProcessorPeakPercentOfOneCore: 34.2,
       mainPrivateMemoryPeakKiB: 104448, boardPrivateMemoryPeakKiB: 58368, mainQueueDelayMaxMs: 92, readerQueueDelayMaxMs: 40, boardLongTaskCount: 2, boardLongTaskMaxMs: 870 },
   ],
@@ -690,14 +697,20 @@ const full = {
   intervals: Array.from({ length: 6 }, (_, index) => {
     const start = Date.parse(measured.requestedFromUtc) + index * 60000;
     const timestamp = ms => new Date(ms).toISOString().replace(".000Z", "Z");
-    return { ...measured.intervals[index % 2], fromUtc: timestamp(start), toUtc: timestamp(start + 60000), samples: 12 };
+    return { ...measured.intervals[0], fromUtc: timestamp(start), toUtc: timestamp(start + 60000), samples: 12,
+      mainProcessorSamples: 12, boardProcessorSamples: 12, mainQueueDelaySamples: 12, readerQueueDelaySamples: 12 };
   }),
 };
 const cases = {
   freeze: { title: "Board window froze", note: "Dec 18, 2026, 19:16 UTC. It responded again after 6.5 seconds.", records: [freeze, boardError], performance: measured },
+  stale: { title: "Board window froze", note: "Dec 18, 2026, 19:16 UTC. It responded again after 6.5 seconds.", records: [freeze, boardError], stale: true },
   startup: { title: "Control Tower could not start", note: "Dec 18, 2026, 20:01 UTC. It could not start the session reader.", records: [startup], performance: { state: "no-match" } },
+  exception: { title: "Control Tower error", note: "Dec 18, 2026, 20:02 UTC. The main process reported an error during startup.",
+    records: [exception], incomplete: true, performance: { state: "no-match" } },
+  other: { title: "2 other errors recorded", note: "Latest: Dec 18, 2026, 19:16 UTC. The log contains only board errors or failed requests.",
+    recordCount: 2, lastErrorAtUtc: boardError.observedAtUtc },
   crash: { title: "Board window crashed", note: "Dec 18, 2026, 20:09 UTC. The process that draws the board stopped.", records: [crash], performance: { state: "off-at-problem" } },
-  retained: { title: "Board window crashed", note: "Dec 18, 2026, 19:16 UTC. Saved before recording was turned off.", off: true, perfOff: true,
+  retained: { title: "Board window crashed", note: "Dec 18, 2026, 19:16 UTC. The process that draws the board stopped.", off: true, perfOff: true,
     records: [{ ...crash, observedAtUtc: freeze.observedAtUtc }], performance: full },
   "never-recovered": { title: "Board window froze", note: "Dec 18, 2026, 20:20 UTC. Recovery not recorded. Duration unknown.", records: [interrupted], performance: { state: "no-match" } },
   empty: { title: "No recorded problem", note: "No startup error, crash or freeze to review." },
@@ -708,6 +721,7 @@ const eventLabels = {
   "board-freeze": event => event.outcome === "recovered" ? "Board window froze; recovered after 6.5 seconds" : "Board window stopped responding; duration unknown",
   "board-error": () => "Board window error (type error)",
   "startup-error": () => "Startup error: could not start the session reader (access denied)",
+  "main-exception": () => "Control Tower error (type error)",
   "process-exit": () => "Board window crashed (exit code 1)",
 };
 const perfLabels = {
@@ -719,10 +733,11 @@ function measurementCopy(performance) {
   const { intervals, state } = performance;
   const received = intervals.reduce((sum, r) => sum + r.samples, 0);
   const expected = intervals.reduce((sum, r) => sum + r.expectedSamples, 0);
+  const boardSamples = intervals.reduce((sum, r) => sum + r.boardProcessorSamples, 0);
   const from = intervals[0].fromUtc.slice(11, 19), to = intervals.at(-1).toUtc.slice(11, 19);
   const partial = state === "partial";
   return [partial ? "Some measurements included" : "Measurements included",
-    `${received} of ${expected} expected samples across the ${intervals.length} saved intervals (${from} to ${to} UTC). ${partial ? "Other time in the requested window is not covered." : "These were saved before performance recording was turned off."}`];
+    `${received} of ${expected} expected samples across the ${intervals.length} saved intervals (${from} to ${to} UTC). ${partial ? `Board window CPU: ${boardSamples} of ${received} samples. Other time in the requested window is not covered.` : "These were saved before performance recording was turned off."}`];
 }
 
 const $ = id => document.getElementById(id);
@@ -848,21 +863,41 @@ function timingRows(){
       menu.onchange=()=>{
         const choice=choiceValue(menu.value);
         input.parentElement.hidden=!choice.custom;
+        input.removeAttribute("aria-invalid");
         showFeedback(id+"-error");
         if(choice.custom){
           const old=values.get(id);
           const before=typeof old==="number"?old:row.def;
-          input.value=before*row.scale/ms[row.unit]; input.focus(); input.select();
+          input.defaultValue=input.value=before*row.scale/ms[row.unit]; input.focus(); input.select();
         }else { values.set(id,choice.value); updateNotes(); }
       };
-      input.oninput=()=>{
+      const finish=()=>{
+        const focused=document.activeElement===input;
+        input.parentElement.hidden=true;
+        input.removeAttribute("aria-invalid");
+        showFeedback(id+"-error");
+        menu.replaceChildren(...rowView(row,values.get(id)).options.map(o=>new Option(o.label,o.value,false,o.selected)));
+        if(focused)menu.focus();
+      };
+      const edit=save=>{
+        if(input.parentElement.hidden)return;
         try {
           const value=customValue(row,input.value);
-          values.set(id,value); updateNotes(); showFeedback(id+"-error"); input.removeAttribute("aria-invalid");
+          showFeedback(id+"-error"); input.removeAttribute("aria-invalid");
+          if(save){values.set(id,value);updateNotes();finish();}
         }catch(error){
           input.setAttribute("aria-invalid","true");
           showFeedback(id+"-error",error.message+" The saved value is unchanged.",true);
         }
+      };
+      input.oninput=()=>edit(false);
+      input.onblur=()=>{
+        if(!input.parentElement.hidden&&input.value===input.defaultValue)finish();
+        else edit(true);
+      };
+      input.onkeydown=e=>{
+        if(e.key==="Enter"){e.preventDefault();edit(true);}
+        else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();finish();}
       };
     }
   }
@@ -918,16 +953,19 @@ function paintPerformance(){
 }
 function paintProblem(){
   const on=prefs.recordProblems;
-  const active=example.records||example.unavailable?example:on?cases.empty:cases.off;
+  const active=example.records||example.recordCount||example.unavailable?example:on?cases.empty:cases.off;
   $("last-label").hidden=!active.records;
   $("problem-name").textContent=active.title;
   $("problem-name").classList.toggle("error",!!active.unavailable);
   $("problem-detail").textContent=active.unavailable?"The records could not be read. A report cannot be prepared yet.":
-    active===cases.off?"No saved problem records are available.":active.note;
-  $("review").disabled=!active.records;
-  $("records-folder").hidden=!active.records;
-  $("retry").hidden=!active.unavailable;
-  $("recordProblems-note").textContent=on?"Keeps startup errors, crashes and freezes here. App file names and line numbers stay in the log. Nothing is uploaded.":"No new problem records. Saved records stay until they expire.";
+    active===cases.off?"No saved problem records are available.":active.note+
+      (!on&&(active.records||active.recordCount)?" Saved before recording was turned off.":"")+
+      (active.stale?" The latest records could not be read. Select Retry.":active.incomplete?" Some problem records are missing.":"");
+  $("review").disabled=!active.records||!!active.stale;
+  $("review").classList.toggle("primary",!$("review").disabled);
+  $("records-folder").hidden=!active.records&&!active.recordCount;
+  $("retry").hidden=!active.unavailable&&!active.stale;
+  $("recordProblems-note").textContent=on?"Keeps errors, crashes and freezes here. App file names and line numbers stay in the log. Nothing is uploaded.":"No new problem records. Saved records stay until they expire.";
 }
 function setExample(key){
   example=cases[key]; cleared=false;
@@ -937,7 +975,7 @@ function setExample(key){
   showFeedback("problem-feedback");
 }
 $("retry").onclick=()=>{
-  if(!example.unavailable) return;
+  if(!example.unavailable&&!example.stale) return;
   $("demo-case").value="freeze";
   example=cases.freeze; paintProblem();
   showFeedback("problem-feedback","Records are available again in this example.");
@@ -953,7 +991,7 @@ function showNotice(node){
 }
 function formatProblemReport(){
   const performance=cleared?{state:"no-match"}:example.performance;
-  const payload={schema:1,app,problemRecords:example.records,omittedProblemRecords:0,performance};
+  const payload={schema:1,app,problemRecords:example.records,omittedProblemRecords:0,incomplete:!!example.incomplete,performance};
   const stamp=example.records[0].observedAtUtc;
   const date=new Intl.DateTimeFormat("en-US",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(stamp));
   const [status,explanation]=measurementCopy(performance);
@@ -963,7 +1001,7 @@ function formatProblemReport(){
   const summary=performance.state==="partial"?"Saved intervals cover 2 of 6 minutes.":performance.state==="matched"?"All six minutes have saved measurements.":missing;
   return {
     label:"Review troubleshooting report", file:JSON.stringify(payload,null,2)+"\n",
-    incident:`<p><strong>${esc(example.title)}</strong> at ${stamp.slice(11,16)} UTC. ${esc(summary)}</p>`,
+    incident:`<p><strong>${esc(example.title)}</strong> at ${stamp.slice(11,16)} UTC.${example.incomplete?" Some problem records are missing.":""} ${esc(summary)}</p>`,
     body:group("logs","Problem records",`<ul>${events}</ul>`,`${date}. Recorded with Control Tower ${app.version} during one launch.`)+
       group("performance",status,`<p class="note">${esc(explanation)}</p>`,"Only existing saved measurements are used."),
     summary:missing+" Saved files do not expire.",
@@ -1094,7 +1132,9 @@ function draw(){
   preview.hidden=footer.hidden=!report;
   if(!opened)return;
   if(detailOnly&&nav.contains(focused))title.focus({preventScroll:true});
-  if((focused===back && back.hidden)||(categoriesOnly&&$("detail").contains(focused)))navButton(current).focus({preventScroll:true});
+  if(focused===nav.querySelector("[data-close]")&&focused.hidden)$("detail").querySelector("[data-close]").focus({preventScroll:true});
+  if((focused===back && back.hidden)||(categoriesOnly&&$("detail").contains(focused)))
+    (navButton(current).hidden?search:navButton(current)).focus({preventScroll:true});
 }
 function goBack(){
   if(report){endReport();return;}
@@ -1135,7 +1175,10 @@ function fit(){
   const scale=Math.min(1,space/width,room/height);
   win.style.width=width+"px";win.style.height=height+"px";win.style.transform=`scale(${scale})`;
   $("viewport").style.width=width*scale+"px";$("viewport").style.height=height*scale+"px";
-  if(!compact && width<656)inList=false;
+  if(!compact && width<656){
+    inList=!report&&!!search.value&&!$("detail").contains(document.activeElement);
+    if(!inList)clearSearch();
+  }
   compact=width<656;
   draw();
 }
