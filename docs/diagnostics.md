@@ -8,7 +8,7 @@ Open **Settings > About Control Tower > Troubleshooting on this computer** after
 
 ## Storage
 
-The main process owns the writer even if the session reader fails. If saved settings cannot be read, problem and performance recording start on and crash dumps stay off. Cleanup runs regardless of the recording choices.
+The main process owns the writer even if the session reader fails. A rejected profile location stops startup without starting recording or cleanup. At a valid location, if saved settings cannot be read, problem and performance recording start on and crash dumps stay off. Cleanup runs regardless of the recording choices. About checks for expired records and changes to the dump warning after each hourly cleanup.
 
 The writer serializes asynchronous writes, with at most 128 entries waiting. The app's logs directory has a dedicated `problems` folder containing `problems-<start time in milliseconds>.jsonl` files. One line holds one JSON object. A file rotates before it would exceed 1 MB (1,000,000 bytes). Keep at most five files in creation order, removing the oldest first. A whole file expires 14 days after the later of its start time and last modification. Reads ignore expired records immediately. Startup and hourly cleanup remove expired entries from files that still contain newer ones.
 
@@ -40,8 +40,8 @@ Each record contains only the following fields. Keys with no observed value are 
 | --- | --- |
 | `startup-error`, `app-error` | The app's failure path during or after startup. The usual error box and Quit remain. |
 | `main-exception` | The exception monitor observes an uncaught main-process exception without replacing Electron's error handler. An observation during startup does not prove startup failed. |
-| `main-rejection` | An unhandled promise rejection sets the existing failure exit code without forcing a crash. |
-| `board-error`, `board-rejection` | Board JavaScript error or unhandled rejection. Each page sends only the first occurrence of each combination of kind, category, code and reduced app frames, up to 20 requests total. Repeated errors do not fill the log. |
+| `main-rejection` | An unhandled promise rejection keeps the failure exit code without forcing a crash. While recording, the console warning gives the category and known code, never the raw rejection text or stack. |
+| `board-error`, `board-rejection` | Board module load failure, JavaScript error or unhandled rejection. The page suppresses duplicates of pending or accepted requests by kind, category, code and reduced app frames. If a request fails or is refused, a later occurrence can try again. Every attempt counts toward the limit of 20 per page. |
 | `process-exit` | Unexpected board, graphics or helper exit reported by Electron. Normal exits and orderly shutdown do not count. |
 | `reader-error`, `reader-exit` | A reader failure is recorded once, even when an error is followed by exit. |
 | `board-freeze` | Electron reported an unresponsive window. The duration starts at that notification and ends when Electron reports recovery. It excludes any delay before detection. Sleep, shutdown, turning recording off or losing the window ends the pairing without inferring recovery. |

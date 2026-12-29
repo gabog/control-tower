@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { registerHooks } from "node:module";
-import { mkdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, rmdir, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -85,6 +85,12 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     await writeFile(settingsPath, '{"preferences":{"keepCrashDumps":true}');
     await writeFile(dump, "synthetic");
     await utimes(dump, new Date(0), new Date(0));
+    let cleanup;
+    const interval = globalThis.setInterval;
+    const timer = t.mock.method(globalThis, "setInterval", (fn, delay, ...args) => {
+        if (delay === 3600000) cleanup = fn;
+        return interval(fn, delay, ...args);
+    });
     const { applyLogin } = await import("./main.mjs");
     let registered = false, allowed = true;
     const fakeLogin = { getLoginItemSettings: () => ({ openAtLogin: registered, executableWillLaunchAtLogin: registered && allowed }),
@@ -92,6 +98,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     applyLogin(fakeLogin, true); assert.equal(registered, true); applyLogin(fakeLogin, false); assert.equal(registered, false);
     allowed = false; assert.throws(() => applyLogin(fakeLogin, true), /did not apply/); assert.equal(registered, false);
     await until(() => startOptions);
+    timer.mock.restore();
     await until(() => stat(dump).then(() => false, error => error.code === "ENOENT"));
     const hear = m => worker.emit("message", m);
     assert.deepEqual(startOptions, { dataDir: dir, desktopInstalled: true, build: "0.1.6", recordProblems: true });
@@ -121,7 +128,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     hear({ type: "perfRecording", on: false }); win.emit("blur"); powerMonitor.emit("resume"); assert.equal(replies.length, 0);
     hear({ type: "perfRecording", on: true }); hear({ type: "perfRecording", on: true }); win.webContents.emit("did-finish-load");
     assert.equal(replies.filter(m => m.type === "perfStartup").length, 0); hear({ type: "perfRecording", on: false }); replies.length = 0;
-    await t.test("main records only unexpected stops, captures board recovery and saves the reviewed file through the native owner", async () => {
+    await t.test("main records only unexpected stops, captures board recovery and saves the reviewed file through the native owner", async native => {
         const ask = async (type, data) => {
             hear({ type, id: 80, ...data });
             return (await until(() => replies.shift())).value;
@@ -138,8 +145,14 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
         assert.equal(opened.pop(), join(process.env.CONTROL_TOWER_USER_DATA ? join(root, "logs") : root, "problems"));
         exception(new TypeError("private text"));
         const code = process.exitCode;
-        try { rejection(new RangeError("private text")); assert.equal(process.exitCode, 1); }
-        finally { process.exitCode = code; }
+        const warning = t.mock.method(console, "error", () => {});
+        try {
+            rejection(Object.assign(new RangeError("private text"), { code: "EACCES" }));
+            assert.equal(process.exitCode, 1);
+            const output = warning.mock.calls.flatMap(call => call.arguments).join(" ");
+            assert.match(output, /unhandled promise rejection.*range-error.*EACCES/i);
+            assert.doesNotMatch(output, /private text|file:|Users/);
+        } finally { process.exitCode = code; warning.mock.restore(); }
         win.emit("unresponsive"); win.emit("responsive");
         app.emit("render-process-gone", {}, win.webContents, { reason: "crashed", exitCode: 12 });
         app.emit("child-process-gone", {}, { type: "GPU", reason: "oom", exitCode: 8 });
@@ -155,6 +168,18 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
             [false, false, false, false, "graphics"]);
         assert.deepEqual(result.problemRecords.map(r => r.kind), ["process-exit", "board-error", "process-exit", "board-freeze", "main-rejection", "main-exception", "board-rejection"]);
         assert.deepEqual(changes, [{ type: "problemsChanged" }], "one update after the queued writes, including recovery");
+        await native.test("hourly cleanup notifies About when dump cleanup fails and recovers", async () => {
+            const folder = join(root, "problem-dumps");
+            await rmdir(folder);
+            await writeFile(folder, "blocked");
+            for (const failed of [true, false]) {
+                if (!failed) await rm(folder);
+                changes.length = 0;
+                await cleanup();
+                assert.deepEqual(changes, [{ type: "problemsChanged" }]);
+                assert.equal((await ask("problemRecords")).dumpCleanupFailed, failed);
+            }
+        });
         assert.equal(result.problemRecords[3].outcome, "recovered");
         assert.ok(result.problemRecords.every(r => r.stage === "running"));
         assert.doesNotMatch(JSON.stringify(result), /private text/);

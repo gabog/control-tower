@@ -47,9 +47,10 @@ export function validProblem(r) {
 
 /** Reads recording and dump choices before starting the reader or any native crash capture. */
 export async function savedRecordingChoices(dataDir) {
+    // A refused profile is not an unreadable preference. No writer may start there.
+    const { settingsPath } = await settingsFile({ dataDir, home: process.env.COPILOT_HOME, desktopDb: process.env.CONTROL_TOWER_DESKTOP_DB });
     let saved;
     try {
-        const { settingsPath } = await settingsFile({ dataDir, home: process.env.COPILOT_HOME, desktopDb: process.env.CONTROL_TOWER_DESKTOP_DB });
         if (await regular(settingsPath)) saved = JSON.parse(await readFile(settingsPath, "utf8"))?.preferences;
     } catch {
         console.warn("Recording settings could not be read. Using the defaults without crash dumps.");

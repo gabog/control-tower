@@ -68,12 +68,14 @@ The marks on cards use separate display facts. The own pull request read keeps t
 
 ### Local troubleshooting
 
-After the single-instance lock, main reads the recording choices from the same profile and source-specific file as the reader. If that read fails, local recording uses the reader's defaults, cleanup still runs and dumps stay off. The writer can record a failure even if the worker never starts. The board removes message text and paths, then sends at most 20 distinct errors per page through an origin-checked POST. Main observes exceptions without replacing Electron's handler and listens for unexpected process exits, hangs and responses. An orderly Quit stops capture and gives pending writes time to finish alongside worker shutdown.
+After the single-instance lock, main validates the profile location before reading any recording choices. A path refusal stops startup before starting the writer, cleanup or worker. Only a read or parse failure at a valid location uses the reader's defaults, with dumps off. The writer can record a failure even if the worker never starts.
+
+[`board/start-board.js`](board/start-board.js) installs error listeners before the board modules run. A missing import and an exception during module evaluation both reach the same protected local POST. Keep accepted and pending signatures separate from the 20-attempt page limit. Main observes exceptions without replacing Electron's handler and listens for unexpected process exits, hangs and responses. An orderly Quit stops capture and gives pending writes time to finish alongside worker shutdown.
 
 ```mermaid
 flowchart LR
     faults["Startup, exits and freezes"] --> writer["Main: problem log"]
-    page["Board errors"] -->|distinct reduced fields| writer
+    page["Board load and runtime errors"] -->|reduced fields only| writer
     writer -->|permitted fields| review["Worker: one report"]
     perf["Saved performance intervals"] -->|same run and build| review
     writer -->|change notice via worker| about["About: current problem"]
@@ -90,11 +92,11 @@ flowchart LR
     class opt,local private;
 ```
 
-After a batch of problem writes, main notifies the worker. The private event stream keeps at most one pending notice alongside the newest board. The notice contains no records. About asks for the latest status on a change or reconnection. A newer read supersedes an older one, but opening a report or a Clear confirmation does not cancel a read. The page keeps the reviewed file unchanged when another problem arrives.
+Main notifies the worker after a batch of writes and after both hourly cleanup operations finish. The private event stream keeps at most one pending notice alongside the newest board. The notice contains no records. About asks for the latest status on a change or reconnection. A newer read supersedes an older one, but opening a report or a Clear confirmation does not cancel a read. The page keeps the reviewed file unchanged when another problem arrives.
 
 The worker asks main for the last [recorded problem](docs/diagnostics.md) and nearby events. One unreadable file does not hide records in other files. The launch and performance run identifiers stay internal. The worker keeps a single reviewed snapshot; the page returns its temporary identifier, never text to write or a path. The native Save dialog determines the destination. Main writes a temporary file there and replaces the destination only after the write succeeds. Cancelling or a write failure leaves the troubleshooting preview available for retry.
 
-The dump folder is separate from logs and never feeds either report. Starting Electron's reporter is irreversible for the running process. Settings distinguishes the saved choice from the running one. On Windows the packager renames `electron_wer.dll`, when present, to `Control Tower_wer.dll` beside the executable before creating the ZIP and installer.
+The dump folder is separate from logs and never feeds either report. Starting Electron's reporter is irreversible for the running process. Settings distinguishes the saved choice from the running one. On Windows the packager renames `electron_wer.dll`, when present, to `Control Tower_wer.dll` beside the executable before creating the ZIP and installer. This rename uses the same temporary-lock retries as the rest of the package.
 
 ### Local performance
 

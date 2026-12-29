@@ -502,7 +502,7 @@ details > p { color:var(--secondary); font-size:13px; }
                 <div class="block-head"><span data-icon="database"></span><div><h3>Copilot app records</h3>
                   <p>Control Tower reads session records on this computer. Pins, snoozing and dismissals change this board, not the sessions.</p>
                 </div></div>
-                <div class="group-content"><p>Copilot app records are available. Database version 218. 1 session is listed more than once in Copilot's records, so it cannot be opened from here. Session: Sample.Workshop review.</p></div>
+                <div class="group-content"><p id="source-note">Copilot app records are available. Database version 218. 1 session is listed more than once in Copilot's records, so it cannot be opened from here. Session: Sample.Workshop review.</p></div>
               </section>
               <section class="block">
                 <div class="block-head"><span data-icon="sync"></span><div><h3>Board updates</h3>
@@ -535,13 +535,14 @@ details > p { color:var(--secondary); font-size:13px; }
     <option value="656,630">656 × 630</option><option value="650,630">650 × 630</option><option value="450,420">450 × 420</option>
   </select></label>
   <label>Theme <select id="demo-theme"><option value="light">Light</option><option value="dark">Dark</option><option value="breeze">Cool Breeze</option></select></label>
-  <label id="demo-case-label">Example <select id="demo-case" aria-label="About example">
+  <label id="demo-case-label">Example <select id="demo-case" aria-label="Settings example">
     <option value="freeze">Freeze, partial data</option><option value="startup">Startup error, no match</option>
     <option value="exception">Main error, incomplete history</option><option value="other">Other errors only</option>
     <option value="stale">Cannot update last problem</option>
     <option value="crash">Crash, recording off</option><option value="retained">Both off, saved crash</option>
     <option value="never-recovered">Freeze, no end recorded</option><option value="empty">No recorded problem</option>
     <option value="off">Recording off, no records</option><option value="unavailable">Cannot read records</option>
+    <option value="sources">Session sources unavailable</option>
   </select></label>
   <label>Save <select id="demo-save" aria-label="Simulated save result"><option value="saved">Success</option><option value="cancelled">Cancel</option><option value="error">Write error</option></select></label>
   <span class="restricted" id="sample-note">Sample data. Saves are simulated.</span>
@@ -778,6 +779,7 @@ for (const el of all("button, input, [tabindex]", shadow)) {
 }
 gear.removeAttribute("aria-haspopup");
 gear.removeAttribute("aria-controls");
+gear.setAttribute("aria-label","Settings");
 const section = id => $(id);
 const navButton = id => list.querySelector(`[data-category="${id}"]`);
 let current=location.hash==="#appearance"?"appearance":"about", compact=false, inList=false, opened=true, report=null, example=cases.freeze, cleared=false;
@@ -799,6 +801,11 @@ function paintSwitch(key) {
   input.checked=prefs[key];
   input.previousElementSibling.textContent=input.checked?"On":"Off";
 }
+function showSources(){
+  showFeedback("sources-result",$("demo-case").value==="sources"?
+    "Copilot app records are unavailable. Control Tower cannot apply these choices, so sessions stay visible. See About Control Tower for details.":
+    prefs.appSessions||prefs.cliSessions?"":"Both session sources are off. The board would show no sessions.");
+}
 function attachSwitch(row,key,label,note="") {
   row.classList.add("setting");
   row.innerHTML=switchMarkup(key,label,note);
@@ -813,8 +820,7 @@ function attachSwitch(row,key,label,note="") {
       showFeedback("dump-status",prefs[key]?"Crash dumps are off until you quit and reopen Control Tower.":"");
     }
     if(key==="recordPerformance") paintPerformance();
-    if(key==="appSessions" || key==="cliSessions")
-      showFeedback("sources-result",prefs.appSessions||prefs.cliSessions?"":"Both session sources are off. The board would show no sessions.");
+    if(key==="appSessions" || key==="cliSessions")showSources();
   };
 }
 for(const el of all("[data-switch]")) attachSwitch(el,el.dataset.switch,el.dataset.label,el.dataset.note);
@@ -843,7 +849,8 @@ const advanced=[["checks","Session timing, checks","sync"],["pulls","Session tim
   ["background","Session timing, background commands","terminal"],["updates","Board updates","history"]];
 $("advanced-groups").outerHTML=advanced.map(([name,label,symbol])=>group(symbol,label,`<div data-timing="${name}"></div>`)).join("");
 function updateNotes(){
-  $("cli-note").textContent=cliNote(values.get("cliVisibleDays"));
+  $("cli-note").textContent=$("demo-case").value==="sources"?
+    "The time limit does not apply while Copilot app records are unavailable.":cliNote(values.get("cliVisibleDays"));
   const every = key=>durationText(rows.find(row=>row.key===key),values.get(key)).replace(/^1 /,"");
   $("about-timing").textContent=`Control Tower checks for missed session changes every ${every("reconcileEvery")} and rereads all session records every ${every("fullReread")}.`;
 }
@@ -860,6 +867,7 @@ function timingRows(){
         <label class="unit" hidden><input class="control" id="${id}-custom" aria-label="${esc(row.label)} in ${row.unit}s" type="number" step="any" aria-describedby="${id}-error">${row.unit}s</label></div>`;
       group.append(item);
       const menu=$(id), input=$(id+"-custom");
+      let edited=false;
       menu.onchange=()=>{
         const choice=choiceValue(menu.value);
         input.parentElement.hidden=!choice.custom;
@@ -868,7 +876,7 @@ function timingRows(){
         if(choice.custom){
           const old=values.get(id);
           const before=typeof old==="number"?old:row.def;
-          input.defaultValue=input.value=before*row.scale/ms[row.unit]; input.focus(); input.select();
+          edited=false; input.value=before*row.scale/ms[row.unit]; input.focus(); input.select();
         }else { values.set(id,choice.value); updateNotes(); }
       };
       const finish=()=>{
@@ -890,9 +898,9 @@ function timingRows(){
           showFeedback(id+"-error",error.message+" The saved value is unchanged.",true);
         }
       };
-      input.oninput=()=>edit(false);
+      input.oninput=()=>{edited=true;edit(false);};
       input.onblur=()=>{
-        if(!input.parentElement.hidden&&input.value===input.defaultValue)finish();
+        if(!input.parentElement.hidden&&!edited)finish();
         else edit(true);
       };
       input.onkeydown=e=>{
@@ -1114,7 +1122,6 @@ function draw(){
   workspace.hidden=opened;
   gear.setAttribute("aria-pressed",String(opened));
   gear.title=opened?"Close settings":"Open settings";
-  gear.setAttribute("aria-label",gear.title);
   settings.dataset.mode=compact?"compact":"split";
   nav.hidden=detailOnly;
   $("detail").hidden=categoriesOnly;
@@ -1182,10 +1189,17 @@ function fit(){
   compact=width<656;
   draw();
 }
+const availableRecords=$("source-note").textContent;
 function useExample(id){
   if(report)endReport();
-  opened=true;inList=false;current="about";clearSearch();
-  $("demo-case").value=id;setExample(id);draw();$("about").scrollTop=0;
+  opened=true;inList=false;current=id==="sources"?"sessions":"about";clearSearch();
+  $("demo-case").value=id;
+  $("source-note").textContent=id==="sources"?"Copilot app records were not found.":availableRecords;
+  if(id==="sources"){
+    prefs.appSessions=prefs.cliSessions=false;
+    paintSwitch("appSessions");paintSwitch("cliSessions");
+  }else setExample(id);
+  showSources();updateNotes();draw();section(current).scrollTop=0;
 }
 $("demo-size").onchange=fit;
 $("demo-case").onchange=e=>useExample(e.target.value);

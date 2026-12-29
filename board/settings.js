@@ -3,7 +3,7 @@ import { latestProblem, reviewProblemReport } from "./troubleshooting.js";
 const $ = id => document.getElementById(id);
 
 /** Manages the full-page Settings navigation and reviewed reports in docs/ux/settings.md. */
-export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, captureScroll, mac }) {
+export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, captureBoard, mac }) {
   const page = $("settings"), gear = $("settings-button"), nav = $("settings-navigation"), detail = $("settings-detail");
   const list = $("categories"), buttons = [...list.querySelectorAll("[data-category]")], search = $("settings-find");
   const title = $("page-title"), back = $("settings-return"), version = $("app-version");
@@ -11,7 +11,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
   const closeDetail = detail.querySelector("[data-close-settings]"), closeNav = nav.querySelector("[data-close-settings]");
   const compact = matchMedia("(width < 656px)");
   let selected = buttons[0], categoriesOnly = false, report = null, revision = 0, latest, savedDumps, appVersion;
-  let problemRead = 0, restoreScroll;
+  let problemRead = 0, restoreBoard;
   const section = button => $(button.dataset.category);
   const aboutShown = () => !page.hidden && !detail.hidden && !$("about").hidden;
 
@@ -79,19 +79,29 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     if (latest?.dumpCleanupFailed) message.push("Some old crash dumps could not be removed. Control Tower retries while it is running.");
     feedback("dump-status", message.join(" "), failed || unknown || latest?.dumpCleanupFailed);
   }
-  async function loadProblems(keepCurrent = false) {
+  function lostObservation(result) {
+    if (unavailable(result)) return hasRecords(latest);
+    const known = latest?.latest, next = result.latest;
+    if (!known || !result.incomplete) return false;
+    if (!next) return true;
+    const difference = Date.parse(next.observedAtUtc) - Date.parse(known.observedAtUtc);
+    if (difference) return difference < 0;
+    return known.kind !== next.kind || known.process !== next.process || (known.outcome === "recovered" && next.outcome !== "recovered");
+  }
+  async function loadProblems(retry = false) {
     const token = ++problemRead;
-    if (!keepCurrent) {
-      latest = undefined;
-      problemSummary();
-    }
+    if (retry) feedback("problem-feedback");
+    if (latest === undefined) problemSummary();
     let result;
     try { result = await post("problems/latest"); }
     catch { result = null; }
     if (token !== problemRead) return;
-    latest = unavailable(result) && hasRecords(latest) ? { ...latest, stale: true } : result;
-    const focus = document.activeElement;
+    latest = lostObservation(result) ? { ...(result || latest), latest: latest.latest, recordCount: latest.recordCount,
+      lastErrorAtUtc: latest.lastErrorAtUtc, stale: true } : result;
+    const focus = document.activeElement, offeredRetry = !$("retry-problems").hidden;
     problemSummary(); showDumpState();
+    if (retry && !$("retry-problems").hidden) feedback("problem-feedback", "Retry failed. Try again later.", true);
+    else if (offeredRetry && $("retry-problems").hidden) feedback("problem-feedback");
     if (aboutShown() && focus?.closest(".problem-summary") && (focus.hidden || focus.disabled)) {
       const target = !$("retry-problems").hidden ? "retry-problems" : latest?.latest ? "review-problems" : "recordProblems";
       $(target).focus();
@@ -99,7 +109,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
   }
   function problemsChanged() {
     // Update the underlying About section without replacing an open report or disturbing a save.
-    if (!document.hidden && (aboutShown() || report)) void loadProblems(true);
+    if (!document.hidden && (aboutShown() || report)) void loadProblems();
   }
   $("retry-problems").onclick = () => void loadProblems(true);
   $("records-folder").onclick = async () => {
@@ -124,7 +134,10 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     }
     savedDumps = prefs?.keepCrashDumps === true;
     showDumpState();
-    feedback("sources-result", prefs && !prefs.appSessions && !prefs.cliSessions ? "Both session sources are off. The board would show no sessions." : "");
+    const noRecords = prefs && !board.loading && board.desktopDbStatus !== "ok";
+    feedback("sources-result", noRecords ?
+      "Copilot app records are unavailable. Control Tower cannot apply these choices, so sessions stay visible. See About Control Tower for details." :
+      prefs && !prefs.appSessions && !prefs.cliSessions ? "Both session sources are off. The board would show no sessions." : "");
     problemSummary();
   }
   page.addEventListener("click", event => {
@@ -204,13 +217,13 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     if (!wasAbout && aboutShown()) void loadProblems();
   });
   function open() {
-    restoreScroll = captureScroll();
+    restoreBoard = captureBoard();
     page.hidden = false;
     $("workspace").hidden = true;
     document.querySelector(".search-box").inert = true;
     document.querySelector(".skip").inert = true;
     gear.setAttribute("aria-pressed", "true");
-    gear.title = "Close settings"; gear.setAttribute("aria-label", gear.title);
+    gear.title = "Close settings";
     categoriesOnly = compact.matches;
     onOpen();
     layout();
@@ -229,9 +242,9 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     document.querySelector(".search-box").inert = false;
     document.querySelector(".skip").inert = false;
     gear.setAttribute("aria-pressed", "false");
-    gear.title = "Open settings"; gear.setAttribute("aria-label", gear.title);
+    gear.title = "Open settings";
     clearSearch(); onAbout();
-    restoreScroll?.(); restoreScroll = null;
+    restoreBoard?.(); restoreBoard = null;
     onClose();
     if (restore) gear.focus({ preventScroll: true });
     return true;

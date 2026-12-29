@@ -8,6 +8,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="settings.css">
+  <script type="module" src="start-board.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -53,7 +54,7 @@
       <button type="button" class="icon-button" id="more-actions" popovertarget="board-actions" title="More board actions" aria-label="More board actions"><span data-icon="more"></span></button>
       <div id="board-actions" popover><button type="button" data-cmd="palette">Go to a session <kbd id="palette-key">Ctrl K</kbd></button><button type="button" data-cmd="refresh">Refresh board</button></div>
       <button type="button" class="tool" id="activity-button" aria-haspopup="dialog" aria-controls="activity" aria-label="Notifications" title="Notifications"><span data-icon="bell"></span><b id="unread" class="count" hidden></b><b id="attention-mark" aria-label="Unanswered request" hidden>!</b></button>
-      <button type="button" class="icon-button" id="settings-button" aria-label="Open settings" title="Open settings" aria-pressed="false" aria-controls="settings"><span data-icon="gear"></span></button>
+      <button type="button" class="icon-button" id="settings-button" aria-label="Settings" title="Open settings" aria-pressed="false" aria-controls="settings"><span data-icon="gear"></span></button>
     </div>
   </header>
   <main id="workspace" tabindex="-1">

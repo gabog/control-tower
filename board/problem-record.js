@@ -1,6 +1,6 @@
 // Only these fields can cross the loopback connection for a board error. Never send a raw Error or its message.
 const boardFiles = ["app.js", "board-model.js", "board-updates.js", "command-search.js", "performance-view.js",
-  "problem-record.js", "scroll-anchor.js", "settings.js", "timing-rows.js", "troubleshooting.js"];
+  "problem-record.js", "scroll-anchor.js", "settings.js", "start-board.js", "timing-rows.js", "troubleshooting.js"];
 const nativeFiles = ["main.mjs", "worker.mjs", "start-worker.mjs", "server.mjs", "alerts.mjs", "sounds.mjs",
   "notice-media.mjs", "window-state.mjs", "performance.mjs", "diagnostics.mjs", "troubleshooting.mjs",
   "index.mjs", "deferred.mjs", "settings.mjs", "preferences.mjs", "timing.mjs", "cards.mjs", "events.mjs", "stores.mjs",

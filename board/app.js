@@ -1,10 +1,10 @@
+import { post, setProblemRecording } from "./start-board.js";
 import { activityBlocks, cardPlace, compareFilterNames, costTotal, filterOrder, isRemote, laneOf, matchesFilters, pullDetails, pullDisplayState, pullMark, readyPlacement, requestOf, towerLabel } from "./board-model.js";
 import { choiceValue, cliNote, customStart, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
 import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, updateTiming } from "./board-updates.js";
 import { anchorShift, headingOffset, readingOrder } from "./scroll-anchor.js";
 import { createRendererOps, performanceView } from "./performance-view.js";
 import { setupSettings } from "./settings.js";
-import { errorFacts } from "./problem-record.js";
 
 // Measure drawing, update and input acknowledgement, long tasks and search here only while recording is on, and fill
 // About > Performance on this computer. No idle frame loop, hidden drawing or board republish for samples. See docs/ux/performance.md.
@@ -64,19 +64,6 @@ import { errorFacts } from "./problem-record.js";
   const measure = (kind, ms, extra) => { if (recording()) perf.ops.add(kind, ms, extra); };
   function searchState() { return { controller: null, timer: null, status: "", rows: new Map() }; }
   const boardSearch = searchState(), sessionSearch = searchState();
-
-  // A failing draw can repeat on every update. Limit this page before queuing requests, using only the reduced facts.
-  const reportedProblems = new Set();
-  function reportProblem(kind, error) {
-    if (state.board?.preferences?.recordProblems === false || reportedProblems.size >= 20) return;
-    const problem = { kind, ...errorFacts(error, new URL(".", import.meta.url).href, true) };
-    const signature = JSON.stringify(problem);
-    if (reportedProblems.has(signature)) return;
-    reportedProblems.add(signature);
-    void post("problems/event", problem).catch(() => console.warn("A board problem could not be recorded."));
-  }
-  window.addEventListener("error", event => reportProblem("board-error", event.error));
-  window.addEventListener("unhandledrejection", event => reportProblem("board-rejection", event.reason));
 
   function element(tag, attributes = {}, ...children) {
     const node = document.createElement(tag);
@@ -259,6 +246,8 @@ import { errorFacts } from "./problem-record.js";
     else if (record.signature !== signature) { record.node = morph(record.node, build()); record.signature = signature; }
     return record.node;
   }
+  let hiddenHeights;
+  const cardHeight = node => hiddenHeights ? hiddenHeights.get(node) : node?.getBoundingClientRect().height;
   function holdHeight(node, height) {
     if (height) node.style.minHeight = `${height}px`;
     else node.style.removeProperty("min-height");
@@ -465,7 +454,7 @@ import { errorFacts } from "./problem-record.js";
         const confirmed = rows.filter(p=>p.status === "ready").length, checking=rows.filter(p=>p.pending).length, other=rows.length-confirmed-checking;
         text(n,confirmed); text(section.querySelector(".hint"),[other && `${other} not confirmed`,checking && `${checking} being checked`].filter(Boolean).join(", "));
         visible(empty,false); visible(list,show && expanded);
-        const heights = new Map(rows.filter(p=>p.pending || p.stale).map(p=>[p.id,pullNodes.get(p.id)?.node.getBoundingClientRect().height]));
+        const heights = new Map(rows.filter(p=>p.pending || p.stale).map(p=>[p.id,cardHeight(pullNodes.get(p.id)?.node)]));
         order(list,expanded ? rows.map(p=>{
           const node=cached(pullNodes,p.id,JSON.stringify([p,p.sessionIds.map(id=>[state.byId.get(id)?.name,hidden(state.byId.get(id) || {})])]),()=>pullNode(p));
           return holdHeight(node, heights.get(p.id));
@@ -479,7 +468,7 @@ import { errorFacts } from "./problem-record.js";
       const pin = id === "pinned", heights = new Map();
       if (pin && show && expanded) for (const card of rows) {
         const pull = pinnedPulls.get(card.id);
-        if (pull?.pending || pull?.stale) heights.set(card.id, cards.get(pinKey(card.id))?.node.getBoundingClientRect().height);
+        if (pull?.pending || pull?.stale) heights.set(card.id, cardHeight(cards.get(pinKey(card.id))?.node));
       }
       order(list, !show || !expanded ? [] : rows.map(card => {
         const mark = pin ? marks.get(card.id) : null, pinnedPull = pin ? pinnedPulls.get(card.id) : null;
@@ -746,6 +735,7 @@ import { errorFacts } from "./problem-record.js";
         element("p", { class: "note setting-error", id: `${row.key}-error`, role: "alert" })),
       element("div", { class: "setting-control" }, select, custom));
     const entry = { node, select, custom, signature: null };
+    let edited = false;
     select.onchange = () => {
       const choice = choiceValue(select.value);
       text($(`${row.key}-error`), "");
@@ -753,7 +743,8 @@ import { errorFacts } from "./problem-record.js";
       input.removeAttribute("aria-invalid");
       text($("defaults-result"), "");
       if (choice.custom) {
-        input.defaultValue = input.value = customStart(row, savedOf(row));
+        edited = false;
+        input.value = customStart(row, savedOf(row));
         input.focus(); input.select();
       } else void saveRow(row, choice.value);
     };
@@ -773,10 +764,10 @@ import { errorFacts } from "./problem-record.js";
       visible(custom, false); input.removeAttribute("aria-invalid"); text($(`${row.key}-error`), "");
       entry.signature = null; renderTimingRows();
     };
-    input.oninput = () => typed(false);
-    // Arrow steps fire change immediately. Leaving an untouched field must not replace Never or Until tomorrow.
+    input.oninput = () => { edited = true; typed(false); };
+    // Typing the suggested number still replaces Never or Until tomorrow. Leaving it untouched does not.
     input.onblur = () => {
-      if (!custom.hidden && input.value === input.defaultValue) cancel();
+      if (!custom.hidden && !edited) cancel();
       else typed(true);
     };
     input.onkeydown = e => {
@@ -799,7 +790,9 @@ import { errorFacts } from "./problem-record.js";
       entry.signature = signature;
       entry.select.replaceChildren(...rowView(row, value).options.map(o => element("option", { value: o.value, selected: o.selected }, o.label)));
     }
-    text($("cli-note"), cliNote(state.board?.timing?.cliVisibleDays ?? rowOf("cliVisibleDays").def));
+    text($("cli-note"), state.board?.preferences && state.board.desktopDbStatus !== "ok" ?
+      "The time limit does not apply while Copilot app records are unavailable." :
+      cliNote(state.board?.timing?.cliVisibleDays ?? rowOf("cliVisibleDays").def));
   }
   // Timings and duration preferences are saved through different routes; a rejected value shows the server's reason and the saved value stays.
   async function saveRow(row, value) {
@@ -808,12 +801,15 @@ import { errorFacts } from "./problem-record.js";
     pending.add(lock);
     try {
       receive(await post(row.kind === "timing" ? "timing" : "preferences", { [row.key]: value }));
-      visible(entry.custom, false);
       notify(`${row.label}: ${durationText(row, value)}.`);
     } catch (error) {
-      visible(entry.custom, false);
       text($(`${row.key}-error`), `${error.detail || "The value could not be saved."} The saved value is unchanged.`);
-    } finally { entry.signature = null; pending.delete(lock); scheduleDraw(); }
+    } finally {
+      const focused = entry.custom.contains(document.activeElement);
+      visible(entry.custom, false);
+      if (focused) entry.select.focus({ preventScroll: true });
+      entry.signature = null; pending.delete(lock); scheduleDraw();
+    }
   }
   // About says which Copilot database version was read and why a read failed, so a newer Copilot app can be diagnosed without logs.
   function recordsNote(board) {
@@ -834,6 +830,13 @@ import { errorFacts } from "./problem-record.js";
     const more = skipped - names.length, items = more > 0 ? [...names, `${count.format(more)} more`] : names;
     const list = items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
     return `${skipped === 1 ? "Session" : "Sessions"}: ${list}.`;
+  }
+  function captureBoard() {
+    const restore = captureScroll();
+    // A hidden card measures zero, even when its status changes and its contents are replaced.
+    const nodes = document.querySelectorAll("#list-ready > .card, #list-pinned > .card");
+    hiddenHeights = new Map([...nodes].map(node => [node, node.getBoundingClientRect().height]));
+    return () => { hiddenHeights = null; restore(); };
   }
   function captureScroll() {
     const pane = $("workspace"), top = pane.scrollTop;
@@ -1001,6 +1004,7 @@ import { errorFacts } from "./problem-record.js";
       });
     }
     state.board = board; boardError = false; state.loaded = true;
+    setProblemRecording(board.preferences?.recordProblems !== false);
     state.byId = new Map(board.cards.map(card => [card.id, card]));
     state.pins = new Set(board.pinned || []);
     state.events = [...(board.inbox?.items || [])].sort((a, b) => b.at - a.at);
@@ -1017,13 +1021,6 @@ import { errorFacts } from "./problem-record.js";
     (topDialog() || document.body).append(toast);
     text(toast, message); visible(toast, true);
     toastTimer = setTimeout(() => { if (!document.hidden) visible(toast, false); }, 4500);
-  }
-  async function post(route, body = {}, signal) {
-    const reply = await fetch(`api/${route}`, { method: "POST", signal, cache: "no-store", headers: { "Content-Type": "application/json", "X-Monitor-Request": "1" }, body: JSON.stringify(body) });
-    // The server's reason travels as detail, so callers that show their own message are unchanged.
-    if (!reply.ok) throw Object.assign(new Error("Request failed"), { detail: (await reply.json().catch(() => null))?.error });
-    if (reply.status === 204) return null;
-    return reply.json();
   }
   async function change(route, data, message, lock = `${route}:${data.id || data.key || ""}`) {
     if (pending.has(lock)) return;
@@ -1338,7 +1335,7 @@ import { errorFacts } from "./problem-record.js";
   }
   $("activity-button").onclick = event => { show($("activity"), focusOrigin(event.currentTarget)); if (state.board) renderActivity(); };
   let soundAction = 0;
-  const settings = setupSettings({ element, icon, post, mac, captureScroll, onAbout: aboutPoll, onClose: () => {
+  const settings = setupSettings({ element, icon, post, mac, captureBoard, onAbout: aboutPoll, onClose: () => {
     if (changedPins.size) highlightPins();
   }, onOpen: () => {
     hideTip(); closeUpdates();

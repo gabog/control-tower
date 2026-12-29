@@ -26,7 +26,7 @@ Successful merge builds appear on the repository's [Releases](https://github.com
 
 Open [Settings](docs/ux/settings.md) with the gear on the right. Settings takes the place of the board. Use **Find in Settings** (Ctrl+F) to find a setting by name. In a narrow window, choose a category, then use the back arrow to return to the list. **Close settings** returns to the board without clearing your search or filters.
 
-The board shows the sessions the Copilot app lists. To also see recent Copilot CLI sessions, turn on **Copilot CLI sessions (preview: not fully tested)** in **Settings > Sessions**; those cards carry a **CLI** tag and open only their details. If the Copilot app's records cannot be read, every session shows. **About Control Tower** gives the Copilot database version that was read, or why it could not be read. A session that Copilot's records list more than once keeps its card but can be opened only from the Copilot app.
+The board shows the sessions the Copilot app lists. To also see recent Copilot CLI sessions, turn on **Copilot CLI sessions (preview: not fully tested)** in **Settings > Sessions**; those cards carry a **CLI** tag and open only their details. If the Copilot app's records cannot be read, every session shows and Settings explains why the switches cannot hide them. **About Control Tower** gives the Copilot database version that was read, or why it could not be read. A session that Copilot's records list more than once keeps its card but can be opened only from the Copilot app.
 
 **Settings > Window and motion > Visual effects** follows Windows (**Match Windows**) unless you choose **Full** or **Reduced**. Full turns motion on in Control Tower only; it does not change Windows.
 

@@ -19,7 +19,7 @@ The app runs in its own Electron window on the developer's desktop. The same pro
 
 ## Capabilities and Constraints
 - Show the current state and source of each session without claiming an uncertain source or activity time as fact.
-- Show the sessions the Copilot app lists. Copilot CLI sessions the app does not list are a preview, off by default in Settings, and limited to sessions a person wrote in that are running or were active in the last 3 days. When the app's records cannot be read, hide nothing rather than guess.
+- Show the sessions the Copilot app lists. Copilot CLI sessions the app does not list are a preview, off by default in Settings, and limited to sessions a person wrote in that are running or were active in the last 3 days. When the app's records cannot be read, hide nothing rather than guess. Explain in Settings why the session choices cannot be applied.
 - Put unanswered questions, permission requests and plans first. A local interruption with no pending request belongs in Stopped, or Failed for an error. Do not infer completion of the task from the end of one turn.
 - Keep Notifications separate from current status. Show when an event happened, what it was and what the session is doing now. Reading does not answer a request. Failed and stopped events are silent.
 - Measure Finished from the turn's completion, not the last time the person opened it. Keep confirmed ready-to-merge work separate from unanswered requests. Never count an unconfirmed pull request as ready.

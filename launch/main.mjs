@@ -9,7 +9,7 @@ import { createSounds } from "./sounds.mjs";
 import { noticeMedia, systemDark } from "./notice-media.mjs";
 import { createSampler, startSampling, threadLoad } from "./performance.mjs";
 import { createDiagnostics, pruneDumps, savedRecordingChoices, startDumps } from "./diagnostics.mjs";
-import { validBoardProblem } from "../board/problem-record.js";
+import { errorFacts, validBoardProblem } from "../board/problem-record.js";
 
 // The console that launched the app can close while the board is still running.
 for (const stream of [process.stdout, process.stderr]) {
@@ -50,9 +50,11 @@ function fail(error, step, kind = "app-error", facts) {
 
 function exception(error) { problems.failure("main-exception", "main", error); }
 function rejection(error) {
-    // Preserve Electron's non-fatal rejection exit code even with a listener installed.
+    // This listener replaces Electron's warning. Never print arbitrary rejection text or paths.
     process.exitCode = 1;
-    problems.failure("main-rejection", "main", error);
+    const facts = errorFacts(error, new URL("../", import.meta.url).href);
+    console.error(`Control Tower: unhandled promise rejection (${facts.category}${facts.code ? `, ${facts.code}` : ""}).`);
+    problems.record({ kind: "main-rejection", process: "main", ...facts });
 }
 function recordProblems(on) {
     if (problems.recording === on) return;
@@ -65,13 +67,14 @@ async function pruneCrashFiles() {
     try { await pruneDumps(dumps); dumpCleanupFailed = false; }
     catch { dumpCleanupFailed = true; console.warn("Old crash dumps could not be removed."); }
 }
-async function prepareDiagnostics() {
-    const choices = await savedRecordingChoices(dataDir);
+function notifyProblems() {
+    if (worker && !closing) tell({ type: "problemsChanged" });
+}
+async function prepareDiagnostics(choices) {
     if (closing) return;
     logs = join(process.env.CONTROL_TOWER_USER_DATA ? join(app.getPath("userData"), "logs") : app.getPath("logs"), "problems");
     dumps = join(app.getPath("userData"), "problem-dumps");
-    problems = createDiagnostics({ directory: logs, version: app.getVersion(),
-        onChange: () => { if (worker && !closing) tell({ type: "problemsChanged" }); } });
+    problems = createDiagnostics({ directory: logs, version: app.getVersion(), onChange: notifyProblems });
     problems.setPerformance(choices.recordPerformance);
     recordProblems(choices.recordProblems);
     // Electron cannot stop a crash reporter in the same process. Apply the saved choice before creating any windows.
@@ -80,12 +83,15 @@ async function prepareDiagnostics() {
         catch { dumpStartFailed = true; console.warn("Local crash dumps could not be started."); }
     }
     if (closing) return;
-    const cleanup = () => {
-        void problems.prune().catch(() => console.warn("Old problem records could not be removed."));
-        void pruneCrashFiles();
-    };
-    cleanup();
-    cleanupTimer = setInterval(cleanup, 3600000);
+    const cleanup = () => Promise.all([
+        problems.prune().catch(() => console.warn("Old problem records could not be removed.")),
+        pruneCrashFiles()
+    ]);
+    void cleanup();
+    cleanupTimer = setInterval(async () => {
+        await cleanup();
+        notifyProblems();
+    }, 3600000);
     cleanupTimer.unref();
     app.on("render-process-gone", (_event, contents, details) => {
         if (closing) return;
@@ -284,7 +290,8 @@ if (!app.requestSingleInstanceLock()) {
     app.on("will-quit", () => { tray?.destroy(); media.close(); });
     // Start reading the opt-in as soon as this instance owns the profile. Never create a renderer before it has been applied.
     dataDir = join(app.getPath("userData"), "board");
-    const prepared = prepareDiagnostics().catch(() => console.warn("Local problem recording could not be initialized."));
+    const prepared = savedRecordingChoices(dataDir).then(choices =>
+        prepareDiagnostics(choices).catch(() => console.warn("Local problem recording could not be initialized.")));
     Promise.all([prepared, app.whenReady()]).then(async () => {
         if (closing) return;
         await mkdir(dataDir, { recursive: true });

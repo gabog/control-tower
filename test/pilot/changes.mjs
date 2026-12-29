@@ -1,5 +1,5 @@
 import { updateStates } from "./updates.mjs";
-import { settingsUpdateChecks } from "./settings.mjs";
+import { boardLoadFailureCheck, settingsUpdateChecks } from "./settings.mjs";
 
 async function emptySoundTips(page,check) {
   const loc=s=>page.locator(s), list=Promise.withResolvers();
@@ -250,6 +250,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     },{board:base,pinId});
   };
   try {
+    await boardLoadFailureCheck(page,check);
     const readyBeforeLoading=base.readyPulls;
     base.loading=true;base.readyPulls={items:[],notices:[]};
     await page.reload({waitUntil:"domcontentloaded"});await page.waitForFunction(()=>!!window.pilotStream);await update();
@@ -290,11 +291,17 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       await shot(`pull-status-done-before-${width}`);
       for (const state of ["checking","done","failed","retry","done"]) {
         const checking=state==="checking" || state==="retry",failed=state==="failed";
+        if(state==="checking")await loc("#settings-button").press("Enter");
         base.readyPulls={items:originalPulls.items.map(p=>checking || failed ? {...p,previousStatus:p.status,status:"unconfirmed",
           checks:"unknown",review:"unknown",approvalCount:null,autoMerge:"unknown",pending:checking,stale:failed}:structuredClone(p)),notices:[]};
         base.pullStatus={...structuredClone(originalStatus),pending:checking,outcome:failed?"failed":"ok",
           hosts:[failed?{...okHost,failure:"read failed",cause:""}:okHost]};
         await update();
+        if(checking || failed){
+          if(state!=="checking")await loc("#settings-button").press("Enter");
+          await update();
+          await loc("#settings-button").press("Enter");
+        }
         const after=await positions(), buttonAfter=await loc("#connection").boundingBox(),expected=checking?"Live":"Check updates";
         check(JSON.stringify(before)===JSON.stringify(after),`Pull ${state} moved board/card positions at ${width}px`);
         check(JSON.stringify(buttonBefore)===JSON.stringify(buttonAfter),`Pull ${state} resized the Live control at ${width}px`);
@@ -399,6 +406,18 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     await shot("live-panel");
     await escape();
     await click("#settings-button");await click("[data-category=sessions]");
+    const originalSources={appSessions:base.preferences.appSessions,cliSessions:base.preferences.cliSessions}, dbStatus=base.desktopDbStatus;
+    Object.assign(base.preferences,{appSessions:false,cliSessions:false});
+    for(const status of ["ok","missing","unavailable"]){
+      base.desktopDbStatus=status;await update();
+      const message=await loc("#sources-result").innerText();
+      check(status==="ok"?message.includes("show no sessions"):message.includes("cannot apply")&&message.includes("stay visible"),
+        `Source filtering explanation was wrong for ${status}`);
+      check((await loc("#cli-note").innerText()).includes("does not apply")===(status!=="ok"), "The unavailable command-line limit was presented as active");
+    }
+    base.preferences.appSessions=true;await update();
+    check((await loc("#sources-result").innerText()).includes("cannot apply"),"Turning a source on hid the missing records warning");
+    Object.assign(base.preferences,originalSources);base.desktopDbStatus=dbStatus;await update();
     const cli=loc("#cliSessions"), old=await cli.isChecked();
     let releasePreference;
     const started=new Promise(resolve=>{preferenceStarted=resolve;});
@@ -528,13 +547,14 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
           finding(18,Object.values(contrast).every(n=>n>=3),"Clock, cloud, session and request marks meet 3:1 from computed theme colors including opacity; exact ratios are in markContrast.");
           await shot(`marks-${theme}`);
         }
-        await click("#choose-filters");
-        check(await loc("#choose-filters").getAttribute("aria-expanded")==="true"&&(await loc("#choose-filters").innerText()).trim()===""&&await loc("#choose-filters svg").count()===1,"Filters is not the icon-only button or does not report it is open");
+        // The browser queues the toggle event that updates aria-expanded in both directions.
+        const filterState=expanded=>page.waitForFunction(value=>document.querySelector("#choose-filters").getAttribute("aria-expanded")===value,expanded,{timeout:1000});
+        await click("#choose-filters");await filterState("true");
+        check((await loc("#choose-filters").innerText()).trim()===""&&await loc("#choose-filters svg").count()===1,"Filters is not the icon-only button");
         check(await page.evaluate(()=>{const b=document.querySelector("#choose-filters").getBoundingClientRect(),t=document.querySelector(".board-tools").getBoundingClientRect();return t.right-b.right<2;}),"Filters is not at the right end of its row");
         {const g=await page.evaluate(()=>{const b=document.querySelector("#choose-filters").getBoundingClientRect(),p=document.querySelector("#filter-options").getBoundingClientRect();return {ok:p.top>=b.bottom-1&&p.bottom<=innerHeight,text:`button ${Math.round(b.top)}-${Math.round(b.bottom)}, panel ${Math.round(p.top)}-${Math.round(p.bottom)}, window ${innerWidth}x${innerHeight}`};});check(g.ok,`The Filters panel covers its button or leaves the window (${g.text})`);}
         await shot(`filters-${theme}-${width}`);await escape();
-        // The popover toggle event that updates aria-expanded is queued, so allow it one second to arrive.
-        check(await page.waitForFunction(()=>document.querySelector("#choose-filters").getAttribute("aria-expanded")==="false",null,{timeout:1000}).then(()=>true,()=>false),"Filters still reports open after closing");
+        await filterState("false");
         await click(`#list-pinned .card[data-id="${row(11)}"] .details-link`);await shot(`details-${theme}-${width}`);await escape();
         const repo=loc(".pull-repo").first();await page.mouse.move(2,2);await repo.focus();
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));

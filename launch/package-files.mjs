@@ -1,5 +1,7 @@
-import { readdir, rename } from "node:fs/promises";
+import { promises } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { withRenameRetries } from "./rename-retry.mjs";
 
 // The files of each folder that the packaged app loads. Tests, notes and build scripts stay out. The performance collector
 // ships as launch/performance.mjs; its saved measurements live in userData/performance and never enter the package.
@@ -11,10 +13,11 @@ const folders = [
     ["launch/assets", name => name === "control-tower.png"],
 ];
 
-/** Windows looks up Electron's crash helper by the packaged executable name. */
+/** Names Electron's crash helper after the executable, retrying temporary Windows file locks. */
 export async function nameCrashHelper(bundle, productName) {
     const files = await readdir(bundle);
-    if (files.includes("electron_wer.dll")) await rename(join(bundle, "electron_wer.dll"), join(bundle, `${productName}_wer.dll`));
+    if (files.includes("electron_wer.dll"))
+        await withRenameRetries(() => promises.rename(join(bundle, "electron_wer.dll"), join(bundle, `${productName}_wer.dll`)));
 }
 
 /** Lists the files under root that go into the packaged app, as folder/name paths. */

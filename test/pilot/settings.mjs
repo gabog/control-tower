@@ -8,35 +8,60 @@ async function resizeSettings(page, cdp, width, height) {
   }, [width, height]);
 }
 
+/** A missing application dependency must be reported even though the board cannot start. */
+export async function boardLoadFailureCheck(page, check) {
+  const missing = route => route.fulfill({ status: 404, body: "Missing synthetic module" });
+  const accept = route => route.fulfill({ json: { accepted: true } });
+  await page.route("**/board-model.js", missing);
+  await page.route("**/api/problems/event", accept);
+  try {
+    const [request] = await Promise.all([page.waitForRequest("**/api/problems/event"), page.reload({ waitUntil: "load" })]);
+    const entry = request.postDataJSON();
+    check(entry.kind === "board-error" && entry.category === "error" && Object.keys(entry).length === 2,
+      "A missing module was not reduced to a board error");
+  } finally {
+    await page.unroute("**/board-model.js", missing);
+    await page.unroute("**/api/problems/event", accept);
+  }
+}
+
 /** Checks navigation before the first About read and changes delivered through the pilot's live stream. */
 export async function settingsUpdateChecks({ page, cdp, check }) {
   const loc = selector => page.locator(selector), gear = loc("#settings-button"), search = loc("#settings-find");
-  const reports = await page.evaluate(() => {
+  const reports = await page.evaluate(async () => {
     const send = window.fetch, sent = [];
     window.fetch = (url, init) => {
       if (url !== "api/problems/event") return send(url, init);
       sent.push(JSON.parse(init.body));
-      return Promise.resolve(Response.json({ accepted: true }));
+      if (sent.length === 1) return Promise.reject(new Error("Unavailable"));
+      return Promise.resolve(Response.json({ accepted: sent.length !== 2 }));
     };
     try {
       const file = new URL("app.js", location.href);
-      for (let i = 0; i < 50; i++) {
-        const error = { name: "TypeError", message: `private ${i}`, stack: `TypeError\n    at ${file}:${Math.floor(i / 2) + 1}:1` };
+      const fail = line => {
+        const error = { name: "TypeError", message: `private ${sent.length}`, stack: `TypeError\n    at ${file}:${line}:1` };
         window.dispatchEvent(new ErrorEvent("error", { error }));
+      };
+      for (let i = 0; i < 4; i++) {
+        fail(1); fail(1);
+        await new Promise(requestAnimationFrame);
       }
+      for (let i = 0; i < 50; i++) fail(Math.floor(i / 2) + 1);
       return sent;
     } finally { window.fetch = send; }
   });
-  check(reports.length === 20 && reports.every((r, i) => r.frames[0].line === i + 1) && !JSON.stringify(reports).includes("private"),
-    "Recurring errors were not reduced to one request per location with a 20-request page limit");
+  check(reports.length === 20 && reports.every((r, i) => r.frames[0].line === Math.max(1, i - 1)) && !JSON.stringify(reports).includes("private"),
+    "The page missed a retry, repeated an accepted or pending error, or exceeded 20 attempts");
   const resize = width => resizeSettings(page, cdp, width, 630);
   for (const [trigger, dialog] of [["#activity-button", "#activity"], ["#groups .card .details-link:visible", "#detail"]]) {
     await loc(trigger).first().click();
     await loc(`${dialog}:popover-open`).waitFor();
     await gear.press("Enter");
     await loc("#settings").waitFor();
+    check(await gear.getAttribute("aria-label") === "Settings" && await gear.getAttribute("aria-pressed") === "true", "Opening changed the gear name or missed its state");
     check(!await loc("dialog[open], dialog:popover-open").count(), `Keyboard activation left ${dialog} over Settings`);
     await gear.press("Enter");
+    check(await gear.getAttribute("aria-label") === "Settings" && await gear.getAttribute("aria-pressed") === "false", "Closing changed the gear name or missed its state");
   }
   await gear.press("Enter");
   await resize(656);
@@ -62,6 +87,17 @@ export async function settingsUpdateChecks({ page, cdp, check }) {
   await menu.selectOption("custom");
   await field.press("ArrowUp"); await field.press("ArrowUp"); await field.press("Escape");
   check(await menu.evaluate(n => n === document.activeElement) && await menu.inputValue() === before, "Escape saved a stepped value or lost the menu");
+  const archive = loc("#archiveDays"), custom = loc("#archiveDays-custom");
+  await Promise.all([page.waitForResponse("**/api/preferences"), archive.selectOption("null")]);
+  await archive.selectOption("custom");
+  await custom.fill("4"); await custom.fill("3");
+  const [saved] = await Promise.all([page.waitForResponse("**/api/preferences"), custom.press("Tab")]);
+  check(saved.ok() && saved.request().postDataJSON().archiveDays === 3, "An explicit three-day choice kept Never");
+  await custom.waitFor({ state: "hidden" });
+  await archive.selectOption("custom");
+  await custom.fill("3"); await custom.press("Enter");
+  await custom.waitFor({ state: "hidden" });
+  check(await archive.evaluate(n => n === document.activeElement), "Enter lost focus after saving the custom time");
 
   const observedAtUtc = "2026-12-18T19:16:44.000Z";
   let data = { latest: null, recordCount: 1, lastErrorAtUtc: observedAtUtc }, hold;
@@ -90,22 +126,40 @@ export async function settingsUpdateChecks({ page, cdp, check }) {
     await loc("#problem-name").filter({ hasText: "No recorded problem" }).waitFor();
     const notify = () => page.evaluate(() => window.pilotStream.dispatchEvent(new MessageEvent("problems", { data: "{}" })));
     for (const outcome of ["recovery-not-recorded", "recovered"]) {
-      data = { recordCount: 1, latest: { kind: "board-freeze", observedAtUtc, outcome, durationMs: outcome === "recovered" ? 6500 : undefined } };
+      data = { recordCount: 1, latest: { kind: "board-freeze", process: "board", observedAtUtc, outcome, durationMs: outcome === "recovered" ? 6500 : undefined } };
       await notify();
       await loc("#problem-detail").filter({ hasText: outcome === "recovered" ? "6.5 seconds" : "Duration unknown" }).waitFor();
       check(await loc("#review-problems").isEnabled(), "A new freeze did not enable Review in the open section");
     }
     const recovered = data;
-    data = { latest: null, incomplete: true };
-    await loc("#review-problems").focus();
+    for (const partial of [
+      { latest: null, recordCount: 0 },
+      { latest: null, recordCount: 1, lastErrorAtUtc: observedAtUtc },
+      { latest: { ...recovered.latest, observedAtUtc: "2026-12-18T19:15:30.000Z" } },
+      { latest: { kind: "board-freeze", process: "board", observedAtUtc, outcome: "recovery-not-recorded" } },
+    ]) {
+      data = { ...partial, incomplete: true };
+      await loc("#review-problems").focus();
+      await notify();
+      await loc("#retry-problems").waitFor();
+      check((await loc("#problem-detail").innerText()).includes("6.5 seconds") && await loc("#review-problems").isDisabled() &&
+        await loc("#retry-problems").evaluate(n => n === document.activeElement), "A failed update lost the recovery, enabled Review or missed Retry");
+      await loc("#retry-problems").press("Enter");
+      await loc("#problem-feedback").filter({ hasText: "Retry failed" }).waitFor();
+      data = recovered;
+      await loc("#retry-problems").press("Enter");
+      await loc("#review-problems:enabled").waitFor();
+      check(await loc("#review-problems").evaluate(n => n === document.activeElement) && !await loc("#problem-feedback").textContent(),
+        "A successful retry lost keyboard focus or kept the failure");
+    }
+    data = { incomplete: true, latest: { ...recovered.latest, observedAtUtc: "2026-12-18T19:17:30.000Z", durationMs: 7000 } };
     await notify();
-    await loc("#retry-problems").waitFor();
-    check((await loc("#problem-detail").innerText()).includes("6.5 seconds") && await loc("#review-problems").isDisabled() &&
-      await loc("#retry-problems").evaluate(n => n === document.activeElement), "A failed update lost the recovery, enabled Review or missed Retry");
-    data = recovered;
-    await loc("#retry-problems").press("Enter");
-    await loc("#review-problems:enabled").waitFor();
-    check(await loc("#review-problems").evaluate(n => n === document.activeElement), "A successful retry lost keyboard focus");
+    await loc("#problem-detail").filter({ hasText: "7 seconds" }).waitFor();
+    check(await loc("#review-problems").isEnabled(), "A newer readable problem was hidden");
+    data = { latest: null, recordCount: 0, incomplete: false };
+    await notify();
+    await loc("#problem-name").filter({ hasText: "No recorded problem" }).waitFor();
+    check(await loc("#review-problems").isDisabled(), "An expired record still offered a report");
   } finally {
     hold?.resolve();
     await page.unroute("**/api/problems/latest", read);

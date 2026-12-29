@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { appendFile, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -195,6 +197,41 @@ test("retry after a temporary read failure distinguishes an empty log from lost 
     await assert.rejects(log.latest(), /not a directory/);
     await rm(f.directory);
     assert.deepEqual(await log.latest(), { latest: null, recordCount: 0, incomplete: false });
+});
+
+test("recording defaults never override a refusal to write inside the monitored profile", async t => {
+    const home = await nativeFixture(t), previous = process.env.COPILOT_HOME;
+    process.env.COPILOT_HOME = home;
+    try {
+        await assert.rejects(savedRecordingChoices(join(home, "profile", "board")), /outside Copilot data folders/);
+        assert.deepEqual(await readdir(home), []);
+    } finally {
+        if (previous === undefined) delete process.env.COPILOT_HOME; else process.env.COPILOT_HOME = previous;
+    }
+});
+
+test("an unsafe profile stops startup before the app writes settings, logs or dumps", { timeout: 5000 }, async t => {
+    const home = await nativeFixture(t), previous = process.env.COPILOT_HOME, quit = Promise.withResolvers(), errors = [];
+    process.env.COPILOT_HOME = home;
+    const noop = () => {}, app = Object.assign(new EventEmitter(), { setName: noop, setAppUserModelId: noop, setPath: noop,
+        getPath: () => join(home, "profile"), getVersion: () => "0.1.7", requestSingleInstanceLock: () => true, whenReady: async () => {}, quit: quit.resolve });
+    globalThis.protectedFixture = { app, dialog: { showErrorBox: (_, message) => errors.push(message) } };
+    const names = "app,BrowserWindow,clipboard,crashReporter,dialog,Menu,nativeImage,nativeTheme,Notification,powerMonitor,screen,session,shell,Tray,WebContentsView";
+    const hooks = registerHooks({ resolve(specifier, ctx, next) {
+        if (specifier !== "electron") return next(specifier, ctx);
+        return { shortCircuit: true, url: `data:text/javascript,export const {${names}}=globalThis.protectedFixture` };
+    } });
+    const outputs = [process.stdout, process.stderr], before = outputs.map(stream => stream.listeners("error"));
+    t.after(() => {
+        hooks.deregister(); delete globalThis.protectedFixture;
+        if (previous === undefined) delete process.env.COPILOT_HOME; else process.env.COPILOT_HOME = previous;
+        for (const [i, stream] of outputs.entries())
+            for (const fn of stream.listeners("error")) if (!before[i].includes(fn)) stream.off("error", fn);
+    });
+    await import("./main.mjs");
+    await quit.promise;
+    assert.deepEqual(await readdir(home), [], "Startup wrote inside the monitored profile");
+    assert.match(errors[0], /outside Copilot data folders/);
 });
 
 test("the two choices survive independently and the native reporter never gets an upload destination", async t => {
