@@ -248,6 +248,7 @@ strong,b { font-weight:600; }
 .problem-name .note { font-weight:400; }
 .problem-name + p { margin-top:3px; }
 .problem-summary .actions { margin-top:13px; }
+#retry:focus-visible { outline-offset:3px; }
 .problem-summary + .setting { margin-top:14px; border-top:1px solid var(--rule); padding-top:16px; }
 .feedback { margin-top:8px; color:var(--accent); font-weight:550; }
 .feedback:empty { display:none; }
@@ -539,6 +540,7 @@ details > p { color:var(--secondary); font-size:13px; }
     <option value="freeze">Freeze, partial data</option><option value="startup">Startup error, no match</option>
     <option value="exception">Main error, incomplete history</option><option value="other">Other errors only</option>
     <option value="stale">Cannot update last problem</option>
+    <option value="preview-conflict">Review loses recovery details</option>
     <option value="crash">Crash, recording off</option><option value="retained">Both off, saved crash</option>
     <option value="never-recovered">Freeze, no end recorded</option><option value="empty">No recorded problem</option>
     <option value="off">Recording off, no records</option><option value="unavailable">Cannot read records</option>
@@ -782,7 +784,7 @@ gear.removeAttribute("aria-controls");
 gear.setAttribute("aria-label","Settings");
 const section = id => $(id);
 const navButton = id => list.querySelector(`[data-category="${id}"]`);
-let current=location.hash==="#appearance"?"appearance":"about", compact=false, inList=false, opened=true, report=null, example=cases.freeze, cleared=false;
+let current=location.hash==="#appearance"?"appearance":"about", compact=false, inList=false, opened=true, report=null, example=cases.freeze, cleared=false, dumpCleanupFailed=false;
 const prefs = { alerts:true, finishedAlerts:false, appSessions:true, cliSessions:false, animateMoves:true, startAtLogin:false, quitOnClose:false,
   recordPerformance:true, recordProblems:true, keepCrashDumps:false };
 const values = new Map(rows.map(row => [row.key, row.def]));
@@ -806,6 +808,12 @@ function showSources(){
     "Copilot app records are unavailable. Control Tower cannot apply these choices, so sessions stay visible. See About Control Tower for details.":
     prefs.appSessions||prefs.cliSessions?"":"Both session sources are off. The board would show no sessions.");
 }
+function showDumpStatus(){
+  const messages=[];
+  if(prefs.keepCrashDumps)messages.push("Crash dumps are off until you quit and reopen Control Tower.");
+  if(dumpCleanupFailed)messages.push("Some old crash dumps could not be removed. Control Tower retries while it is running.");
+  showFeedback("dump-status",messages.join(" "),dumpCleanupFailed);
+}
 function attachSwitch(row,key,label,note="") {
   row.classList.add("setting");
   row.innerHTML=switchMarkup(key,label,note);
@@ -817,7 +825,7 @@ function attachSwitch(row,key,label,note="") {
       const state=event.target.previousElementSibling;
       state.classList.toggle("restart",prefs[key]);
       if(prefs[key])state.textContent="On after restart";
-      showFeedback("dump-status",prefs[key]?"Crash dumps are off until you quit and reopen Control Tower.":"");
+      showDumpStatus();
     }
     if(key==="recordPerformance") paintPerformance();
     if(key==="appSessions" || key==="cliSessions")showSources();
@@ -984,9 +992,10 @@ function setExample(key){
 }
 $("retry").onclick=()=>{
   if(!example.unavailable&&!example.stale) return;
+  const conflict=$("demo-case").value==="preview-conflict";
   $("demo-case").value="freeze";
   example=cases.freeze; paintProblem();
-  showFeedback("problem-feedback","Records are available again in this example.");
+  showFeedback("problem-feedback",conflict?"":"Records are available again in this example.");
   $("review").focus();
 };
 $("records-folder").onclick=()=>{
@@ -1061,7 +1070,16 @@ function endReport(saved=false){
   }
   $(old.origin).focus({preventScroll:true});
 }
-$("review").onclick=()=>{showFeedback("problem-feedback");openReport("problem");};
+$("review").onclick=()=>{
+  if($("demo-case").value==="preview-conflict"){
+    const focused=document.activeElement===$("review");
+    example=cases.stale;paintProblem();
+    showFeedback("problem-feedback","The report was not opened.",true);
+    if(focused)$("retry").focus();
+    return;
+  }
+  showFeedback("problem-feedback");openReport("problem");
+};
 $("cancel").onclick=()=>endReport();
 $("save").onclick=()=>{
   if(report.kind==="clear"||$("demo-save").value==="saved"){endReport(true);return;}
@@ -1194,11 +1212,13 @@ function useExample(id){
   if(report)endReport();
   opened=true;inList=false;current=id==="sources"?"sessions":"about";clearSearch();
   $("demo-case").value=id;
+  dumpCleanupFailed=id==="preview-conflict";
+  showDumpStatus();
   $("source-note").textContent=id==="sources"?"Copilot app records were not found.":availableRecords;
   if(id==="sources"){
     prefs.appSessions=prefs.cliSessions=false;
     paintSwitch("appSessions");paintSwitch("cliSessions");
-  }else setExample(id);
+  }else setExample(id==="preview-conflict"?"freeze":id);
   showSources();updateNotes();draw();section(current).scrollTop=0;
 }
 $("demo-size").onchange=fit;

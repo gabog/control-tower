@@ -319,13 +319,16 @@ export function createCollector({ dir, context, now = () => Date.now(), fs = { a
             roll(); await write(); await writing;
             return buildReport(dir, context, { now, fs, limits, dropped, rejected });
         },
-        /** Removes only measurement files, queued data and aggregates, then starts a new run. */
-        async clear() {
+        /** Clears measurements and notifies the recorder when the run changes, even if deletion fails. */
+        async clear(onReset) {
             await ready; await writing.catch(() => {});
             pending = []; pendingBytes = 0; recent.length = 0; file = ""; dropped = rejected = malformed = 0; failure = null;
             try { await clearFiles(dir, fs); }
-            catch (error) { run = randomUUID(); current = open(current.state); firstLaunch = false; failure = { category: "clear", at: now() }; throw error; }
-            run = randomUUID(); current = open(current.state); firstLaunch = false;
+            catch (error) { failure = { category: "clear", at: now() }; throw error; }
+            finally {
+                run = randomUUID(); current = open(current.state); firstLaunch = false;
+                onReset?.();
+            }
             await writeState(false).catch(error => { failure = { category: category(error), at: now() }; });
         },
         /** Writes the open interval and waits for queued writes; Quit gives this at most the existing shutdown allowance. */
@@ -439,7 +442,15 @@ export function createRecorder({ dir, context, post, attach, now = () => Date.no
             try { const result = await write(text); if (result?.saved) preview = null; return result; }
             catch (error) { preview = null; throw error; }
         },
-        async clear() { preview = null; saved = null; if (collector) await collector.clear(); else await clearFiles(dir, ...(fs ? [fs] : [])); },
+        /** Discards the preview and tells main about a new run before its state file is written. */
+        async clear() {
+            preview = null; saved = null;
+            const active = collector;
+            if (!active) return clearFiles(dir, ...(fs ? [fs] : []));
+            await active.clear(() => {
+                if (active === collector) post({ type: "perfRecording", on: true });
+            });
+        },
         async close() { await setRecording(false).catch(() => {}); },
     };
 }

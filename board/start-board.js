@@ -11,7 +11,7 @@ export function setProblemRecording(on) {
 /** Sends a JSON request to the board's own server. Only the server's explanation is suitable for display. */
 export async function post(route, body = {}, signal) {
   const reply = await fetch(`api/${route}`, { method: "POST", signal, cache: "no-store", headers: { "Content-Type": "application/json", "X-Monitor-Request": "1" }, body: JSON.stringify(body) });
-  if (!reply.ok) throw Object.assign(new Error("Request failed"), { detail: (await reply.json().catch(() => null))?.error });
+  if (!reply.ok) throw Object.assign(new Error("Request failed"), { status: reply.status, detail: (await reply.json().catch(() => null))?.error });
   if (reply.status === 204) return null;
   return reply.json();
 }

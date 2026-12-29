@@ -80,7 +80,6 @@ monitor.subscribe(board => {
     post({ type: "closePreference", quitOnClose });
 });
 const serving = startServer({ monitor, actions, readyPulls, pullHost, native: nativeSettings(monitor, ask), problems,
-    onCleared: () => post({ type: "perfRecording", on: recorder.recording, run: recorder.run }),
     measurements: recorder, savePerformance: text => ask("savePerformance", { text }), onTheme: chosen => post({ type: "theme", theme: chosen }) });
 const failed = (stage, error) => post({ type: "failed", stage, message: error.message, facts: errorFacts(error, new URL("../", import.meta.url).href) });
 monitor.ready.then(() => post({ type: "loaded" }), error => failed("read-sessions", error));

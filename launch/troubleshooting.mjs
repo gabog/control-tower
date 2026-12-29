@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { LIMITS, readRecords, SCHEMA, STATES } from "./performance.mjs";
 import { validBoardProblem } from "../board/problem-record.js";
+import { lostObservation } from "../board/troubleshooting.js";
 import { regular } from "../watch-sessions/settings.mjs";
 
 const stamp = ms => new Date(ms).toISOString();
@@ -75,7 +76,7 @@ export async function nearbyMeasurements(directory, problem, now = Date.now()) {
 
 /** Owns the exact reviewed troubleshooting snapshot, separately from the performance export. */
 export function troubleshooting({ ask, directory }) {
-    let preview = null, saving = false, generation = 0;
+    let preview = null, saving = false, generation = 0, observed = null;
     function discard() { preview = null; generation++; }
     return {
         discard,
@@ -100,15 +101,19 @@ export function troubleshooting({ ask, directory }) {
             if (action === "folder") return ask("openProblems");
             if (action === "latest") {
                 const { latest, recordCount, lastErrorAtUtc, incomplete, dumpsActive, dumpStartFailed, dumpCleanupFailed, recording } = await ask("problemRecords");
+                if (!lostObservation(observed, { latest, incomplete })) observed = latest;
                 return { latest, recordCount, lastErrorAtUtc, incomplete, dumpsActive, dumpStartFailed, dumpCleanupFailed, recording };
             }
             if (action !== "preview" || saving) throw new Error("Invalid problem request.");
             discard();
-            const revision = generation;
+            const revision = generation, requested = observed;
             const data = await ask("problemRecords");
-            if (!data.latest) throw new Error("No problem recorded.");
-            const performance = await nearbyMeasurements(directory, data);
+            const performance = data.latest && await nearbyMeasurements(directory, data);
             if (revision !== generation) throw new Error("Review the report again.");
+            // About can learn of a recovery while this separate read is waiting for measurements.
+            if (lostObservation(requested, data) || lostObservation(observed, data))
+                throw Object.assign(new Error("The latest problem could not be verified."), { code: "STALE_PROBLEM" });
+            if (!data.latest) throw new Error("No problem recorded.");
             const report = { schema: 1, app: data.app, problemRecords: data.problemRecords,
                 omittedProblemRecords: data.omittedProblemRecords, incomplete: data.incomplete === true, performance };
             preview = { id: randomUUID(), text: JSON.stringify(report, null, 2) + "\n", incomplete: report.incomplete };

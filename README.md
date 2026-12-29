@@ -48,7 +48,7 @@ Select **Live** for the most recent session check. **Settings > About Control To
 
 ## Troubleshooting
 
-After a startup error, a crash or a freeze, open **Settings > About Control Tower > Troubleshooting on this computer**. Select **Review troubleshooting report** to inspect the problem and any matching performance measurements already saved. The report says when records or measurements are missing. **Show exact file contents** shows the JSON that **Choose save location** will save. Cancelling writes nothing. Nothing is sent anywhere.
+After a startup error, a crash or a freeze, open **Settings > About Control Tower > Troubleshooting on this computer**. Select **Review troubleshooting report** to inspect the problem and any matching performance measurements already saved. If Control Tower can no longer verify the problem or its recovery, it keeps the details on screen. Select **Retry** to check again. The report says when records or measurements are missing. **Show exact file contents** shows the JSON that **Choose save location** will save. Cancelling writes nothing. Nothing is sent anywhere.
 
 Problem recording starts on. **Open problem records folder** is available even when the only records are other errors that do not qualify for a report. The [local logs](docs/diagnostics.md) can include app file names and line numbers. The report excludes those details, session text, titles, prompts, paths and crash dumps. Share only a report you have reviewed, not the folder. A report you save does not expire when the logs do.
 

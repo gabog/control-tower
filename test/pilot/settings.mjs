@@ -88,7 +88,8 @@ export async function settingsUpdateChecks({ page, cdp, check }) {
   await field.press("ArrowUp"); await field.press("ArrowUp"); await field.press("Escape");
   check(await menu.evaluate(n => n === document.activeElement) && await menu.inputValue() === before, "Escape saved a stepped value or lost the menu");
   const archive = loc("#archiveDays"), custom = loc("#archiveDays-custom");
-  await Promise.all([page.waitForResponse("**/api/preferences"), archive.selectOption("null")]);
+  await archive.selectOption("null");
+  await page.waitForFunction(() => !document.querySelector("[data-toggle=archive]").title.includes("idle"));
   await archive.selectOption("custom");
   await custom.fill("4"); await custom.fill("3");
   const [saved] = await Promise.all([page.waitForResponse("**/api/preferences"), custom.press("Tab")]);
@@ -132,6 +133,17 @@ export async function settingsUpdateChecks({ page, cdp, check }) {
       check(await loc("#review-problems").isEnabled(), "A new freeze did not enable Review in the open section");
     }
     const recovered = data;
+    await page.route("**/api/problems/preview", route => route.fulfill({ status: 409, json: { error: "Cannot verify the problem." } }), { times: 1 });
+    await loc("#review-problems").press("Enter");
+    await loc("#retry-problems").waitFor();
+    check((await loc("#problem-detail").innerText()).includes("6.5 seconds") && await loc("#review-problems").isDisabled() &&
+      await loc("#retry-problems").evaluate(n => n === document.activeElement) && !await loc("#report-content").isVisible() &&
+      (await loc("#problem-feedback").innerText()).includes("The report was not opened."),
+      "A failed preview lost the known recovery or opened an unverified report");
+    await loc("#retry-problems").press("Enter");
+    await loc("#review-problems:enabled").waitFor();
+    check(!await loc("#problem-feedback").textContent() && await loc("#review-problems").evaluate(n => n === document.activeElement),
+      "Retry left the report error on screen or failed to return focus");
     for (const partial of [
       { latest: null, recordCount: 0 },
       { latest: null, recordCount: 1, lastErrorAtUtc: observedAtUtc },

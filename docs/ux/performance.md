@@ -90,7 +90,7 @@ Use these states and actions:
 
 **Troubleshooting is a separate report.** It reads only [nearby saved intervals](../diagnostics.md#reviewed-report) for the problem's build and recording run. It keeps valid CPU and queue-delay counts and unsupported measures separate from the total number of resource reads. It never ends the current interval, changes a recording choice, starts a second collector or adds problem records to the Performance export.
 
-Turning recording off ends the association with that run before its last write finishes. Turning recording back on or clearing measurements creates a different run. The earlier problem must never pick up that new run's samples. Clearing measurements discards the troubleshooting preview but keeps problem logs, dumps and files saved by the user. Opening either Performance action does not interrupt a pending problem read.
+Turning recording off ends the association with that run before its last write finishes. Turning recording back on or clearing measurements while recording creates a different run. A problem recorded after the reset belongs to the new run even while the state file is being written or if deleting old files failed. The earlier problem must never pick up that new run's samples. Clearing measurements discards the troubleshooting preview but keeps problem logs, dumps and files saved by the user. Opening either Performance action does not interrupt a pending problem read.
 
 Keep controls usable by keyboard in narrow and short windows. Do not announce every changing sample through a screen reader. Update only the visible Performance section, no faster than the resource cadence; telemetry must not publish the whole board, reset focus/scroll or wake a hidden renderer to draw itself.
 

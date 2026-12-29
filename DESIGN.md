@@ -59,6 +59,8 @@ In Sessions, explain that the source switches cannot hide sessions while the app
 
 About opens with **Troubleshooting on this computer**. Keep the last recorded problem and its time current, without guessing a cause or declaring that startup failed from an exception alone. Preserve recovery details when recording is off. Put **Review troubleshooting report** before the recording choices. When only other errors are saved, show their count and latest time and keep the folder available. The [local report](docs/diagnostics.md) names the incident, missing records and measurement coverage first, offers the exact file contents, and keeps Cancel and Choose save location visible. Never put stack entries, paths, session details or crash dumps in it. A separate dump choice starts off and shows when Quit and reopen are needed.
 
+If preparing a report loses the displayed recovery or problem, stay in About, keep the details and offer **Retry** instead of an older report. Show the failure under the actions, separate from the warning under the crash dump switch. Update that warning when cleanup fails or succeeds.
+
 Keep the running version, Copilot app records, Board updates and [Performance on this computer](docs/ux/performance.md) in About. Performance retains its state and time range, processor use, private memory, slowest work, recording switch and expandable details. Unsupported or missing values say Not available, never zero. Review its export or confirm clearing in the same section pane, separately from troubleshooting. Neither feature adds a title-bar indicator or changes Live.
 
 ## Interaction and identity

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { appendFile, truncate, writeFile } from "node:fs/promises";
+import { appendFile, readFile, truncate, writeFile } from "node:fs/promises";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
 import { createCollector, LIMITS, runContext } from "./performance.mjs";
 import { createDiagnostics } from "./diagnostics.mjs";
@@ -103,6 +103,31 @@ test("missing samples and fractional sleep gaps keep the measured values without
     assert.equal(saved.intervals[2].excludedMs, 17562.125);
     assert.equal(saved.intervals[2].boardLongTaskCount, undefined);
     assert.match(measurementCoverage(saved).summary, /incomplete/);
+});
+
+test("a preview cannot undo a known freeze recovery when just the recovery file becomes unreadable", async t => {
+    const directory = await nativeFixture(t), first = join(directory, `problems-${at}.jsonl`), recovery = join(directory, `problems-${at + 1}.jsonl`);
+    let time = at, locked = false;
+    const log = createDiagnostics({ directory, version: build, clock: () => time, monotonic: () => time,
+        readLog(path, encoding) {
+            if (locked && path === recovery) throw new Error("Locked");
+            return readFile(path, encoding);
+        } });
+    log.setRecording(true);
+    log.freeze(); await log.flush();
+    time += 6500; log.resume(); await log.flush();
+    const [start, end] = (await readFile(first, "utf8")).trim().split("\n");
+    await writeFile(first, start + "\n");
+    await writeFile(recovery, end + "\n");
+    const reports = troubleshooting({ directory, ask(type) { assert.equal(type, "problemRecords"); return log.latest(); } });
+    const read = action => reports.request(action, {});
+    assert.equal((await read("latest")).latest.durationMs, 6500);
+    const previous = await read("preview");
+    locked = true;
+    await assert.rejects(read("preview"), { code: "STALE_PROBLEM" });
+    await assert.rejects(reports.request("export", { id: previous.id }), /Review the report first/);
+    locked = false;
+    assert.equal(JSON.parse((await read("preview")).text).problemRecords[0].durationMs, 6500);
 });
 
 test("a delayed read cannot replace or save a different preview while another save is open", async t => {

@@ -287,6 +287,39 @@ test("a problem during the final performance write does not inherit the stopped 
     } finally { finish.resolve(); await closing; }
 });
 
+test("a problem during Clear uses the new run before the state write finishes and after a failed deletion", async t => {
+    const root = await nativeFixture(t), started = Promise.withResolvers(), finish = Promise.withResolvers();
+    const log = createDiagnostics({ directory: join(root, "problems"), version: context.build });
+    log.setRecording(true);
+    const runs = [];
+    let writes = 0, locked = false;
+    const rec = createRecorder({ dir: join(root, "performance"), context, attach() {},
+        post(message) { runs.push(rec.run); log.setPerformance(message.on, rec.run); },
+        fs: { ...fs, async writeFile(...args) {
+            if (++writes === 2) { started.resolve(); await finish.promise; }
+            await writeFile(...args);
+        }, async rm(path, options) {
+            if (locked && path.endsWith("state.json")) throw new Error("Locked");
+            await rm(path, options);
+        } } });
+    await rec.start(true);
+    t.after(() => rec.close());
+    const initial = rec.run, clearing = rec.clear();
+    try {
+        await started.promise;
+        log.freeze();
+        assert.notEqual(rec.run, initial);
+        assert.equal((await log.latest()).run, rec.run, "The freeze still points to the cleared run");
+    } finally { finish.resolve(); await clearing; }
+    const previous = rec.run;
+    locked = true;
+    await assert.rejects(rec.clear(), /could not be cleared/);
+    log.exited("helper", { reason: "crashed" });
+    assert.notEqual(rec.run, previous);
+    assert.equal((await log.latest()).run, rec.run, "The crash still points to the previous run");
+    assert.deepEqual(runs, [initial, previous, rec.run]);
+});
+
 test("the export preview is what gets saved, cancel writes nothing, a failed save is not success, and clear works on or off", async t => {
     const root = await nativeFixture(t), dir = join(root, "performance"), c = clock(), saved = [];
     await writeFile(join(root, "settings.json"), "{}");

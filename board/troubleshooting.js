@@ -7,6 +7,15 @@ const parts = { main: "Control Tower", reader: "Session reader", board: "Board w
 const steps = { "prepare-profile": "prepare the local profile", "start-session-reader": "start the session reader",
   "start-server": "start the local server", "open-window": "open the board window", "load-board": "load the board", "read-sessions": "read sessions" };
 
+/** Checks whether a partial read would replace a known problem with older or less complete information. */
+export function lostObservation(known, { latest: next, incomplete }) {
+  if (!known || !incomplete) return false;
+  if (!next) return true;
+  const difference = Date.parse(next.observedAtUtc) - Date.parse(known.observedAtUtc);
+  if (difference) return difference < 0;
+  return known.kind !== next.kind || known.process !== next.process || (known.outcome === "recovered" && next.outcome !== "recovered");
+}
+
 /** Describes observations without inferring a cause or an unobserved recovery. */
 export function problemDescription(event) {
   const part = parts[event.process];

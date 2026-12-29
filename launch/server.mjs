@@ -17,7 +17,7 @@ const themes = new Set(["light", "dark", "breeze"]);
  * @remarks onTheme is called with the new theme after it is saved, so the native window can match it. measurements is the
  * worker's performance recorder; savePerformance asks main to show the native Save dialog for the reviewed report text.
  */
-export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, problems, onCleared, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
+export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, problems, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
     const prefix = `/${randomBytes(32).toString("hex")}/`, streams = new Map();
     let url, host, origin, timer, closed = false, cached = null;
     function send(stream, data, event = "board") {
@@ -127,7 +127,7 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
             if (route.startsWith("api/problems/")) {
                 if (!problems) return json(404, { error: "Not found." });
                 try { return json(200, await problems.request(route.slice("api/problems/".length), input)); }
-                catch { return json(400, { error: "The local troubleshooting request failed." }); }
+                catch (error) { return json(error?.code === "STALE_PROBLEM" ? 409 : 400, { error: "The local troubleshooting request failed." }); }
             }
             if (route.startsWith("api/performance/")) {
                 if (!measurements) return json(404, { error: "Not found." });
@@ -149,7 +149,7 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
                         try { await measurements.clear(); } catch (error) {
                             const known = ["Some saved measurements could not be cleared.", "Saved measurements could not be cleared."];
                             return json(400, { error: known.includes(error?.message) ? error.message : "Saved measurements could not be cleared." });
-                        } finally { onCleared?.(); }
+                        }
                         return json(200, { cleared: true });
                     default: return json(404, { error: "Not found." });
                 }

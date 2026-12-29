@@ -79,7 +79,8 @@ flowchart LR
     writer -->|permitted fields| review["Worker: one report"]
     perf["Saved performance intervals"] -->|same run and build| review
     writer -->|change notice via worker| about["About: current problem"]
-    review --> preview["About: review exact file"]
+    review -->|problem verified| preview["About: review exact file"]
+    review -->|known details lost| retry["About: keep details and offer Retry"]
     preview -->|confirm| save["Main: Save dialog"]
     opt["Saved dump opt-in"] -->|next launch| local["Local dumps only"]
     classDef data fill:#e1f3eb,color:#173a2d,stroke:#54866e;
@@ -88,11 +89,13 @@ flowchart LR
     classDef private fill:#fff0cd,color:#513513,stroke:#966420;
     class faults,page,perf data;
     class writer,review worker;
-    class about,preview,save window;
+    class about,preview,retry,save window;
     class opt,local private;
 ```
 
-Main notifies the worker after a batch of writes and after both hourly cleanup operations finish. The private event stream keeps at most one pending notice alongside the newest board. The notice contains no records. About asks for the latest status on a change or reconnection. A newer read supersedes an older one, but opening a report or a Clear confirmation does not cancel a read. The page keeps the reviewed file unchanged when another problem arrives.
+Main notifies the worker after a batch of writes, when startup or process-exit cleanup changes the dump warning, and once after both hourly cleanup operations finish. The private event stream keeps at most one pending notice alongside the newest board. The notice contains no records. About asks for the latest status on a change or reconnection. A newer read supersedes an older one, but opening a report or a Clear confirmation does not cancel a read. The page keeps the reviewed file unchanged when another problem arrives.
+
+About and the worker use the same rule for incomplete reads. The worker checks the preview against the problem known when Review started and any update received while it prepared the report. If the read lost the problem or its recovery, the server returns HTTP 409 without a report or save identifier. About keeps the details and offers Retry.
 
 The worker asks main for the last [recorded problem](docs/diagnostics.md) and nearby events. One unreadable file does not hide records in other files. The launch and performance run identifiers stay internal. The worker keeps a single reviewed snapshot; the page returns its temporary identifier, never text to write or a path. The native Save dialog determines the destination. Main writes a temporary file there and replaces the destination only after the write succeeds. Cancelling or a write failure leaves the troubleshooting preview available for retry.
 
@@ -102,7 +105,7 @@ The dump folder is separate from logs and never feeds either report. Starting El
 
 [Local performance measurements](docs/ux/performance.md) separate process resources, worker/read/query time and rendering cost. One main-process resource sampler sends bounded summaries to a worker-owned collector and writer, `launch/performance.mjs`. The worker remains part of main-process memory and CPU, never an extra process total. `board/performance-view.js` sums each measured Control Tower process's average CPU use relative to one logical processor. This is neither a whole-computer percentage nor a measurement of Copilot. The renderer sends only validated numeric/categorical summaries through the existing private server; those records use a separate path and do not republish the board. Existing operations supply counters without extra file/database/GitHub reads.
 
-The collector keeps 60-second summaries in that `performance` folder, with 7-day and 10-MiB combined disk limits and a 1-MiB pending-data limit. Samples run every 5 seconds until disabled. Preserve a saved off choice and bypass collection while off. On stop, the worker tells main to drop the run identifier before waiting for the final write. No session content, private identifiers, arbitrary strings or raw errors enter these records. About offers a reviewed, explicitly saved JSON snapshot and confirmed clearing of performance data only. The native main process owns the Save dialog; the renderer never supplies a path. See the contract for interval definitions, unsupported metrics, safe failures, packaging exclusions and independent verification before these numbers are trusted.
+The collector keeps 60-second summaries in that `performance` folder, with 7-day and 10-MiB combined disk limits and a 1-MiB pending-data limit. Samples run every 5 seconds until disabled. Preserve a saved off choice and bypass collection while off. On stop, the worker tells main to drop the run identifier before waiting for the final write. On Clear, the active recorder tells main when the collector resets its run, before the state write and even if deletion failed. No session content, private identifiers, arbitrary strings or raw errors enter these records. About offers a reviewed, explicitly saved JSON snapshot and confirmed clearing of performance data only. The native main process owns the Save dialog; the renderer never supplies a path. See the contract for interval definitions, unsupported metrics, safe failures, packaging exclusions and independent verification before these numbers are trusted.
 
 ### Files and permissions
 

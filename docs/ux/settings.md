@@ -16,14 +16,15 @@ flowchart LR
     detail -->|Back| selected["List with selection focused"]
     split -->|Narrow with focus in section| detail
     split -->|Choose About| about["About Control Tower"]
-    about -->|Review| review["Report in detail pane"]
+    about -->|Review verified| review["Report in detail pane"]
+    about -->|Review loses details| retry["Keep known problem and offer Retry"]
     review -->|Cancel or Back| origin["About with Review focused"]
     classDef nav fill:#e4f2fb,color:#19384e,stroke:#5a829c;
     classDef section fill:#edeafa,color:#332e49,stroke:#877ca1;
     classDef focus fill:#e1f3eb,color:#173a2d,stroke:#54866e;
     class gear,list,split nav;
     class detail,about,review section;
-    class selected,origin focus;
+    class selected,origin,retry focus;
 ```
 
 - Settings fills the window below the 48 px title bar, down to the 450 by 420 minimum. Do not resize the window to fit each section.
@@ -58,6 +59,8 @@ Start with the most recent recorded startup error, crash or freeze, its time in 
 
 Distinguish an empty history, recording off, and an unreadable log with Retry. Keep readable records and warn about missing ones. A partial read must not replace a known problem with an older one or erase a recorded recovery. Keep the last known details and offer **Retry** before enabling Review again. Report a failed retry. A newer observation can replace the old one, and a successful read after expiry removes it. Announce changed problem details without moving focus away from an available control. An older problem keeps its details and remains reviewable when recording is off. If only other errors were saved, show how many and when, with **Open problem records folder** available and Review disabled.
 
+The same rule applies to the separate read when someone selects Review. In the sample, choose **Review loses recovery details** and press Review. Stay on About and show **The report was not opened.** Move keyboard focus from the disabled Review button to Retry. After a successful retry, return focus to Review without opening the report. The dump cleanup warning below its switch updates independently.
+
 **Record problems on this computer** starts on. **Keep crash dumps on this computer** starts off and explains that dumps can contain private text. When the saved and running choices differ, show what is active until Quit and reopen. Neither switch changes performance recording.
 
 The separate [Performance section](performance.md#processor-and-memory) names **Control Tower CPU use** and explains the scale under the value. This is Control Tower's own use relative to one logical processor, not a percentage of the whole computer.
@@ -85,3 +88,7 @@ The windowless recheck compared 61 pairs per theme, including all 11 problem exa
 **29 December 2026, additional examples.** The design review scored the sample 33/40. It found that turning either source on hid the warning even though filtering was still unavailable. The warning now follows record availability instead of the switches and points to About. The detector found only the three approved pinned-card borders. The sample recheck covered all three themes, both widths, the stable gear name and changing **Never** to an explicitly typed three days.
 
 **29 December 2026, additional finished states.** The design review scored the page 29/40. It found that an incomplete read could replace a known recovery with an older event, Enter could lose focus, the command-line time limit still appeared to apply without app records and a failed retry was silent. The detector found only the same three pinned-card borders in the board and sample. The page retains the known recovery, reports the retry result, returns focus to the dropdown on Enter and explains when the time limit does not apply. The recheck compared 63 pairs per theme. The unavailable-source section and all report views matched the sample below the title bar. The approved two-pane and compact layouts stay unchanged.
+
+**29 December 2026, proposed report failure.** The design review scored the proposed use of Retry 34/40. The example needed to show the failed action separately from a dump warning. The updated sample shows both together and keeps the observed recovery. The detector flagged only the three approved pinned-card borders.
+
+**29 December 2026, finished report failure.** The design review scored the page 32/40. It confirmed the two messages stayed separate and found a one-pixel focus outline difference. The detector flagged only the approved borders. The sample now matches the board's Retry outline and clears the report failure on success. The comparison matched the affected controls in Light, Dark and Cool Breeze at 1280 by 840 and 450 by 420. With only the recovery file unreadable, About kept the duration, offered Retry and opened no report. Restoring the file made the same duration available for review again.

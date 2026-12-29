@@ -1,4 +1,4 @@
-import { latestProblem, reviewProblemReport } from "./troubleshooting.js";
+import { latestProblem, lostObservation, reviewProblemReport } from "./troubleshooting.js";
 
 const $ = id => document.getElementById(id);
 
@@ -79,15 +79,6 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     if (latest?.dumpCleanupFailed) message.push("Some old crash dumps could not be removed. Control Tower retries while it is running.");
     feedback("dump-status", message.join(" "), failed || unknown || latest?.dumpCleanupFailed);
   }
-  function lostObservation(result) {
-    if (unavailable(result)) return hasRecords(latest);
-    const known = latest?.latest, next = result.latest;
-    if (!known || !result.incomplete) return false;
-    if (!next) return true;
-    const difference = Date.parse(next.observedAtUtc) - Date.parse(known.observedAtUtc);
-    if (difference) return difference < 0;
-    return known.kind !== next.kind || known.process !== next.process || (known.outcome === "recovered" && next.outcome !== "recovered");
-  }
   async function loadProblems(retry = false) {
     const token = ++problemRead;
     if (retry) feedback("problem-feedback");
@@ -95,8 +86,11 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     let result;
     try { result = await post("problems/latest"); }
     catch { result = null; }
-    if (token !== problemRead) return;
-    latest = lostObservation(result) ? { ...(result || latest), latest: latest.latest, recordCount: latest.recordCount,
+    if (token === problemRead) showProblems(result, retry);
+  }
+  function showProblems(result, retry = false) {
+    const keep = unavailable(result) ? hasRecords(latest) : lostObservation(latest?.latest, result);
+    latest = keep ? { ...(result || latest), latest: latest.latest, recordCount: latest.recordCount,
       lastErrorAtUtc: latest.lastErrorAtUtc, stale: true } : result;
     const focus = document.activeElement, offeredRetry = !$("retry-problems").hidden;
     problemSummary(); showDumpState();
@@ -340,9 +334,11 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
       save.disabled = false;
       layout(); preview.scrollTop = 0;
       (clear ? cancel : preview).focus({ preventScroll: true });
-    } catch {
+    } catch (error) {
       if (token === revision) {
-        feedback(message, "The report could not be prepared. Try again.", true);
+        const conflict = problem && error.status === 409;
+        if (conflict) showProblems(null);
+        feedback(message, conflict ? "The report was not opened." : "The report could not be prepared. Try again.", true);
         $(message).scrollIntoView({ block: "nearest" });
       }
     } finally { origin.removeAttribute("aria-busy"); }

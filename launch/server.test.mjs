@@ -48,6 +48,19 @@ test("problem reports accept reduced board errors only from this window and keep
     assert.equal(failure.status, 400);
     assert.doesNotMatch(await failure.text(), /private|logs/);
 });
+test("an incomplete preview that loses the displayed problem returns a conflict without report bytes", async t => {
+    const current = { kind: "process-exit", process: "board", observedAtUtc: "2026-12-18T19:16:44.000Z" };
+    let data = { latest: current };
+    const { post } = await setup(t, undefined, troubleshooting({ ask: () => data }));
+    assert.deepEqual((await (await post("api/problems/latest", {})).json()).latest, current);
+    for (const latest of [null, { ...current, observedAtUtc: "2026-12-18T19:15:44.000Z" }]) {
+        data = { incomplete: true, latest, performance: "off" };
+        const response = await post("api/problems/preview", {});
+        assert.equal(response.status, 409);
+        assert.deepEqual(Object.keys(await response.json()), ["error"]);
+    }
+});
+
 test("actions require the board origin and a session still present", async t => {
     const { post, remove, actionsTaken } = await setup(t), body = { action: "open-session", id };
     assert.equal((await post("api/action", body, "https://example.org")).status, 403);

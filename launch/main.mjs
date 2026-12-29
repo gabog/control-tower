@@ -63,9 +63,13 @@ function recordProblems(on) {
     process[method]("uncaughtExceptionMonitor", exception);
     process[method]("unhandledRejection", rejection);
 }
-async function pruneCrashFiles() {
-    try { await pruneDumps(dumps); dumpCleanupFailed = false; }
-    catch { dumpCleanupFailed = true; console.warn("Old crash dumps could not be removed."); }
+async function pruneCrashFiles(notify = true) {
+    let failed = false;
+    try { await pruneDumps(dumps); }
+    catch { failed = true; console.warn("Old crash dumps could not be removed."); }
+    if (failed === dumpCleanupFailed) return;
+    dumpCleanupFailed = failed;
+    if (notify) notifyProblems();
 }
 function notifyProblems() {
     if (worker && !closing) tell({ type: "problemsChanged" });
@@ -83,13 +87,12 @@ async function prepareDiagnostics(choices) {
         catch { dumpStartFailed = true; console.warn("Local crash dumps could not be started."); }
     }
     if (closing) return;
-    const cleanup = () => Promise.all([
-        problems.prune().catch(() => console.warn("Old problem records could not be removed.")),
-        pruneCrashFiles()
-    ]);
-    void cleanup();
+    const pruneLogs = () => problems.prune().catch(() => console.warn("Old problem records could not be removed."));
+    void pruneLogs();
+    void pruneCrashFiles();
     cleanupTimer = setInterval(async () => {
-        await cleanup();
+        // About needs one notice for both expired records and the latest dump warning.
+        await Promise.all([pruneLogs(), pruneCrashFiles(false)]);
         notifyProblems();
     }, 3600000);
     cleanupTimer.unref();
