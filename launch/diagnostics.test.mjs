@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { appendFile, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { errorFacts, validBoardProblem } from "../board/problem-record.js";
-import { settingsFile } from "../watch-sessions/settings.mjs";
+import { separateStorageFolders, settingsFile } from "../watch-sessions/settings.mjs";
 import { updatePreferences, preferences } from "../watch-sessions/preferences.mjs";
 import { createDiagnostics, problemContract, pruneDumps, savedRecordingChoices, startDumps, validProblem } from "./diagnostics.mjs";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
@@ -180,6 +180,44 @@ test("an unreadable older file leaves a newer crash available and a retry can re
     assert.equal(complete.problemRecords.length, 3);
 });
 
+test("a flood of repeated and distinct rejections leaves room for an exit and a recovered freeze", async t => {
+    const f = await fixture(t), log = f.start();
+    const reject = line => log.record({ kind: "main-rejection", process: "main", category: "error", frames: [{ file: "main.mjs", line }] });
+    assert.equal(reject(1), true);
+    for (let i = 0; i < 160; i++) reject(1);
+    log.exited("board", { reason: "crashed" });
+    const first = await log.latest();
+    assert.equal(first.latest?.reason, "crashed");
+    assert.equal(first.recordCount, 2);
+    assert.equal(reject(1), false, "Draining the queue must not reset deduplication");
+    for (let i = 2; i <= 160; i++) reject(i);
+    log.freeze(); f.time.now += 6500; log.resume();
+    const next = await log.latest();
+    assert.equal(next.latest.durationMs, 6500);
+    assert.equal(next.recordCount, 22, "Twenty distinct rejections, one exit and one freeze");
+    assert.equal(next.incomplete, true);
+});
+
+test("nonfatal errors cannot rotate out the last incident even after a restart", async t => {
+    const f = await fixture(t), log = f.start();
+    log.record(fail); await log.flush();
+    for (let i = 1; i < 5; i++) await writeFile(join(f.directory, `problems-${now + i}.jsonl`), " ".repeat(1000000));
+    const before = await f.files(), next = f.start();
+    next.failure("main-rejection", "main", new Error("private"));
+    await next.flush();
+    assert.deepEqual(await f.files(), before);
+    assert.equal((await next.latest()).latest?.kind, "startup-error");
+});
+
+test("queued board errors leave room for a startup failure", async t => {
+    const f = await fixture(t), log = f.start();
+    for (let i = 0; i < 128; i++) log.record({ kind: "board-error", process: "board" });
+    assert.equal(log.record(fail), true);
+    const result = await log.latest();
+    assert.equal(result.latest.kind, "startup-error");
+    assert.equal(result.incomplete, true);
+});
+
 test("a failed write is visible and bounded without blocking subsequent monitoring", async t => {
     const f = await fixture(t), log = f.start();
     await writeFile(f.directory, "not a folder");
@@ -210,11 +248,40 @@ test("recording defaults never override a refusal to write inside the monitored 
     }
 });
 
-test("an unsafe profile stops startup before the app writes settings, logs or dumps", { timeout: 5000 }, async t => {
-    const home = await nativeFixture(t), previous = process.env.COPILOT_HOME, quit = Promise.withResolvers(), errors = [];
+test("log and dump destinations must stay separate from both Copilot homes through junctions", async t => {
+    const root = await nativeFixture(t), home = join(root, "configured"), standard = join(root, ".copilot");
+    const profile = join(root, "profile"), logs = join(profile, "logs"), dumps = join(profile, "problem-dumps");
+    for (const [key, value] of Object.entries({ HOME: root, USERPROFILE: root, COPILOT_HOME: home })) {
+        const previous = process.env[key];
+        process.env[key] = value;
+        t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+    }
+    await mkdir(profile);
+    await assert.rejects(separateStorageFolders("relative"), /local absolute paths/);
+    for (const target of [home, standard]) {
+        await mkdir(target);
+        const alias = join(root, `alias-${target === home ? "configured" : "default"}`);
+        await symlink(target, alias, "junction");
+        await assert.rejects(separateStorageFolders(join(alias, "problems"), dumps), /outside Copilot/);
+        await assert.rejects(separateStorageFolders(logs, alias), /outside Copilot/);
+        assert.deepEqual(await readdir(target), []);
+    }
+    const other = join(root, "other");
+    await symlink(profile, other, "junction");
+    await assert.rejects(separateStorageFolders(logs, other), /unlinked folder/);
+    process.env.COPILOT_HOME = join(dumps, "reports");
+    await assert.rejects(separateStorageFolders(logs, dumps), /outside Copilot/);
+    assert.deepEqual(await readdir(profile), []);
+});
+
+test("a protected dump folder stops startup even when the board folder is safe", { timeout: 5000 }, async t => {
+    const profile = await nativeFixture(t), home = join(profile, "problem-dumps");
+    const previous = process.env.COPILOT_HOME, quit = Promise.withResolvers(), errors = [];
     process.env.COPILOT_HOME = home;
+    await mkdir(home);
+    await writeFile(join(home, "keep.dmp"), "fixture");
     const noop = () => {}, app = Object.assign(new EventEmitter(), { setName: noop, setAppUserModelId: noop, setPath: noop,
-        getPath: () => join(home, "profile"), getVersion: () => "0.1.7", requestSingleInstanceLock: () => true, whenReady: async () => {}, quit: quit.resolve });
+        getPath: () => profile, getVersion: () => "0.1.7", requestSingleInstanceLock: () => true, whenReady: async () => {}, quit: quit.resolve });
     globalThis.protectedFixture = { app, dialog: { showErrorBox: (_, message) => errors.push(message) } };
     const names = "app,BrowserWindow,clipboard,crashReporter,dialog,Menu,nativeImage,nativeTheme,Notification,powerMonitor,screen,session,shell,Tray,WebContentsView";
     const hooks = registerHooks({ resolve(specifier, ctx, next) {
@@ -230,7 +297,8 @@ test("an unsafe profile stops startup before the app writes settings, logs or du
     });
     await import("./main.mjs");
     await quit.promise;
-    assert.deepEqual(await readdir(home), [], "Startup wrote inside the monitored profile");
+    assert.deepEqual(await readdir(profile), ["problem-dumps"], "Startup did not stop before writing");
+    assert.equal(await readFile(join(home, "keep.dmp"), "utf8"), "fixture");
     assert.match(errors[0], /outside Copilot data folders/);
 });
 

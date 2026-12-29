@@ -8,9 +8,11 @@ Open **Settings > About Control Tower > Troubleshooting on this computer** after
 
 ## Storage
 
-The main process owns the writer even if the session reader fails. A rejected profile location stops startup without starting recording or cleanup. At a valid location, if saved settings cannot be read, problem and performance recording start on and crash dumps stay off. Cleanup runs regardless of the recording choices. About checks for expired records and changes to the dump warning after each hourly cleanup. If cleanup at startup or after a process exits changes that warning, About updates immediately.
+The main process owns the writer even if the session reader fails. Before recording or cleanup, it checks the physical log and dump destinations separately from the board folder. Startup stops if either overlaps the configured or default Copilot data folder, including through a directory junction. The log and dump folders themselves cannot be links. At a valid location, if saved settings cannot be read, problem and performance recording start on and crash dumps stay off. Cleanup runs regardless of the recording choices. About checks for expired records and changes to the dump warning after each hourly cleanup. If cleanup at startup or after a process exits changes that warning, About updates immediately.
 
 The writer serializes asynchronous writes, with at most 128 entries waiting. The app's logs directory has a dedicated `problems` folder containing `problems-<start time in milliseconds>.jsonl` files. One line holds one JSON object. A file rotates before it would exceed 1 MB (1,000,000 bytes). Keep at most five files in creation order, removing the oldest first. A whole file expires 14 days after the later of its start time and last modification. Reads ignore expired records immediately. Startup and hourly cleanup remove expired entries from files that still contain newer ones.
+
+Board errors and rejected promises stop entering the queue when 64 writes are pending. They cannot use the fifth file or remove a retained file to make room. The remaining space is for incidents such as startup failures, exits and freezes. A record dropped because of a limit makes the history incomplete.
 
 One unreadable file does not hide usable records from the others. Skip invalid lines without displaying their text. About warns when the history is incomplete and offers Retry if no records could be read. If the latest read fails, the previous observation stays visible but cannot be used for a new report until the records can be checked again. A failed write does not stop monitoring.
 
@@ -40,7 +42,7 @@ Each record contains only the following fields. Keys with no observed value are 
 | --- | --- |
 | `startup-error`, `app-error` | The app's failure path during or after startup. The usual error box and Quit remain. |
 | `main-exception` | The exception monitor observes an uncaught main-process exception without replacing Electron's error handler. An observation during startup does not prove startup failed. |
-| `main-rejection` | An unhandled promise rejection keeps the failure exit code without forcing a crash. While recording, the console warning gives the category and known code, never the raw rejection text or stack. |
+| `main-rejection` | An unhandled promise rejection keeps the failure exit code without forcing a crash. While recording, the console warning gives the category and known code, never the raw rejection text or stack. Log up to 20 distinct rejections per launch, counting each combination of category, code and reduced app frames once. |
 | `board-error`, `board-rejection` | Board module load failure, JavaScript error or unhandled rejection. The page suppresses duplicates of pending or accepted requests by kind, category, code and reduced app frames. If a request fails or is refused, a later occurrence can try again. Every attempt counts toward the limit of 20 per page. |
 | `process-exit` | Unexpected board, graphics or helper exit reported by Electron. Normal exits and orderly shutdown do not count. |
 | `reader-error`, `reader-exit` | A reader failure is recorded once, even when an error is followed by exit. |

@@ -11,6 +11,8 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const version = /^\d{1,6}(?:\.\d{1,9}){1,3}(?:-[a-zA-Z0-9]{1,16}(?:\.[a-zA-Z0-9]{1,16}){0,3})?$/;
 const fileName = /^problems-(\d{13})\.jsonl$/;
 const maxAge = 14 * 86400000, maxFiles = 5, maxFileBytes = 1000000, maxPending = 128;
+const otherErrors = new Set(["board-error", "board-rejection", "main-rejection"]);
+const maxRejections = 20;
 const kinds = ["startup-error", "app-error", "main-exception", "main-rejection", "board-error", "board-rejection",
     "process-exit", "reader-error", "reader-exit", "board-freeze"];
 const stages = ["prepare-profile", "start-session-reader", "start-server", "open-window", "load-board", "read-sessions", "running"];
@@ -114,6 +116,7 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
     const app = { version: build, electronVersion: process.versions.electron ?? null, platform: process.platform,
         osVersion: version.test(release()) ? release() : null, architecture: ["x64", "arm64", "ia32"].includes(process.arch) ? process.arch : "other" };
     const launch = randomUUID();
+    const rejections = new Set();
     let enabled = false, stage = "prepare-profile", measurement = "unknown", run = null, freeze = null;
     let queue = Promise.resolve(), pending = 0, incomplete = false, activeFile;
 
@@ -165,10 +168,12 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
         }
     }
 
-    async function append(line) {
+    async function append(line, otherError) {
         const now = clock();
         await mkdir(directory, { recursive: true, mode: 0o700 });
         const files = await logs(now), last = files.at(-1);
+        // Only incidents may use the final file or rotate a retained file out of the log.
+        if (otherError && files.length === maxFiles) { incomplete = true; return; }
         if (last && last.path !== activeFile && last.bytes) {
             // A previous process may have stopped in the middle of a line.
             const file = await open(last.path, "r");
@@ -194,11 +199,19 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
         if (!enabled) return false;
         const r = { schema: 1, app, launch, performance: measurement, run, startupFinished: stage === "running",
             observedAtUtc: new Date(clock()).toISOString(), stage, ...event };
-        if (!validProblem(r) || pending >= maxPending) { incomplete = true; return false; }
+        if (!validProblem(r)) { incomplete = true; return false; }
+        const otherError = otherErrors.has(r.kind);
+        if (pending >= (otherError ? maxPending / 2 : maxPending)) { incomplete = true; return false; }
+        if (r.kind === "main-rejection") {
+            const signature = JSON.stringify([r.category, r.code, r.frames?.map(({ file, line }) => [file, line])]);
+            if (rejections.has(signature)) return false;
+            if (rejections.size >= maxRejections) { incomplete = true; return false; }
+            rejections.add(signature);
+        }
         const line = `${JSON.stringify(r)}\n`;
         pending++;
         schedule(async () => {
-            try { await append(line); }
+            try { await append(line, otherError); }
             catch {
                 incomplete = true; activeFile = null;
                 console.warn("A problem record could not be saved.");
@@ -237,7 +250,7 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
                 rows.push(r);
             }
         }
-        const last = rows.findLast(r => !["board-error", "board-rejection", "main-rejection"].includes(r.kind));
+        const last = rows.findLast(r => !otherErrors.has(r.kind));
         status.recordCount = rows.length;
         if (!last && rows.length) status.lastErrorAtUtc = rows.at(-1).observedAtUtc;
         if (!last) return { latest: null, ...status };

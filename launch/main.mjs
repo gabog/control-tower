@@ -10,6 +10,7 @@ import { noticeMedia, systemDark } from "./notice-media.mjs";
 import { createSampler, startSampling, threadLoad } from "./performance.mjs";
 import { createDiagnostics, pruneDumps, savedRecordingChoices, startDumps } from "./diagnostics.mjs";
 import { errorFacts, validBoardProblem } from "../board/problem-record.js";
+import { separateStorageFolders } from "../watch-sessions/settings.mjs";
 
 // The console that launched the app can close while the board is still running.
 for (const stream of [process.stdout, process.stderr]) {
@@ -74,10 +75,17 @@ async function pruneCrashFiles(notify = true) {
 function notifyProblems() {
     if (worker && !closing) tell({ type: "problemsChanged" });
 }
+async function prepareProfile() {
+    const profile = app.getPath("userData");
+    dataDir = join(profile, "board");
+    const choices = await savedRecordingChoices(dataDir);
+    const logRoot = process.env.CONTROL_TOWER_USER_DATA ? join(profile, "logs") : app.getPath("logs");
+    // The board, logs and dumps can resolve to different places through directory junctions.
+    [logs, dumps] = await separateStorageFolders(join(logRoot, "problems"), join(profile, "problem-dumps"));
+    await prepareDiagnostics(choices).catch(() => console.warn("Local problem recording could not be initialized."));
+}
 async function prepareDiagnostics(choices) {
     if (closing) return;
-    logs = join(process.env.CONTROL_TOWER_USER_DATA ? join(app.getPath("userData"), "logs") : app.getPath("logs"), "problems");
-    dumps = join(app.getPath("userData"), "problem-dumps");
     problems = createDiagnostics({ directory: logs, version: app.getVersion(), onChange: notifyProblems });
     problems.setPerformance(choices.recordPerformance);
     recordProblems(choices.recordProblems);
@@ -292,10 +300,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     app.on("will-quit", () => { tray?.destroy(); media.close(); });
     // Start reading the opt-in as soon as this instance owns the profile. Never create a renderer before it has been applied.
-    dataDir = join(app.getPath("userData"), "board");
-    const prepared = savedRecordingChoices(dataDir).then(choices =>
-        prepareDiagnostics(choices).catch(() => console.warn("Local problem recording could not be initialized.")));
-    Promise.all([prepared, app.whenReady()]).then(async () => {
+    Promise.all([prepareProfile(), app.whenReady()]).then(async () => {
         if (closing) return;
         await mkdir(dataDir, { recursive: true });
         sounds = createSounds(dataDir);
