@@ -310,7 +310,7 @@ test("How updates work and Still waiting use the saved timing", () => {
   assert.deepEqual(timingText(defaults), ["Session changes normally appear automatically after Copilot saves them.",
     "Control Tower checks for missed session changes every minute and rereads all session records every 10 minutes.",
     "Pull request results are kept for up to 5 minutes before another check. Check again requests a full session read and new pull request checks.",
-    "Change these times in Board menu > Session timing > Advanced. The panel shows your saved values. A successful read does not prove that Copilot has saved every recent change."]);
+    "Change these times in Settings > Session timing > Advanced. The panel shows your saved values. A successful read does not prove that Copilot has saved every recent change."]);
   assert.match(timingText({ ...defaults, reconcileEvery: 30000, fullReread: 120000, pullLifetime: 60000 })[1], /every 30 seconds and rereads all session records every 2 minutes\./);
   assert.match(timingText({ ...defaults, pullLifetime: 60000 })[2], /up to 1 minute before/);
   assert.equal(stillWaitingText(15000), "Still waiting after 15 seconds. The request has not failed and will not be sent twice.");

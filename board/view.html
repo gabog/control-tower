@@ -7,6 +7,8 @@
   <title>Control Tower</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="settings.css">
+  <script type="module" src="start-board.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -52,7 +54,7 @@
       <button type="button" class="icon-button" id="more-actions" popovertarget="board-actions" title="More board actions" aria-label="More board actions"><span data-icon="more"></span></button>
       <div id="board-actions" popover><button type="button" data-cmd="palette">Go to a session <kbd id="palette-key">Ctrl K</kbd></button><button type="button" data-cmd="refresh">Refresh board</button></div>
       <button type="button" class="tool" id="activity-button" aria-haspopup="dialog" aria-controls="activity" aria-label="Notifications" title="Notifications"><span data-icon="bell"></span><b id="unread" class="count" hidden></b><b id="attention-mark" aria-label="Unanswered request" hidden>!</b></button>
-      <button type="button" class="icon-button" id="settings-button" aria-label="Board menu" title="Board menu&#10;Appearance, alerts, sessions and window settings" aria-haspopup="dialog" aria-controls="settings"><span data-icon="gear"></span></button>
+      <button type="button" class="icon-button" id="settings-button" aria-label="Settings" title="Open settings" aria-pressed="false" aria-controls="settings"><span data-icon="gear"></span></button>
     </div>
   </header>
   <main id="workspace" tabindex="-1">
@@ -123,96 +125,175 @@
     <ul id="palette-list" role="listbox" aria-label="Sessions"></ul>
     <p class="palette-hint" id="palette-hint">Enter opens details. Ctrl+Enter opens the session.</p>
   </dialog>
-  <dialog id="settings" class="settings" aria-labelledby="menu-title">
-    <header class="panel-top">
-      <h2 id="menu-title">Board menu</h2>
-      <button type="button" class="icon-button" data-cmd="close" aria-label="Close board menu" title="Close board menu" autofocus><span data-icon="close"></span></button>
-    </header>
-    <div class="settings-layout">
+  <main id="settings" aria-label="Settings" hidden>
+    <aside id="settings-navigation" aria-labelledby="settings-title">
+      <header class="page-head">
+        <h1 id="settings-title">Settings</h1>
+        <button class="square" data-close-settings aria-label="Close settings" title="Close settings and return to the board"><span data-icon="close"></span></button>
+      </header>
+      <div id="find-box">
+        <input id="settings-find" type="search" aria-label="Find in Settings" placeholder="Find in Settings (Ctrl+F)" aria-keyshortcuts="Control+F" autocomplete="off" spellcheck="false">
+        <button class="square" id="clear-find" aria-label="Clear settings search" title="Clear settings search" hidden><span data-icon="close"></span></button>
+      </div>
       <nav id="categories" aria-label="Settings categories">
-        <button data-category="appearance" aria-current="page"><span data-icon="theme"></span>Appearance</button><button data-category="alerts-page"><span data-icon="bell"></span>Alerts and sounds</button><button data-category="timing"><span data-icon="snooze"></span>Session timing</button><button data-category="sessions"><span data-icon="list"></span>Sessions</button><button data-category="motion"><span data-icon="window"></span>Window and motion</button><button data-category="about"><span data-icon="info"></span>About</button>
+        <button data-category="appearance" aria-current="page"><span data-icon="theme"></span>Appearance</button>
+        <button data-category="alerts-page"><span data-icon="bell"></span>Alerts and sounds</button>
+        <button data-category="timing"><span data-icon="snooze"></span>Session timing</button>
+        <button data-category="sessions"><span data-icon="list"></span>Sessions</button>
+        <button data-category="motion"><span data-icon="window"></span>Window and motion</button>
+        <button data-category="about"><span data-icon="info"></span>About Control Tower</button>
+        <p class="note" id="no-settings" role="status" hidden>No settings match. Try another word.</p>
       </nav>
-      <div class="menu-body">
-      <section class="settings-section" id="appearance"><h3>Appearance</h3>
-        <div id="theme" role="group" aria-label="Board theme">
-          <button data-theme-choice="light" data-theme="light"><span class="swatch" aria-hidden="true"><i></i><i></i></span>Light</button>
-          <button data-theme-choice="dark" data-theme="dark"><span class="swatch" aria-hidden="true"><i></i><i></i></span>Dark</button>
-          <button data-theme-choice="breeze" data-theme="breeze"><span class="swatch" aria-hidden="true"><i></i><i></i></span>Cool Breeze</button>
-        </div>
-      </section>
-      <section class="settings-section" id="alerts-page" inert><h3>Alerts and sounds</h3>
-        <label class="menu-row" for="alerts">Needs you alerts <input type="checkbox" id="alerts"></label>
-        <div class="menu-row"><label for="needsSound">Needs you sound</label><select id="needsSound"></select><button class="icon-button" data-preview="needsSound" aria-label="Play Needs you sound" title="Play Needs you sound"><span data-icon="play"></span></button></div>
-        <label class="menu-row">Finished turn alerts <input type="checkbox" id="finishedAlerts"></label>
-        <div class="menu-row"><label for="finishedSound">Finished sound</label><select id="finishedSound"></select><button class="icon-button" data-preview="finishedSound" aria-label="Play Finished sound" title="Play Finished sound"><span data-icon="play"></span></button></div>
-        <p id="alerts-note" class="note">Alerts play only when this window is not active. Notifications keeps the history even when alerts are off.</p>
-        <p id="sound-note" class="note" role="status"></p>
-        <div class="setting-group" data-rows="alerts"></div>
-        <p class="note">Unread notifications never expire for being too old. Up to 1,000 notifications are kept; the oldest read items go first, then the oldest unread if needed.</p>
-      </section>
-      <section class="settings-section" id="timing" inert><h3>Session timing</h3>
-        <div class="setting-group" data-rows="main"></div>
-        <h3 class="advanced-heading">Advanced</h3>
-        <section class="setting-group" data-rows="checks" aria-labelledby="group-checks"><h4 id="group-checks">Session timing, checks</h4></section>
-        <section class="setting-group" data-rows="pulls" aria-labelledby="group-pulls"><h4 id="group-pulls">Session timing, pull requests</h4></section>
-        <section class="setting-group" data-rows="background" aria-labelledby="group-background"><h4 id="group-background">Session timing, background commands</h4></section>
-        <section class="setting-group" data-rows="updates" aria-labelledby="group-updates"><h4 id="group-updates">Board updates</h4></section>
-        <p class="note">Changes apply without restarting. Existing Snooze deadlines stay unchanged.</p>
-        <button type="button" class="quiet-button timing-defaults" id="timing-defaults">Restore timing defaults</button>
-      </section>
-      <section class="settings-section" id="sessions" inert><h3>Sessions</h3>
-        <label class="menu-row">Copilot app sessions <input type="checkbox" id="appSessions"></label>
-        <label class="menu-row">Copilot CLI sessions (preview: not fully tested) <input type="checkbox" id="cliSessions"></label>
-        <div class="setting-group" data-rows="sessions"></div>
-        <p class="note" id="cli-note">A Copilot CLI session shows when a person wrote in it and it is running or was active in the last 3 days.</p>
-      </section>
-      <section class="settings-section" id="motion" inert><h3>Window and motion</h3>
-        <label class="menu-row">Animate card moves <input type="checkbox" id="animateMoves"></label>
-        <label class="menu-row">Visual effects
-          <select id="visualEffects">
-            <option value="windows">Match Windows</option>
-            <option value="full">Full</option>
-            <option value="reduced">Reduced</option>
-          </select>
-        </label>
-        <p id="effects-note" class="note" hidden>Windows is set to reduce motion, so Match Windows uses Reduced. Choose Full to turn motion on in Control Tower only.</p>
-        <label class="menu-row windows-only">Start when I sign in <input type="checkbox" id="startAtLogin"></label>
-        <label class="menu-row windows-only">Quit when the window closes <input type="checkbox" id="quitOnClose"></label>
-      </section>
-      <section class="settings-section about" id="about" inert><h3>About Control Tower</h3>
-        <p id="app-version" hidden></p>
-        <p>Control Tower reads session records on this computer. Pins, snoozing and dismissals change this board, not the sessions.</p>
-        <p id="source-note"></p>
-        <h3>Board updates</h3><p>Session changes appear when Copilot saves them. <span id="about-timing">Control Tower checks for missed session changes every minute and rereads all session records every 10 minutes.</span></p><p id="about-last" class="note"></p>
-        <!-- Item 10: filled from api/performance only while this section is shown; see docs/ux/performance.md. -->
-        <section class="perf" id="perf" aria-labelledby="perf-heading" hidden><h3 id="perf-heading">Performance on this computer</h3>
-          <div class="perf-toolbar"><strong id="perf-state"></strong><span class="perf-pill" id="perf-window-state"></span><span class="perf-pill" id="perf-window"></span></div>
-          <p class="note" id="perf-note"></p>
-          <div class="perf-metrics" id="perf-metrics"></div>
-          <label class="perf-switch"><input type="checkbox" id="recordPerformance"><span><strong>Record performance on this computer</strong><span class="note">Keeps timing and resource measurements on this computer. No session text is recorded. Nothing is uploaded.</span></span></label>
-          <details id="perf-processes"><summary>Process details</summary><p class="note">Main process, board renderer, graphics and helper processes. Unsupported values say Not available.</p><div class="perf-table" id="perf-process-rows"></div></details>
-          <details id="perf-work"><summary>Reading and drawing details</summary><p class="note">Counts, durations, failed work, missing samples and the exact observation window.</p><div class="perf-table" id="perf-work-rows"></div></details>
-          <div class="perf-toolbar perf-actions"><button type="button" class="quiet-button" id="perf-export">Export performance report</button><button type="button" class="quiet-button" id="perf-clear">Clear saved measurements</button></div>
-          <p class="status-message" id="perf-message" role="status"></p>
+    </aside>
+    <div id="settings-detail">
+      <header class="page-head">
+        <button class="square" id="settings-return" aria-label="Back to Settings" title="Back to Settings" hidden><span data-icon="back"></span></button>
+        <h2 id="page-title" tabindex="-1">Appearance</h2>
+        <span class="version" id="app-version" hidden></span>
+        <button class="square" data-close-settings aria-label="Close settings" title="Close settings and return to the board"><span data-icon="close"></span></button>
+      </header>
+      <section class="settings-section" id="appearance" aria-label="Appearance">
+        <section class="block themes" data-keywords="theme light dark cool breeze">
+          <div class="block-head"><span data-icon="theme"></span><div><h3>Theme</h3><p>Choose how Control Tower looks on this computer.</p></div></div>
+          <div class="group-content theme-options" id="theme" role="group" aria-label="Board theme">
+            <button data-theme-choice="light">Light</button>
+            <button data-theme-choice="dark">Dark</button>
+            <button data-theme-choice="breeze">Cool Breeze</button>
+          </div>
         </section>
       </section>
+      <section class="settings-section" id="alerts-page" aria-label="Alerts and sounds" hidden>
+        <section class="block" data-keywords="notifications banners audio">
+          <div class="block-head"><span data-icon="bell"></span><div><h3>Alerts</h3>
+            <p id="alerts-note">Alerts play only when this window is not active. Notifications keeps the history even when alerts are off.</p>
+          </div></div>
+          <div class="group-content">
+            <div data-switch="alerts" data-label="Needs you alerts"></div>
+            <div class="choice menu-row"><div class="row-text"><label for="needsSound">Needs you sound</label></div><div class="sound-choice"><select class="control" id="needsSound"></select><button class="square" data-preview="needsSound" aria-label="Play Needs you sound" title="Play Needs you sound"><span data-icon="play"></span></button></div></div>
+            <div data-switch="finishedAlerts" data-label="Finished turn alerts"></div>
+            <div class="choice menu-row"><div class="row-text"><label for="finishedSound">Finished sound</label></div><div class="sound-choice"><select class="control" id="finishedSound"></select><button class="square" data-preview="finishedSound" aria-label="Play Finished sound" title="Play Finished sound"><span data-icon="play"></span></button></div></div>
+            <p id="sound-note" class="feedback" role="status"></p>
+          </div>
+        </section>
+        <section class="block">
+          <div class="block-head"><span data-icon="history"></span><h3>Notification history</h3></div>
+          <div class="group-content">
+            <div data-rows="alerts"></div>
+            <p class="note">Unread notifications never expire for being too old. Up to 1,000 notifications are kept; the oldest read items go first, then the oldest unread if needed.</p>
+          </div>
+        </section>
+      </section>
+      <section class="settings-section" id="timing" aria-label="Session timing" hidden>
+        <section class="block"><div class="block-head"><span data-icon="snooze"></span><h3>Finished, archive suggestions and Snooze</h3></div>
+          <div class="group-content" data-rows="main"></div></section>
+        <h3 class="advanced-heading">Advanced</h3>
+        <section class="block"><div class="block-head"><span data-icon="sync"></span><h3>Session timing, checks</h3></div>
+          <div class="group-content" data-rows="checks"></div></section>
+        <section class="block"><div class="block-head"><span data-icon="pr"></span><h3>Session timing, pull requests</h3></div>
+          <div class="group-content" data-rows="pulls"></div></section>
+        <section class="block"><div class="block-head"><span data-icon="command-window"></span><h3>Session timing, background commands</h3></div>
+          <div class="group-content" data-rows="background"></div></section>
+        <section class="block"><div class="block-head"><span data-icon="history"></span><h3>Board updates</h3></div>
+          <div class="group-content" data-rows="updates"></div></section>
+        <p class="note">Changes apply without restarting. Existing Snooze deadlines stay unchanged.</p>
+        <button class="action" id="timing-defaults">Restore timing defaults</button>
+        <p class="feedback" id="defaults-result" role="status"></p>
+      </section>
+      <section class="settings-section" id="sessions" aria-label="Sessions" hidden>
+        <section class="block">
+          <div class="block-head"><span data-icon="list"></span><div><h3>Sessions on the board</h3>
+            <p>Choose which sessions to show. These choices never change your Copilot records.</p>
+          </div></div>
+          <div class="group-content">
+            <div data-switch="appSessions" data-label="Copilot app sessions"></div>
+            <div data-switch="cliSessions" data-label="Copilot CLI sessions (preview: not fully tested)"></div>
+            <p id="sources-result" class="feedback" role="status"></p>
+          </div>
+        </section>
+        <section class="block"><div class="block-head"><span data-icon="command-window"></span><div><h3>Command-line sessions</h3><p id="cli-note"></p></div></div>
+          <div class="group-content" data-rows="sessions"></div></section>
+      </section>
+      <section class="settings-section" id="motion" aria-label="Window and motion" hidden>
+        <section class="block windows-only">
+          <div class="block-head"><span data-icon="window"></span><h3>Window</h3></div>
+          <div class="group-content">
+            <div data-switch="startAtLogin" data-label="Start when I sign in"></div>
+            <div data-switch="quitOnClose" data-label="Quit when the window closes" data-note="When off, Control Tower keeps monitoring beside the clock. Use Quit to stop it."></div>
+          </div>
+        </section>
+        <section class="block">
+          <div class="block-head"><span data-icon="move"></span><h3>Motion</h3></div>
+          <div class="group-content">
+            <div data-switch="animateMoves" data-label="Animate card moves"></div>
+            <div class="choice">
+              <div class="row-text"><label for="visualEffects">Visual effects</label><p id="effects-note" class="note"></p></div>
+              <select id="visualEffects" class="control">
+                <option value="windows">Match Windows</option>
+                <option value="full">Full</option>
+                <option value="reduced">Reduced</option>
+              </select>
+            </div>
+          </div>
+        </section>
+      </section>
+      <section class="settings-section" id="about" aria-label="About Control Tower" hidden>
+        <section class="block" data-keywords="troubleshooting startup crash freeze freezes export record error report">
+          <div class="block-head"><span data-icon="health"></span><h3>Troubleshooting on this computer</h3></div>
+          <div class="group-content">
+            <div class="problem-summary">
+              <div role="status" aria-atomic="true">
+                <p class="problem-name"><span class="note" id="last-label" hidden>Last recorded problem</span><strong id="problem-name">Reading problem records…</strong></p>
+                <p class="note" id="problem-detail"></p>
+              </div>
+              <div class="actions">
+                <button id="review-problems" class="action" disabled>Review troubleshooting report</button>
+                <button id="records-folder" class="text-link" hidden title="Open the folder of local problem records, not your saved report"><span data-icon="folder"></span>Open problem records folder</button>
+                <button id="retry-problems" class="action" hidden>Retry</button>
+              </div>
+              <p class="feedback" id="problem-feedback" role="status" aria-atomic="true"></p>
+            </div>
+            <div data-switch="recordProblems" data-label="Record problems on this computer"></div>
+            <div data-switch="keepCrashDumps" data-label="Keep crash dumps on this computer" data-note="Dumps can contain private text. Never uploaded or included in reports. Keep up to five for 14 days."></div>
+            <p class="feedback" id="dump-status" role="status"></p>
+          </div>
+        </section>
+        <section class="block" data-keywords="database version">
+          <div class="block-head"><span data-icon="database"></span><div><h3>Copilot app records</h3>
+            <p>Control Tower reads session records on this computer. Pins, snoozing and dismissals change this board, not the sessions.</p>
+          </div></div>
+          <div class="group-content"><p id="source-note"></p></div>
+        </section>
+        <section class="block">
+          <div class="block-head"><span data-icon="sync"></span><div><h3>Board updates</h3>
+            <p>Session changes appear when Copilot saves them. <span id="about-timing"></span></p>
+          </div></div>
+          <div class="group-content"><p id="about-last" class="note"></p></div>
+        </section>
+        <section class="block perf" id="perf" aria-labelledby="perf-heading" data-keywords="control tower cpu use processor memory measurements performance" hidden>
+          <div class="block-head"><span data-icon="performance"></span><h3 id="perf-heading">Performance on this computer</h3></div>
+          <div class="group-content">
+            <div class="perf-toolbar"><strong id="perf-state"></strong><span class="perf-pill" id="perf-window-state"></span><span class="perf-pill" id="perf-window"></span></div>
+            <p class="note" id="perf-note"></p>
+            <div class="perf-metrics" id="perf-metrics"></div>
+            <div data-switch="recordPerformance" data-label="Record performance on this computer" data-note="Keeps timing and resource measurements on this computer. No session text is recorded. Nothing is uploaded."></div>
+            <details id="perf-processes"><summary>Process details</summary><p class="note">Main process, board renderer, graphics and helper processes. Unsupported values say Not available.</p><div class="perf-table" id="perf-process-rows"></div></details>
+            <details id="perf-work"><summary>Reading and drawing details</summary><p class="note">Counts, durations, failed work, missing samples and the exact observation window.</p><div class="perf-table" id="perf-work-rows"></div></details>
+            <div class="actions perf-actions"><button class="action" id="perf-export">Export performance report</button><button class="action" id="perf-clear">Clear saved measurements</button></div>
+            <p class="feedback" id="perf-message" role="status"></p>
+          </div>
+        </section>
+      </section>
+      <section id="report-content" class="settings-section" aria-labelledby="page-title" tabindex="0" hidden></section>
+      <div id="report-actions" hidden>
+        <p class="note" id="report-summary"></p>
+        <p class="feedback" id="save-feedback" role="status" aria-atomic="true"></p>
+        <div class="actions">
+          <button id="report-cancel" class="action">Cancel</button>
+          <button id="report-save" class="action primary">Choose save location</button>
+        </div>
       </div>
     </div>
-  </dialog>
-  <dialog id="perf-export-dialog" class="confirm" aria-labelledby="perf-export-title">
-    <h2 id="perf-export-title">Review performance report</h2>
-    <p class="note">Current build, retained intervals, separate runs and window states, measurement definitions and coverage. No session text, search terms, paths or private identifiers.</p>
-    <div class="code" id="perf-preview">Report: versioned JSON<br>Window: all retained intervals for this build<br>Save location: chosen in the native Save dialog</div>
-    <details class="perf-fields"><summary>Fields to be saved</summary><pre class="code" id="perf-preview-text"></pre></details>
-    <p class="note">A report you save is yours: it is not removed by automatic retention or by Clear saved measurements.</p>
-    <p class="status-message" id="perf-export-message" role="status"></p>
-    <div class="dialog-actions"><button type="button" class="quiet-button" data-cmd="close">Cancel</button><button type="button" class="quiet-button primary" id="perf-save">Choose save location</button></div>
-  </dialog>
-  <dialog id="perf-clear-dialog" class="confirm" aria-labelledby="perf-clear-title">
-    <h2 id="perf-clear-title">Clear saved measurements?</h2>
-    <p class="note">This removes performance measurements only. It does not remove preferences or Copilot records.</p>
-    <div class="dialog-actions"><button type="button" class="quiet-button" data-cmd="close">Cancel</button><button type="button" class="quiet-button danger" id="perf-clear-confirm">Clear measurements</button></div>
-  </dialog>
+  </main>
   <div class="toast" id="toast" role="status" aria-atomic="true" hidden></div>
   <div id="board-tooltip" role="tooltip" popover="manual" hidden></div>
 </body>

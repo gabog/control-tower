@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startServer } from "./server.mjs";
+import { troubleshooting } from "./troubleshooting.mjs";
 import manifest from "../package.json" with { type: "json" };
 
 const id = "39d6be05-8862-472d-9abd-9305e2c283e1";
-async function setup(t, scan = () => {}) {
+async function setup(t, scan = () => {}, problems) {
     let cards = [{ id }]; const actionsTaken = [];
     const monitor = { getBoard: () => ({ cards }), subscribe: () => () => {}, scan, setPinned: () => {},
         searchMessages: (query, session) => ({ sessions: [{ id: session, hits: [{ excerpt: query }] }] }) };
-    const server = await startServer({ monitor, actions: { prepare: () => {}, flags: c => ({ ...c, actions: {} }), perform: (c, a) => {
+    const server = await startServer({ monitor, problems, actions: { prepare: () => {}, flags: c => ({ ...c, actions: {} }), perform: (c, a) => {
         if (!c) throw new Error("Session no longer available."); actionsTaken.push(a);
     } } });
     t.after(() => server.close());
@@ -26,8 +27,40 @@ test("only the private address serves the operating board", async t => {
     assert.equal(updates.status, 200);
     assert.match(updates.headers.get("content-type"), /text\/javascript/);
     assert.equal((await fetch(url + "command-search.js")).status, 200, "Board updates can load the public command search locations");
-    assert.equal((await fetch(url + "timing-rows.js")).status, 200, "the Board menu timing rows module is served");
+    for (const file of ["timing-rows.js", "settings.css", "settings.js", "troubleshooting.js", "problem-record.js", "start-board.js"])
+        assert.equal((await fetch(url + file)).status, 200, `Settings can load ${file}`);
 });
+test("problem reports accept reduced board errors only from this window and keep filesystem failures private", async t => {
+    const seen = [], problems = troubleshooting({ ask(type, data) {
+        if (type === "openProblems") throw new Error("Cannot open C:\\private\\logs");
+        seen.push({ type, data });
+        return { accepted: true };
+    } });
+    const { post, url } = await setup(t, undefined, problems);
+    const route = "api/problems/event", event = { kind: "board-error", category: "type-error", frames: [{ file: "app.js", line: 8 }] };
+    assert.equal((await fetch(url + route)).status, 404);
+    assert.equal((await post(route, event, "https://example.org")).status, 403);
+    for (const extra of [{ message: "title" }, { kind: "process-exit" }, { frames: [{ file: "main.mjs", line: 8 }] }, { code: "private" }])
+        assert.equal((await post(route, { ...event, ...extra })).status, 400);
+    assert.deepEqual(await (await post(route, event)).json(), { accepted: true });
+    assert.deepEqual(seen, [{ type: "boardProblem", data: { problem: event } }]);
+    const failure = await post("api/problems/folder", {});
+    assert.equal(failure.status, 400);
+    assert.doesNotMatch(await failure.text(), /private|logs/);
+});
+test("an incomplete preview that loses the displayed problem returns a conflict without report bytes", async t => {
+    const current = { kind: "process-exit", process: "board", observedAtUtc: "2026-12-18T19:16:44.000Z" };
+    let data = { latest: current };
+    const { post } = await setup(t, undefined, troubleshooting({ ask: () => data }));
+    assert.deepEqual((await (await post("api/problems/latest", {})).json()).latest, current);
+    for (const latest of [null, { ...current, observedAtUtc: "2026-12-18T19:15:44.000Z" }]) {
+        data = { incomplete: true, latest, performance: "off" };
+        const response = await post("api/problems/preview", {});
+        assert.equal(response.status, 409);
+        assert.deepEqual(Object.keys(await response.json()), ["error"]);
+    }
+});
+
 test("actions require the board origin and a session still present", async t => {
     const { post, remove, actionsTaken } = await setup(t), body = { action: "open-session", id };
     assert.equal((await post("api/action", body, "https://example.org")).status, 403);
@@ -113,7 +146,7 @@ test("the window hears about a theme only after the theme is saved", async t => 
     assert.equal((await post("breeze")).status, 200);
     assert.deepEqual(heard, ["breeze"]);
 });
-test("a timing change from the Board menu is saved through the monitor, and a rejected value returns its message with status 400", async t => {
+test("a timing change from Settings is saved through the monitor, and a rejected value returns its message with status 400", async t => {
     const saved = [];
     const monitor = { getBoard: () => ({ cards: [], timing: saved.at(-1) }), subscribe: () => () => {},
         setTiming: async patch => { if (patch.reconcileEvery < 5000) throw new Error("Invalid timing setting."); saved.push(patch); } };

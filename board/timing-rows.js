@@ -1,10 +1,10 @@
-/** Board menu rows for every saved duration: the presets, the unit used for a custom value, the default and the accepted range. */
+/** Settings rows for every saved duration: the presets, the unit used for a custom value, the default and the accepted range. */
 const ms = { second: 1000, minute: 60000, hour: 3600000, day: 86400000 };
 const s = ms.second, m = ms.minute;
 const timing = (group, key, label, unit, def, min, max, presets) => ({ kind: "timing", group, key, label, unit, scale: 1, def, min, max, presets });
 const pref = (group, key, label, unit, def, min, max, presets, extra = {}) => ({ kind: "preferences", group, key, label, unit, scale: ms[unit === "minute" ? "hour" : unit], def, min, max, presets, ...extra });
 
-// Bounds repeat watch-sessions/timing.mjs so the menu can explain a bad value before saving; a test keeps them equal.
+// Bounds repeat watch-sessions/timing.mjs so Settings can explain a bad value before saving; a test keeps them equal.
 export const rows = Object.freeze([
     pref("main", "finishedHours", "Keep completed turns in Finished", "hour", 24, 0, 8760, [0, 12, 24, 48]),
     pref("main", "archiveDays", "Suggest archiving after inactivity", "day", 3, 0, 365, [null, 1, 3, 7], { above: true, extra: null }),
@@ -57,6 +57,9 @@ export function rowView(row, saved) {
 
 /** Reads a select value back: Custom, or the saved value it stands for. */
 export const choiceValue = text => text === "custom" ? { custom: true } : { value: JSON.parse(text) };
+
+/** Shows the saved number in the field's unit, starting from the default for Never and Until tomorrow. */
+export const customStart = (row, saved) => (typeof saved === "number" ? saved : row.def) * row.scale / ms[row.unit];
 
 /** Converts a typed custom value from the row's unit to the saved unit, or throws a message that says what to enter. */
 export function customValue(row, text) {

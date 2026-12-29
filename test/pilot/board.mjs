@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { changedScreens } from "./changes.mjs";
 import { scrollChecks } from "./scroll.mjs";
 import { performanceChecks } from "./performance.mjs";
+import { troubleshootingChecks } from "./settings.mjs";
 
 class PilotCheck extends Error {}
 const check = (condition, label) => { if (!condition) throw new PilotCheck(label); };
@@ -240,7 +241,10 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
   const until = async (fn, arg, label, ms = 4500) => {
     for (const start = Date.now(); !await page.evaluate(fn, arg); await sleep(100)) check(Date.now() - start < ms, label);
   };
-  const section = name => loc("#categories").getByRole("button",{name:name === "About Control Tower" ? "About" : name,exact:true}).click();
+  const section = async name => {
+    if (await loc("#categories").isHidden()) await click("#settings-return");
+    await loc("#categories").getByRole("button",{name,exact:true}).click();
+  };
   // Details must stay inside the card even when the model and Details wrap together.
   const linksInside = width => page.evaluate(() => [...document.querySelectorAll(".card .details-link")].every(link => {
     const a = link.getBoundingClientRect(), b = link.closest(".card").getBoundingClientRect();
@@ -336,6 +340,8 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     check(about[1].includes("Database version 218.") &&
       about[1].includes("1 session is listed more than once in Copilot's records, so it cannot be opened from here.") && about[1].endsWith(` Session: ${duplicate.title}.`), `About does not name the database version and the skipped session: ${about.join(" / ")}`);
     await close(); done("A session listed twice keeps its card, opens only Details, and About names the database version");
+    await troubleshootingChecks({ page, cdp, shot, check, report });
+    done("Full-page Settings search, narrow Back, recording defaults, unreadable logs and exact report retry");
     await performanceChecks({ page, cdp, root, shot, check, report, section });
     await close(); await loc("#settings").waitFor({state:"hidden"});
     done("About performance: real default, on, off, waiting, unsupported, expanded details in three themes at 981 and 450 wide, keyboard, export preview with a stubbed save, and clear");
@@ -387,8 +393,8 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     await shot("release-compact"); await loc("#filter-chips [data-chip=chats]").click();
     const saved = () => page.evaluate(async () => { const b = await (await fetch("api/board")).json(); return { ...b.preferences, ...b.timing }; });
     await click("#settings-button"); await section("Session timing");
-    check(await loc(".setting-row").count() === 14 && await loc("[data-rows=checks] .setting-row").count() === 2,"The Board menu does not list every saved duration in its group");
-    // A preset saves at once; a typed Custom value is checked in the menu before it is sent.
+    check(await loc(".setting-row").count() === 14 && await loc("[data-rows=checks] .setting-row").count() === 2,"Settings does not list every saved duration in its group");
+    // A preset saves at once; a typed Custom value is checked in Settings before it is sent.
     await loc("#archiveDays").selectOption("null");
     await loc("#finishedHours").selectOption("custom"); await loc("#finishedHours-custom").fill("2.5"); await loc("#finishedHours-custom").press("Enter");
     await wait(()=>document.querySelector("[data-toggle=done]").title.includes("2.5 hours") && !document.querySelector("[data-toggle=archive]").title.includes("idle"));
@@ -424,7 +430,7 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     await until(async()=>{ const b=await (await fetch("api/board")).json(); return b.timing.fullReread===600000 && b.preferences.finishedHours===24 && b.preferences.archiveDays===3; },null,"Restore timing defaults did not save the defaults");
     await post("preferences",{finishedHours:2.5,archiveDays:null});
     await close(); await cdp.send("Emulation.clearDeviceMetricsOverride");
-    done("Board menu timing: every duration listed, presets and Custom saved, a bad value refused in the menu and by the server without losing the saved one, Escape keeps the menu, arrow keys and Enter work, Board updates shows the new time without a restart, defaults restore; 981px and 450px in all three themes");
+    done("Session timing: every duration listed, presets and Custom saved, a bad value refused in Settings and by the server without losing the saved one, Escape keeps Settings open, arrow keys and Enter work, Board updates shows the new time without a restart, defaults restore; 981px and 450px in all three themes");
     // A pinned card keeps its spot; its status shows as a coloured mark and it still counts as waiting for Gabo.
     const asked = await loc("#list-needs > article").first().getAttribute("data-id");
     const bell = await loc("#activity-button").getAttribute("aria-label"), needs = await loc("[data-filter=needs]").innerText();
@@ -464,9 +470,11 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     check(blocked && (await ids()).join() === pins.map(r=>r.id).reverse().join(),"A different card, a status copy or a released press started a drag");
     await page.waitForFunction(()=>document.documentElement.dataset.effects === "full");
     await page.waitForFunction(()=>[...document.querySelectorAll("#list-pinned > article")].every(n=>n.getAnimations().every(a=>a.playState!=="running")));
+    // Scrolling to the drop point after pressing can move the source out from under the pointer before dragstart.
+    await loc("#list-pinned").evaluate(n=>n.scrollIntoView({block:"center"}));
     const a=await from.boundingBox(), b=await to.boundingBox();
     check(a.y > b.y && a.width < await loc("#list-pinned").evaluate(n=>n.clientWidth*.7),"Pinned cards did not cross rows");
-    await from.dragTo(to,{targetPosition:{x:12,y:12}});
+    await from.dragTo(to,{targetPosition:{x:12,y:12},scroll:"none"});
     await page.waitForFunction(id=>document.querySelector("#list-pinned article")?.dataset.id === id,pins[0].id);
     const reorderedIcon=from.locator(".session-type");await reorderedIcon.hover();await reorderedIcon.focus();
     check(await loc("#board-tooltip").isVisible() && await reorderedIcon.getAttribute("aria-describedby")==="board-tooltip","Reordering broke the pinned icon tooltip");
@@ -529,9 +537,10 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     const effectsCase = async (choice, reduce) => {
       await page.emulateMedia({reducedMotion: reduce ? "reduce" : "no-preference"});
       const want = choice === "full" ? "full" : choice === "reduced" || reduce ? "reduced" : "full";
-      const note = choice === "windows" ? "Windows is set to reduce motion, so Match Windows uses Reduced." : "Control Tower uses your choice here, not the Windows setting.";
-      await page.waitForFunction(([w, r, n]) => document.documentElement.dataset.effects === w && document.getElementById("effects-note").hidden === !r &&
-        document.getElementById("effects-note").textContent.includes(n), [want, reduce, note]);
+      const note = reduce ? (choice === "windows" ? "Windows is set to reduce motion, so Match Windows uses Reduced." : "Control Tower uses your choice here, not the Windows setting.") :
+        choice === "windows" ? "Matches your Windows preference." : "Windows settings stay unchanged.";
+      await page.waitForFunction(([w, n]) => document.documentElement.dataset.effects === w &&
+        document.getElementById("effects-note").textContent.includes(n), [want, note]);
     };
     const chooseEffects = async choice => {
       await click("#settings-button"); await section("Window and motion"); await loc("#visualEffects").selectOption(choice);
@@ -595,7 +604,7 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     await until(async ids => { const b = await (await fetch("api/board")).json(); return b.preferences?.appSessions === false && b.cards.length === ids.length && b.cards.every(c => ids.includes(c.id)); },
       extra.map(r => r.id), "Turning off Copilot app sessions did not leave only the CLI sessions");
     await loc("#cliSessions").uncheck();
-    await until(async () => document.querySelector("#placeholder").textContent === "Copilot app sessions are turned off. Turn them on in Board menu > Sessions." && !document.querySelector("article.card"),
+    await until(async () => document.querySelector("#placeholder").textContent === "Copilot app sessions are turned off. Turn them on in Settings > Sessions." && !document.querySelector("article.card"),
       null, "With both session switches off, the empty board does not say the Copilot app sessions are turned off");
     await loc("#appSessions").check();
     await until(async n => { const b = await (await fetch("api/board")).json(); return b.preferences?.appSessions === true && b.preferences?.cliSessions === false && b.cards.length === n; }, records.length, "The session switches did not restore the board");
@@ -615,7 +624,7 @@ async function interactions(page, root, out, records, report, save) {
   const click = selector => loc(selector).click();
   const wait = selector => loc(selector).first().waitFor({ state: "visible" });
   const close = async dialog => {
-    await click(`${dialog} [data-cmd=close]`);
+    await click(dialog === "#settings" ? "#settings [data-close-settings]:visible" : `${dialog} [data-cmd=close]`);
     await loc(dialog).waitFor({ state: "hidden" });
   };
   const reset = async () => {
@@ -700,7 +709,7 @@ async function interactions(page, root, out, records, report, save) {
     await close("#detail");
     await click(".header-action[data-cmd=palette]");
     await wait("#palette[open] #palette-input");
-    check(!await loc("#settings").isVisible(), "The Board menu stayed open behind Go to a session");
+    check(!await loc("#settings").isVisible(), "Settings stayed open behind Go to a session");
     await page.keyboard.press("Escape");
     await loc("#palette").waitFor({ state: "hidden" });
     check(await page.evaluate(() => document.activeElement?.matches(".header-action[data-cmd=palette]")), "Closing Go to a session did not return focus to its header button");

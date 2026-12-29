@@ -8,7 +8,8 @@ import { linkReadyPulls } from "../open-session/ready-pulls.mjs";
 // validated route that never returns or republishes the board, so a sample cannot cause a board update.
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const types = { "html": "text/html", "js": "text/javascript", "css": "text/css", "svg": "image/svg+xml", "png": "image/png" };
-const allowedAssets = new Set(["view.html", "app.js", "styles.css", "icon.svg", "icon.png", "icon-32.png", "board-model.js", "board-updates.js", "command-search.js", "scroll-anchor.js", "timing-rows.js", "icons.js", "performance-view.js"]);
+const allowedAssets = new Set(["view.html", "app.js", "styles.css", "icon.svg", "icon.png", "icon-32.png", "board-model.js", "board-updates.js", "command-search.js", "scroll-anchor.js", "timing-rows.js", "icons.js", "performance-view.js",
+    "settings.js", "settings.css", "start-board.js", "problem-record.js", "troubleshooting.js"]);
 const themes = new Set(["light", "dark", "breeze"]);
 
 /**
@@ -16,21 +17,21 @@ const themes = new Set(["light", "dark", "breeze"]);
  * @remarks onTheme is called with the new theme after it is saved, so the native window can match it. measurements is the
  * worker's performance recorder; savePerformance asks main to show the native Save dialog for the reviewed report text.
  */
-export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
+export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, problems, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
     const prefix = `/${randomBytes(32).toString("hex")}/`, streams = new Map();
     let url, host, origin, timer, closed = false, cached = null;
-    function send(stream, data) {
+    function send(stream, data, event = "board") {
         const state = streams.get(stream);
         if (!state || stream.destroyed) return false;
-        if (state.waiting) { state.latest = data; return true; }
+        if (state.waiting) { state.pending.set(event, data); return true; }
         if (stream.write(data)) return false;
         // A full board may exceed the socket buffer even when the window is healthy.
-        // Wait for that write and keep only the newest board in the meantime.
+        // Keep the newest board and at most one separate notice to reread problem records.
         state.waiting = true;
         stream.once("drain", () => {
             state.waiting = false;
-            const latest = state.latest;
-            state.latest = null;
+            const latest = [...state.pending.values()].join("");
+            state.pending.clear();
             if (latest) send(stream, latest);
         });
         return true;
@@ -91,7 +92,7 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
                 if (route === "api/performance" && measurements) return json(200, await measurements.summary());
                 if (route === "api/stream") {
                     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", Connection: "keep-alive" });
-                    streams.set(res, { waiting: false, latest: null }); res.on("close", () => streams.delete(res));
+                    streams.set(res, { waiting: false, pending: new Map() }); res.on("close", () => streams.delete(res));
                     send(res, `event: board\ndata: ${JSON.stringify(board())}\n\n`); return;
                 }
                 const file = route || "view.html";
@@ -123,6 +124,11 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
                 if (!res.destroyed) json(200, result);
                 return;
             }
+            if (route.startsWith("api/problems/")) {
+                if (!problems) return json(404, { error: "Not found." });
+                try { return json(200, await problems.request(route.slice("api/problems/".length), input)); }
+                catch (error) { return json(error?.code === "STALE_PROBLEM" ? 409 : 400, { error: "The local troubleshooting request failed." }); }
+            }
             if (route.startsWith("api/performance/")) {
                 if (!measurements) return json(404, { error: "Not found." });
                 switch (route) {
@@ -139,6 +145,7 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
                         return json(200, { saved: result?.saved === true });
                     }
                     case "api/performance/clear":
+                        problems?.discard();
                         try { await measurements.clear(); } catch (error) {
                             const known = ["Some saved measurements could not be cleared.", "Saved measurements could not be cleared."];
                             return json(400, { error: known.includes(error?.message) ? error.message : "Saved measurements could not be cleared." });
@@ -202,7 +209,10 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
         server.listen(0, "127.0.0.1", () => { server.off("error", reject); resolve(); });
     });
     host = `127.0.0.1:${server.address().port}`; origin = `http://${host}`; url = `${origin}${prefix}`;
-    return { url, async close() {
+    function problemsChanged() {
+        for (const stream of streams.keys()) send(stream, "event: problems\ndata: {}\n\n", "problems");
+    }
+    return { url, problemsChanged, async close() {
         if (closed) return; closed = true; clearTimeout(timer); unsubscribe();
         for (const stream of streams.keys()) stream.end();
         streams.clear();

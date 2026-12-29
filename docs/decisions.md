@@ -427,14 +427,8 @@ The title-bar Needs you button was removed. The Needs you pill stays, and the wi
 
 ## Settings and timing
 
-**Settings live in a menu.** Decided 22 November 2026.
-Settings moved into a menu opened from a gear, the Board menu, which stays on the right (23 November 2026). Gabo chose a menu plus a command palette, and did not choose an icon rail. See [DESIGN.md](../DESIGN.md).
-
-**Settings dialog.** Decided 24 November 2026.
-The gear opens Settings, a dialog inside the app with categories on the left and settings on the right, like the Copilot app's settings. Sessions holds the two source switches. Window and motion holds Visual effects next to Animate card moves. Each section name has a 16 pixel outline icon (globe, bell, clock, list, window, info). Appearance shows previews of the three themes. Gabo pointed to the Copilot app's settings and approved the mockups. He rejected a full page, a flyout, text only and a theme drop-down. The reports disagree on one point: report three describes Settings as a separate fixed-size window, while the later decision record says Gabo rejected a separate operating system window in favor of a dialog. The dialog is what was built. See [DESIGN.md](../DESIGN.md) and [themes.md](ux/themes.md).
-
-**Settings fit the selected section.** Decided 21 December 2026.
-Settings keeps its width, its top edge 13 pixels below the window top, its title, its close button and its category list in every section. Its height follows the selected section, between the height of the category list and the window height minus 13 pixels at the top and bottom, and a taller section scrolls inside it. The bottom edge moves at once, with no animation. Inactive sections are not displayed. The category list is as wide as its longest name, so "Window and motion" stays on one line. On 3 December 2026 Gabo called the tall, mostly empty panel ugly, long and inelegant ([issue 4](https://github.com/gabog/control-tower/issues/4)); on 21 December 2026 he approved the [mockup](ux/assets/settings-fits-content-2026-12-21.html) and this rule. One shared height for the three short sections was considered and not recommended. See [DESIGN.md](../DESIGN.md) and [themes.md](ux/themes.md).
+**Settings replaces the board.** Decided 28 December 2026.
+Gabo rejected the tall, narrow dialog and a wider floating panel. He approved the [full-page design](ux/assets/control-tower-settings.html) based on the way Teams changes from two panes to one. Control Tower keeps its title bar above Settings. From 656 px the search and categories sit beside the page. Below that width show the list or the selected section, with Back returning focus to the selected category. Keep Close in the heading. This replaces the menu, modal and content-height decisions below, not the saved choices or command palette. See [Settings and About](ux/settings.md).
 
 **Settings storage.** Decided 23 November 2026.
 Settings are stored in Electron's per-user storage, not beside the program, with no cloud sync. Preferences extend the reader settings for each source and are validated. Window size and position are saved separately. Settings survive moving or updating the app, and the window's private address changes at every launch, so Gabo rejected portable or synced settings and browser local storage. See [ARCHITECTURE.md](../ARCHITECTURE.md) and [README.md](../README.md).
@@ -458,10 +452,10 @@ A private backup holds window bounds, preferences, the notification switch, the 
 Timing settings were added so a person can change how long sessions stay in each group.
 
 **Every timing can be changed.** Decided 2 December 2026.
-A person can change every duration for session status, card visibility and checks of session or pull request status from the Board menu. Existing settings are kept. This is part of 0.1.6 plan item 9 (how cards move between status groups). See the [0.1.6 plan](releases/0.1.6.md).
+A person can change every duration for session status, card visibility and checks of session or pull request status from Settings. Existing settings are kept. This is part of 0.1.6 plan item 9 (how cards move between status groups). See the [0.1.6 plan](releases/0.1.6.md).
 
 **Session timing section.** Decided 23 November 2026 to 3 December 2026.
-One Session timing section applies to the whole board. Ordinary durations come first (Finished, archive suggestion, snooze), then an Advanced heading (session checks, pull requests, background commands and Board updates, including the checks for missed session changes and full rereads). CLI visibility sits in Sessions, and notification history sits in Alerts and sounds. Each row shows "Default X" and its range. The inactivity setting has a Never option. Changes apply without a restart, and "Restore timing defaults" resets them all and uses a quiet button style. The existing Board menu section scrolls with no nested scroll box. A timer must not hide a request, users can turn off suggestions based on age, and a nested scroll box traps the mouse wheel. Gabo rejected settings per session, a fixed list, a check box for Never, one panel, plain inputs and nested scrolling. See [DESIGN.md](../DESIGN.md), [README.md](../README.md) and [session-transitions.md](ux/session-transitions.md).
+One Session timing section applies to the whole board. Ordinary durations come first (Finished, archive suggestion, snooze), then an Advanced heading (session checks, pull requests, background commands and Board updates, including the checks for missed session changes and full rereads). CLI visibility sits in Sessions, and notification history sits in Alerts and sounds. Each row shows "Default X" and its range. The inactivity setting has a Never option. Changes apply without a restart, and "Restore timing defaults" resets them all and uses a quiet button style. The section scrolls with no nested scroll box. A timer must not hide a request, users can turn off suggestions based on age, and a nested scroll box traps the mouse wheel. Gabo rejected settings per session, a fixed list, a check box for Never, one panel, plain inputs and nested scrolling. See [DESIGN.md](../DESIGN.md), [README.md](../README.md) and [session-transitions.md](ux/session-transitions.md).
 
 **Timing keys.** Decided 2 December 2026; changed 3 December 2026.
 The function timingSettings(saved) in watch-sessions/timing.mjs reads optional saved timing keys with bounds and with defaults equal to the old fixed values: fullReread 600000, reconcileEvery 60000, pullLifetime 300000, pullRetry 60000, backgroundInterval 30000, backgroundFresh 90000, backgroundRetry 30000, backgroundRetryMax 240000 (milliseconds), stillWaiting 15000, and cliVisibleDays 3. Gabo rejected values hard-coded in each module, a count of cycles and values without bounds. See [DESIGN.md](../DESIGN.md) and [refresh-timing.md](ux/refresh-timing.md).
@@ -482,6 +476,15 @@ A full reread runs when the check time added since the last full read reaches fu
 The folder and branch check in open-session/actions.mjs follows "Check for missed session changes". These stay fixed and are not settings: the 10-minute removal of packed-refs data, the 1-minute age clock, command time limits and the inbox entry limit, because they do not decide status.
 
 ### Replaced decisions
+
+**Settings live in a menu.** Decided 22 November 2026.
+Settings moved into a menu opened from a gear, the Board menu, which stays on the right (23 November 2026). Gabo chose a menu plus a command palette, and did not choose an icon rail. See [DESIGN.md](../DESIGN.md).
+
+**Settings dialog.** Decided 24 November 2026.
+The gear opens Settings, a dialog inside the app with categories on the left and settings on the right, like the Copilot app's settings. Sessions holds the two source switches. Window and motion holds Visual effects next to Animate card moves. Each section name has a 16 pixel outline icon (globe, bell, clock, list, window, info). Appearance shows previews of the three themes. Gabo pointed to the Copilot app's settings and approved the mockups. He rejected a full page, a flyout, text only and a theme drop-down. The reports disagree on one point: report three describes Settings as a separate fixed-size window, while the later decision record says Gabo rejected a separate operating system window in favor of a dialog. The dialog is what was built. See [DESIGN.md](../DESIGN.md) and [themes.md](ux/themes.md).
+
+**Settings fit the selected section.** Decided 21 December 2026.
+Settings keeps its width, its top edge 13 pixels below the window top, its title, its close button and its category list in every section. Its height follows the selected section, between the height of the category list and the window height minus 13 pixels at the top and bottom, and a taller section scrolls inside it. The bottom edge moves at once, with no animation. Inactive sections are not displayed. The category list is as wide as its longest name, so "Window and motion" stays on one line. On 3 December 2026 Gabo called the tall, mostly empty panel ugly, long and inelegant ([issue 4, Settings fits its content instead of filling the window with empty space](https://github.com/gabog/control-tower/issues/4)); on 21 December 2026 he approved the [mockup](ux/assets/settings-fits-content-2026-12-21.html) and this rule. One shared height for the three short sections was considered and not recommended. See [DESIGN.md](../DESIGN.md) and [themes.md](ux/themes.md).
 
 **The ⋯ menu.** The first menu, opened with ⋯, became the gear Board menu on 23 November 2026.
 
@@ -732,6 +735,12 @@ A local folder written with the extended path prefix is no longer reported as mi
 
 ## Privacy and data
 
+**Keep problem records local.** Decided 28 December 2026.
+For [issue 1, Keep local crash and freeze records on this computer](https://github.com/gabog/control-tower/issues/1), Gabo approved one reviewed troubleshooting report instead of sharing the raw logs proposed in the issue. It uses only permitted problem fields and saved performance intervals from the same recording run and build. A different run or an unclean exit alone does not explain a crash. Recording starts on, independently of Performance. Local error records may include only app file names and line numbers from a stack. The report contains neither. See [local problem records](diagnostics.md).
+
+**Crash dumps are a separate choice.** Decided 28 December 2026.
+A dump may contain private text. Gabo chose a separate opt-in, off by default, not a side effect of recording problems. Electron cannot stop its reporter once started, so changes apply after Quit and reopen. Dumps stay on this computer and are never part of either report.
+
 **Only local access.** Decided 18 November 2026.
 The local server listens only on 127.0.0.1. The app makes no model calls and sends no telemetry. See [ARCHITECTURE.md](../ARCHITECTURE.md).
 
@@ -746,6 +755,9 @@ Because the repository will be public, mockups use made-up names such as Sample.
 **A message search copy of the database.** Rejected 23 November 2026, as described under "Message search".
 
 ## Performance
+
+**Name the app and the processor scale.** Decided 28 December 2026.
+Gabo found that the percentage in About looked like a share of the whole computer. The title is now "Control Tower CPU use" and the text below the value is "Relative to one logical processor, not the whole computer". This replaces the earlier explanation without changing the calculation. The app cannot derive an exact total in CPU seconds from averages over different sample counts. See [Processor and memory](ux/performance.md#processor-and-memory).
 
 **Loading board first.** Decided 22 November 2026.
 The board appears in a loading state while the first read runs, cutting the time to the first picture from 1,110 ms to 360 ms.
@@ -801,6 +813,9 @@ Screenshots for design critiques come from the synthetic pilot in a scratch prof
 **The colleague pilot as a release step.** At first a pilot with colleagues had to pass before a release. On 25 November 2026 it was removed; releases come from GitHub.
 
 ## Documents and plans
+
+**Check the documents with every pull request.** Decided 28 December 2026.
+Gabo asked that the product requirements, design, architecture, related Markdown and diagrams match the app. Check them on every pull request and update affected documents, samples and diagram sources in the same change. See [the working process](process.md#working-with-gabo).
 
 **Root documents.** Decided 23 November 2026.
 PRODUCT.md, DESIGN.md, ARCHITECTURE.md and a contributor file sit at the root, and the release steps are in README.md. Gabo rejected one long README and a docs folder for these files. See [README.md](../README.md).

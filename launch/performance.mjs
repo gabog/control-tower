@@ -142,7 +142,7 @@ export async function readRecords(dir, since = 0, fs = { readdir, readFile }) {
             if (!line.trim()) continue;
             let value;
             try { value = JSON.parse(line); } catch { malformed++; continue; }
-            if (validate(value) && value.kind === "summary" && value.end >= since) records.push(value); else malformed++;
+            if (value?.kind === "summary" && validate(value) && value.end >= since) records.push(value); else malformed++;
         }
     }
     return { records, malformed, failed: false };
@@ -319,13 +319,16 @@ export function createCollector({ dir, context, now = () => Date.now(), fs = { a
             roll(); await write(); await writing;
             return buildReport(dir, context, { now, fs, limits, dropped, rejected });
         },
-        /** Removes only measurement files, queued data and aggregates, then starts a new run. */
-        async clear() {
+        /** Clears measurements and notifies the recorder when the run changes, even if deletion fails. */
+        async clear(onReset) {
             await ready; await writing.catch(() => {});
             pending = []; pendingBytes = 0; recent.length = 0; file = ""; dropped = rejected = malformed = 0; failure = null;
             try { await clearFiles(dir, fs); }
-            catch (error) { run = randomUUID(); current = open(current.state); firstLaunch = false; failure = { category: "clear", at: now() }; throw error; }
-            run = randomUUID(); current = open(current.state); firstLaunch = false;
+            catch (error) { failure = { category: "clear", at: now() }; throw error; }
+            finally {
+                run = randomUUID(); current = open(current.state); firstLaunch = false;
+                onReset?.();
+            }
             await writeState(false).catch(error => { failure = { category: category(error), at: now() }; });
         },
         /** Writes the open interval and waits for queued writes; Quit gives this at most the existing shutdown allowance. */
@@ -386,12 +389,17 @@ export function createRecorder({ dir, context, post, attach, now = () => Date.no
         return changing = changing.then(async () => {
             if (Boolean(collector) === on) return;
             saved = null;
-            if (on) { collector = createCollector({ dir, context, ...options }); attach(measure); }
-            else { const ending = collector; collector = null; attach(null); await ending.close(); }
+            const ending = collector;
+            collector = on ? createCollector({ dir, context, ...options }) : null;
+            attach(on ? measure : null);
+            // A problem during the final disk write no longer belongs to the stopped run.
             post({ type: "perfRecording", on });
+            if (ending) await ending.close();
         });
     }
     return {
+        /** The current run, for matching a problem with already saved intervals. Off has no run. */
+        get run() { return collector?.run ?? null; },
         get recording() { return Boolean(collector); },
         /** Adds one timed operation from the worker, such as server delivery; nothing while recording is off. */
         measure,
@@ -424,7 +432,8 @@ export function createRecorder({ dir, context, post, attach, now = () => Date.no
             const report = collector ? await collector.exportReport() : await buildReport(dir, context, { now, limits, ...(fs ? { fs } : {}) });
             const text = `${JSON.stringify(report, null, 2)}\n`;
             preview = text;
-            return { text, bytes: Buffer.byteLength(text), intervals: report.coverage.intervals, start: report.start, end: report.end };
+            return { text, bytes: Buffer.byteLength(text), intervals: report.coverage.intervals, samples: report.coverage.samples,
+                build: report.build, start: report.start, end: report.end };
         },
         /** Hands the previewed text to the native Save dialog; a cancelled dialog writes nothing. */
         async save(write) {
@@ -433,7 +442,15 @@ export function createRecorder({ dir, context, post, attach, now = () => Date.no
             try { const result = await write(text); if (result?.saved) preview = null; return result; }
             catch (error) { preview = null; throw error; }
         },
-        async clear() { preview = null; saved = null; if (collector) await collector.clear(); else await clearFiles(dir, ...(fs ? [fs] : [])); },
+        /** Discards the preview and tells main about a new run before its state file is written. */
+        async clear() {
+            preview = null; saved = null;
+            const active = collector;
+            if (!active) return clearFiles(dir, ...(fs ? [fs] : []));
+            await active.clear(() => {
+                if (active === collector) post({ type: "perfRecording", on: true });
+            });
+        },
         async close() { await setRecording(false).catch(() => {}); },
     };
 }

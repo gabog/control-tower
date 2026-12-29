@@ -19,7 +19,9 @@
 
 ## Documents updated
 
-<!-- README, process, decisions, UX style guide, or "none needed".
+- [ ] I checked the product, design, architecture, related Markdown and diagrams and updated everything this change affects.
+
+<!-- List the documents, mockups and Mermaid diagrams updated, or explain why none changed.
      Documents describe main: no version numbers or release status. -->
 
 ## Notes for review

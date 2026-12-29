@@ -28,6 +28,25 @@ export function sources({ home, desktopDb, dataDir } = {}) {
     return { home: resolve(home), dataDir: resolve(dataDir), desktopDb: desktopDb === null || desktopDb === false ? null : resolve(desktopDb) };
 }
 
+const protectedHomes = home => Promise.all([home, join(homedir(), ".copilot")].map(physical));
+
+/** Resolves storage folders and rejects overlap in either direction before writing or removing files. */
+export async function separateStorageFolders(...folders) {
+    const { home } = sources();
+    if (![home, ...folders].every(localPath)) throw new Error("Use local absolute paths.");
+    const [homes, ...resolved] = await Promise.all([protectedHomes(home), ...folders.map(physical)]);
+    if (resolved.some(dir => !localPath(dir) || homes.some(path => inside(path, dir) || inside(dir, path))))
+        throw new Error("Keep local storage outside Copilot data folders.");
+    // Resolving a linked leaf must not bypass the log and dump readers' refusal to follow it.
+    for (const folder of folders) {
+        let entry;
+        try { entry = await lstat(folder); }
+        catch (error) { if (!absent(error)) throw error; }
+        if (entry?.isSymbolicLink()) throw new Error("Use an unlinked folder for local storage.");
+    }
+    return resolved;
+}
+
 /**
  * Finds the settings file for one Copilot home and desktop database, and creates nothing.
  * @remarks Each home gets its own file in the shared settings folder, named after a hash of its physical paths.
@@ -36,7 +55,7 @@ export async function settingsFile(options) {
     const { home, desktopDb, dataDir } = sources(options);
     if (![home, dataDir, ...(desktopDb ? [desktopDb] : [])].every(localPath)) throw new Error("Use local absolute paths.");
     const settingsDir = await physical(dataDir);
-    const copilotHomes = await Promise.all([home, join(homedir(), ".copilot")].map(physical));
+    const copilotHomes = await protectedHomes(home);
     if (copilotHomes.some(path => inside(path, settingsDir))) throw new Error("Keep monitor settings outside Copilot data folders.");
     const scope = createHash("sha256").update(JSON.stringify([copilotHomes[0], desktopDb && await physical(desktopDb)])).digest("hex");
     return { home, desktopDb, dataDir, settingsDir, settingsPath: join(settingsDir, `reader-${scope}.json`) };

@@ -9,6 +9,7 @@ Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues
 | Topic | What it covers | Status |
 |---|---|---|
 | [Themes](themes.md) | Light, Dark and Cool Breeze | Built |
+| [Settings and About](settings.md) | Search, narrow navigation, keyboard focus, [local problem records](../diagnostics.md), reviewed reports and crash dump consent | Built |
 | [Cards](cards.md) | Card grid, status line, session icons and ready pull requests | Implemented |
 | [Alerts and sounds](cards.md#sound-previews) | Play feedback, [review record](cards.md#review-record) and [notification history](cards.md#notification-history) | Built |
 | [Pinned cards](pinned.md) | Pinned layout, tooltips and state-change highlight | Implemented |
@@ -22,7 +23,7 @@ Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues
 
 All samples live in [assets](assets/). The HTML samples are self-contained mockups that open in any browser; the PNG and GIF files are screenshots and recordings of them.
 
-The [board display review](assets/board-display-review.html) links the separate card, [pinned session](assets/pinned-in-status-group.html), Filters, search, Board menu, Performance and Board updates comparisons. It includes both bottom-line options and the [proposed-screen review record](assets/board-display-review.html#review).
+The [board display review](assets/board-display-review.html) links the separate card, [pinned session](assets/pinned-in-status-group.html), Filters, search, earlier Board menu, Performance and Board updates comparisons. It includes both bottom-line options and the [proposed-screen review record](assets/board-display-review.html#review). Use the [Settings page](assets/control-tower-settings.html) for the current layout.
 
 ## 0.1.6 screen mockups
 
@@ -44,10 +45,9 @@ These mockups belong to open issues. They are not approved and are not assigned 
 
 ## Approved mockups for issues
 
-Gabo approved these on 21 December 2026.
-
-- [Pull request marks on session cards](assets/pull-request-marks-2026-12-21.html) for [issue #7](https://github.com/gabog/control-tower/issues/7).
-- [Settings fits its content](assets/settings-fits-content-2026-12-21.html) for [issue #4](https://github.com/gabog/control-tower/issues/4).
+- [Full-page Settings and local troubleshooting](assets/control-tower-settings.html), approved 28 December 2026 for [issue 1, Keep local crash and freeze records on this computer](https://github.com/gabog/control-tower/issues/1). The example includes the separate crash dump choice. See the [navigation and review record](settings.md).
+- [Pull request marks on session cards](assets/pull-request-marks-2026-12-21.html), approved 21 December 2026 for [issue #7](https://github.com/gabog/control-tower/issues/7).
+- [Settings fits its content](assets/settings-fits-content-2026-12-21.html) for [issue #4](https://github.com/gabog/control-tower/issues/4) records the earlier floating dialog approved 21 December 2026. Full-page Settings replaces it.
 
 ## Earlier approved mockups
 

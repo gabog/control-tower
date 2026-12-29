@@ -1,4 +1,5 @@
 import { updateStates } from "./updates.mjs";
+import { boardLoadFailureCheck, settingsUpdateChecks } from "./settings.mjs";
 
 async function emptySoundTips(page,check) {
   const loc=s=>page.locator(s), list=Promise.withResolvers();
@@ -16,56 +17,63 @@ async function emptySoundTips(page,check) {
   check(await loc("#finishedSound").evaluate(n=>n===document.activeElement) && await noTip(loc("#finishedSound")),
     "Keyboard focus showed an empty tooltip after the sound list failed");
   await page.keyboard.press("Escape");
-  await page.waitForFunction(()=>!document.querySelector("#settings").open && document.activeElement.id==="settings-button");
+  await page.waitForFunction(()=>document.querySelector("#settings").hidden && document.activeElement.id==="settings-button");
 }
 
 async function settingsSizes(page,cdp,check,report,shot,theme) {
   const loc=s=>page.locator(s);
-  for(const [width,height] of [[1280,840],[981,760],[450,660],[450,420]]) {
+  for(const [width,height] of [[1280,840],[981,760],[656,630],[650,630],[450,660],[450,420]]) {
     await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+    await page.waitForFunction(([w,h])=>innerWidth===w && innerHeight===h,[width,height]);
+    const boardTop=await loc("#workspace").evaluate(n=>n.scrollTop);
     await loc("#settings-button").click();
-    // The opening animation scales the dialog, so only compare section bounds once it settles.
-    await page.waitForFunction(()=>document.querySelector("#settings[open]")?.getAnimations().length===0);
+    await loc("#settings").waitFor();
+    const narrow=width<656;
+    check(await loc("#workspace").isHidden() && await loc("#categories").isVisible(),"Settings did not replace the board");
+    check(await loc("#settings-detail").isVisible()===!narrow,"Settings did not open in the correct layout");
     const buttons=loc("#categories button"), rows=[];
     for (const button of await buttons.all()) {
-      await button.click();
       const id=await button.getAttribute("data-category");
+      await button.click();
+      await loc("#"+id).waitFor();
       rows.push(await loc("#"+id).evaluate(panel=>{
         const bounds=n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
-        const frame=panel.closest("dialog"),nav=frame.querySelector("nav"),header=frame.querySelector("header");
-        const board=document.querySelector("#workspace");
-        const fixed=()=>[bounds(frame).slice(0,3),bounds(header),bounds(header.querySelector("button")),...[...nav.children].map(bounds)];
-        const positions=()=>[bounds(frame),fixed(),bounds(board),board.scrollTop];
-        const before=positions(), scroll=panel.scrollHeight-panel.clientHeight, atTop=panel.scrollTop===0;
+        const frame=panel.closest("#settings"),nav=frame.querySelector("nav"),header=panel.parentElement.querySelector("header");
+        const fixed=()=>[bounds(frame),bounds(header),bounds(header.querySelector("[data-close-settings]")),...[...nav.children].map(bounds)];
+        const before=fixed(), scroll=panel.scrollHeight-panel.clientHeight, atTop=panel.scrollTop===0;
         panel.scrollTop=panel.scrollHeight;
-        const still=JSON.stringify(before)===JSON.stringify(positions()), reached=scroll<=1 || panel.scrollTop>=scroll-1;
+        const still=JSON.stringify(before)===JSON.stringify(fixed()), reached=scroll<=1 || panel.scrollTop>=scroll-1;
         panel.scrollTop=0;
-        const row = {id:panel.id,box:before[0],fixed:before[1],scroll,atTop,reached,still,
-          contentOnly:[frame,nav,header,panel.parentElement,panel.parentElement.parentElement].every(n=>n.scrollHeight<=n.clientHeight+1),
-          inactive:[...panel.parentElement.children].filter(n=>n!==panel).every(n=>n.inert && getComputedStyle(n).display==="none"),
-          columns:getComputedStyle(nav).gridTemplateColumns.split(" ").length,
-          motionFits:nav.querySelector('[data-category="motion"]').getBoundingClientRect().height <= nav.firstElementChild.getBoundingClientRect().height + 1};
-        const navStyle=nav.style.alignSelf, panelStyle=panel.style.alignSelf;
-        try {
-          nav.style.alignSelf=panel.style.alignSelf="start";
-          const narrow=innerWidth<=540, border=frame.offsetHeight-frame.clientHeight;
-          row.contentHeight=bounds(header)[3]+border+(narrow ? bounds(nav)[3]+bounds(panel)[3] : Math.max(bounds(nav)[3],bounds(panel)[3]));
-        } finally { nav.style.alignSelf=navStyle; panel.style.alignSelf=panelStyle; }
-        return row;
+        // On a scaled display the viewport can be a fraction of a CSS pixel wider than innerWidth.
+        const viewport=document.body.getBoundingClientRect(),bar=document.querySelector(".topbar").getBoundingClientRect();
+        const box=frame.getBoundingClientRect();
+        return {id:panel.id,box:before[0],fixed:before,scroll,atTop,reached,still,
+          fills:box.left===viewport.left && box.right===viewport.right && box.top===bar.bottom && box.bottom===viewport.bottom && bar.height===48,
+          contentOnly:[frame,header,panel.parentElement].every(n=>n.scrollHeight<=n.clientHeight+1) && panel.scrollWidth<=panel.clientWidth+1,
+          inactive:[...frame.querySelectorAll(".settings-section")].filter(n=>n!==panel).every(n=>n.hidden),
+          fullWidth:panel.clientWidth>=innerWidth-14, categories:!!nav.getClientRects().length,
+          selected:nav.querySelector("[aria-current]")?.dataset.category};
       }));
       await shot(`settings-${theme}-${id}-${width}-${height}`);
+      if(narrow){
+        await loc("#settings-return").click();
+        check(await button.evaluate(n=>n===document.activeElement && n.matches("[aria-current]")),"Back lost the selected category");
+        if(id==="about")await shot(`settings-${theme}-categories-${width}-${height}`);
+      }
     }
     report.settingsSizes.push({theme,width,height,rows});
-    check(rows.length===6 && rows.every(r=>JSON.stringify(r.fixed)===JSON.stringify(rows[0].fixed) && Math.abs(r.box[1]-13)<=1),
-      `Settings moved its top, width, header, Close or categories at ${width}x${height}`);
+    check(rows.length===6 && rows.every(r=>JSON.stringify(r.fixed)===JSON.stringify(rows[0].fixed) && r.fills),
+      `Settings moved its header, Close or categories, or did not fill the workspace at ${width}x${height}`);
     check(rows.every(r=>r.atTop && r.reached && r.still && r.contentOnly && r.inactive),"Settings clipped controls, moved navigation, or exposed inactive controls");
-    check(rows.every(r=>r.box[3]<=height-25 && (r.scroll>1 || Math.abs(r.box[3]-r.contentHeight)<=2)),
-      `Settings did not fit the active section or available height at ${width}x${height}`);
-    check(width<=540 ? rows.every(r=>r.columns===3) : rows.every(r=>r.motionFits) && new Set(rows.map(r=>r.box[3])).size>1,
-      `Settings lost its narrow categories or made every section the same height at ${width}x${height}`);
+    check(rows.every(r=>r.categories!==narrow && r.fullWidth===narrow && r.selected===r.id),"The active section has the wrong width or navigation");
     check(rows.filter(r=>["timing","about"].includes(r.id)).some(r=>r.scroll>1),"A tall Settings section did not scroll");
+    await loc("#settings-find").fill("Snooze");
+    await loc("#settings-find").press("Enter");
+    await loc("#timing").waitFor();
+    check(await page.evaluate(()=>document.activeElement.contains(document.querySelector("#snoozeHours"))),"Settings search did not focus Snooze");
     await page.keyboard.press("Escape");
-    await page.waitForFunction(()=>!document.querySelector("#settings").open);
+    await page.waitForFunction(()=>document.querySelector("#settings").hidden && document.activeElement.id==="settings-button");
+    check(await loc("#workspace").evaluate(n=>n.scrollTop)===boardTop,"Closing Settings lost the reading position");
   }
 }
 
@@ -76,7 +84,6 @@ async function settingsMessages(page,cdp,check,shot,theme) {
   await loc("#settings-button").click();
   await loc('[data-category="alerts-page"]').click();
   await page.waitForFunction(text=>document.querySelector("#sound-note").textContent===text,warning);
-  await page.waitForFunction(()=>document.querySelector("#settings[open]")?.getAnimations().length===0);
   await shot(`settings-${theme}-unavailable-sound`);
   await loc('[data-category="timing"]').click();
   await loc("#finishedHours").selectOption("custom");
@@ -88,8 +95,8 @@ async function settingsMessages(page,cdp,check,shot,theme) {
   await loc("#finishedHours-custom").press("Escape");
   check(await loc("#finishedHours-custom").isHidden() && (await loc("#finishedHours-error").textContent())==="",
     "The invalid timing example carried over to the next Settings capture");
-  await loc('#settings [data-cmd="close"]').click();
-  await page.waitForFunction(()=>!document.querySelector("#settings").open);
+  await loc("#settings [data-close-settings]:visible").click();
+  await page.waitForFunction(()=>document.querySelector("#settings").hidden);
 }
 
 async function pullMarkScreens({page,cdp,records,shot,check,report,base,update}) {
@@ -243,6 +250,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     },{board:base,pinId});
   };
   try {
+    await boardLoadFailureCheck(page,check);
     const readyBeforeLoading=base.readyPulls;
     base.loading=true;base.readyPulls={items:[],notices:[]};
     await page.reload({waitUntil:"domcontentloaded"});await page.waitForFunction(()=>!!window.pilotStream);await update();
@@ -251,6 +259,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     report.pullLoadingHonest=true;
     base.loading=false;base.readyPulls=readyBeforeLoading;await update();await loc(".ready-card").first().waitFor();
     await emptySoundTips(page,check);
+    await settingsUpdateChecks({page,cdp,check});
     report.settingsSizes=[];
     for (const theme of ["dark","light","breeze"]) {
       base.theme=theme;await update();
@@ -282,11 +291,17 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       await shot(`pull-status-done-before-${width}`);
       for (const state of ["checking","done","failed","retry","done"]) {
         const checking=state==="checking" || state==="retry",failed=state==="failed";
+        if(state==="checking")await loc("#settings-button").press("Enter");
         base.readyPulls={items:originalPulls.items.map(p=>checking || failed ? {...p,previousStatus:p.status,status:"unconfirmed",
           checks:"unknown",review:"unknown",approvalCount:null,autoMerge:"unknown",pending:checking,stale:failed}:structuredClone(p)),notices:[]};
         base.pullStatus={...structuredClone(originalStatus),pending:checking,outcome:failed?"failed":"ok",
           hosts:[failed?{...okHost,failure:"read failed",cause:""}:okHost]};
         await update();
+        if(checking || failed){
+          if(state!=="checking")await loc("#settings-button").press("Enter");
+          await update();
+          await loc("#settings-button").press("Enter");
+        }
         const after=await positions(), buttonAfter=await loc("#connection").boundingBox(),expected=checking?"Live":"Check updates";
         check(JSON.stringify(before)===JSON.stringify(after),`Pull ${state} moved board/card positions at ${width}px`);
         check(JSON.stringify(buttonBefore)===JSON.stringify(buttonAfter),`Pull ${state} resized the Live control at ${width}px`);
@@ -391,6 +406,18 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     await shot("live-panel");
     await escape();
     await click("#settings-button");await click("[data-category=sessions]");
+    const originalSources={appSessions:base.preferences.appSessions,cliSessions:base.preferences.cliSessions}, dbStatus=base.desktopDbStatus;
+    Object.assign(base.preferences,{appSessions:false,cliSessions:false});
+    for(const status of ["ok","missing","unavailable"]){
+      base.desktopDbStatus=status;await update();
+      const message=await loc("#sources-result").innerText();
+      check(status==="ok"?message.includes("show no sessions"):message.includes("cannot apply")&&message.includes("stay visible"),
+        `Source filtering explanation was wrong for ${status}`);
+      check((await loc("#cli-note").innerText()).includes("does not apply")===(status!=="ok"), "The unavailable command-line limit was presented as active");
+    }
+    base.preferences.appSessions=true;await update();
+    check((await loc("#sources-result").innerText()).includes("cannot apply"),"Turning a source on hid the missing records warning");
+    Object.assign(base.preferences,originalSources);base.desktopDbStatus=dbStatus;await update();
     const cli=loc("#cliSessions"), old=await cli.isChecked();
     let releasePreference;
     const started=new Promise(resolve=>{preferenceStarted=resolve;});
@@ -412,7 +439,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     finding(11,(await loc("#alerts-page").innerText()).includes("Needs you alerts")&&(await loc("#alerts-page").innerText()).includes("Finished turn alerts")&&await loc('[aria-label="Play Needs you sound"]').count()===1&&await loc('[aria-label="Play Finished sound"]').count()===1,"Needs-you and Finished alerts, sound lists and Play controls have separate names.");
     await escape();
     for (const [key,label] of [["needsSound","No sound is selected."],["finishedSound","The selected sound could not be played. Choose another sound."],["finishedSound","Playing the selected sound."]]) {
-      await page.waitForFunction(()=>!document.querySelector("#settings").open && document.activeElement.id==="settings-button");
+      await page.waitForFunction(()=>document.querySelector("#settings").hidden && document.activeElement.id==="settings-button");
       const list=Promise.withResolvers(), value=`windows:Chime${previews.length+1}.wav`;
       await page.route("**/api/sounds",async r=>r.fulfill({json:await list.promise}),{times:1});
       try {
@@ -477,9 +504,11 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
       for (const theme of ["light","dark","breeze"]) {
         await click("#settings-button");await click("[data-category=appearance]");await click(`[data-theme-choice=${theme}]`);
         await page.waitForFunction(t=>document.documentElement.dataset.theme===t && document.querySelector(`[data-theme-choice=${t}]`).getAttribute("aria-pressed")==="true",theme);
-        check(await loc("#theme button").evaluateAll(ns=>new Set(ns.map(n=>getComputedStyle(n).backgroundColor)).size)===3,"Theme previews all use the current palette");
+        check(await loc("#theme .miniature").evaluateAll(ns=>new Set(ns.map(n=>getComputedStyle(n).backgroundColor)).size)===3,"Theme previews all use the current palette");
         finding(10,true,"Appearance previews all three palettes at 981px and 450px, while Settings keeps its fixed frame.");
-        await shot(`appearance-${theme}-${width}`);await click("[data-category=about]");
+        await shot(`appearance-${theme}-${width}`);
+        if(width<656)await click("#settings-return");
+        await click("[data-category=about]");
         check(await loc("#about-last").innerText()===await loc("#updates-sessiontime").textContent(),"About and Board updates disagree");
         await escape();
         const marks=await page.evaluate(()=>{
@@ -518,13 +547,14 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
           finding(18,Object.values(contrast).every(n=>n>=3),"Clock, cloud, session and request marks meet 3:1 from computed theme colors including opacity; exact ratios are in markContrast.");
           await shot(`marks-${theme}`);
         }
-        await click("#choose-filters");
-        check(await loc("#choose-filters").getAttribute("aria-expanded")==="true"&&(await loc("#choose-filters").innerText()).trim()===""&&await loc("#choose-filters svg").count()===1,"Filters is not the icon-only button or does not report it is open");
+        // The browser queues the toggle event that updates aria-expanded in both directions.
+        const filterState=expanded=>page.waitForFunction(value=>document.querySelector("#choose-filters").getAttribute("aria-expanded")===value,expanded,{timeout:1000});
+        await click("#choose-filters");await filterState("true");
+        check((await loc("#choose-filters").innerText()).trim()===""&&await loc("#choose-filters svg").count()===1,"Filters is not the icon-only button");
         check(await page.evaluate(()=>{const b=document.querySelector("#choose-filters").getBoundingClientRect(),t=document.querySelector(".board-tools").getBoundingClientRect();return t.right-b.right<2;}),"Filters is not at the right end of its row");
         {const g=await page.evaluate(()=>{const b=document.querySelector("#choose-filters").getBoundingClientRect(),p=document.querySelector("#filter-options").getBoundingClientRect();return {ok:p.top>=b.bottom-1&&p.bottom<=innerHeight,text:`button ${Math.round(b.top)}-${Math.round(b.bottom)}, panel ${Math.round(p.top)}-${Math.round(p.bottom)}, window ${innerWidth}x${innerHeight}`};});check(g.ok,`The Filters panel covers its button or leaves the window (${g.text})`);}
         await shot(`filters-${theme}-${width}`);await escape();
-        // The popover toggle event that updates aria-expanded is queued, so allow it one second to arrive.
-        check(await page.waitForFunction(()=>document.querySelector("#choose-filters").getAttribute("aria-expanded")==="false",null,{timeout:1000}).then(()=>true,()=>false),"Filters still reports open after closing");
+        await filterState("false");
         await click(`#list-pinned .card[data-id="${row(11)}"] .details-link`);await shot(`details-${theme}-${width}`);await escape();
         const repo=loc(".pull-repo").first();await page.mouse.move(2,2);await repo.focus();
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -711,7 +741,7 @@ export async function changedScreens({page,cdp,records,shot,rawShot,check,report
     await keyboardAction("snoozed","restore",workingTitle);
     base.preferences.animateMoves=true;
     await cdp.send("Emulation.clearDeviceMetricsOverride");
-    finding(20,await loc(".tower").evaluate(n=>n.getAttribute("aria-hidden")==="true"&&!n.closest("button,a"))&&await loc("#about").count()===1,"Tower remains decorative as approved; About remains in Board menu.");
+    finding(20,await loc(".tower").evaluate(n=>n.getAttribute("aria-hidden")==="true"&&!n.closest("button,a"))&&await loc("#about").count()===1,"Tower remains decorative as approved; About remains in Settings.");
     // Screenshots are allowed only when every fixture session is on the board, so restore the cards the sort check removed.
     base.cards=allCards;
     // Board updates opens a fresh page. Count the interactions on this one before Chromium discards it.

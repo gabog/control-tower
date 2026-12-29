@@ -4,7 +4,8 @@
 export const preferences = Object.freeze({ archiveDays: 3, finishedHours: 24, snoozeHours: 1, animateMoves: true,
     finishedAlerts: false, needsSound: "copilot:notification.mp3", finishedSound: "copilot:success.mp3", quitOnClose: false, startAtLogin: false,
     appSessions: true, cliSessions: false, visualEffects: "windows", notificationDays: 7,
-    recordPerformance: true }); // Added: 2026-12-03
+    recordPerformance: true, // Added: 2026-12-03
+    recordProblems: true, keepCrashDumps: false }); // Added: 2026-12-28. Dumps require separate consent, even when problem recording is on.
 /** Match Windows follows the system's reduced-motion setting; Full and Reduced apply to Control Tower only. */
 export const visualEffects = Object.freeze(["windows", "full", "reduced"]);
 export const emptyView = Object.freeze({ status: "all", projects: [], locations: [], chats: false, withPr: false, query: "", wide: false, folds: {}, searchFolds: {} });

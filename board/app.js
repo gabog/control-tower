@@ -1,10 +1,12 @@
+import { post, setProblemRecording } from "./start-board.js";
 import { activityBlocks, cardPlace, compareFilterNames, costTotal, filterOrder, isRemote, laneOf, matchesFilters, pullDetails, pullDisplayState, pullMark, readyPlacement, requestOf, towerLabel } from "./board-model.js";
-import { choiceValue, cliNote, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
+import { choiceValue, cliNote, customStart, customValue, durationText, restoreDefaults, rowNote, rows as timingRows, rowView } from "./timing-rows.js";
 import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, updateTiming } from "./board-updates.js";
 import { anchorShift, headingOffset, readingOrder } from "./scroll-anchor.js";
 import { createRendererOps, performanceView } from "./performance-view.js";
+import { setupSettings } from "./settings.js";
 
-// Item 10 measures drawing, update and input acknowledgement, long tasks and search here only while recording is on, and fills
+// Measure drawing, update and input acknowledgement, long tasks and search here only while recording is on, and fill
 // About > Performance on this computer. No idle frame loop, hidden drawing or board republish for samples. See docs/ux/performance.md.
 (() => {
   const $ = id => document.getElementById(id);
@@ -73,10 +75,17 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   }
   const prBase = "M6 8v9M4 5.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0m0 14a2 2 0 1 0 4 0 2 2 0 0 0-4 0";
   const svgPaths = {
+    back:"M20 12H4m7-8-8 8 8 8", check:"m4.5 12 5 5 10-10", health:"M2 12h4l3-8 5 16 3-8h5",
+    move:"M2 7h10M5 12h11M2 17h10m3-13 6 8-6 8", performance:"M3 4v16h18M8 16v-5m5 5V6m5 10V9",
+    logs:"M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h5", history:"M4 4v5h5m-5 0a9 9 0 1 1 0 6m8-8v5l4 2",
+    database:"M4 6a8 3 0 1 0 16 0 8 3 0 0 0-16 0zm0 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
+    sync:"M4 4v6h6m-6 0a8 8 0 0 1 15-3m1 13v-6h-6m6 0a8 8 0 0 1-15 3",
+    "command-window":"M3 4h18v16H3zM7 9l3 3-3 3m6 0h4",
+    "theme-tower":"M2.5 6.5 12 3l9.5 3.5-3 7H5.5zm0 0L12 10l9.5-3.5M12 10v3.5M9 13.5 7 21h10l-2-7.5M6 21h12",
     info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 11v6m0-10v.1", collection:"M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z",
     gear: "m10 3-.5 2-2 .9-1.9-.6-2 3.4 1.5 1.4v2.6L3.6 14l2 3.5 2-.6 2 .9.4 2.2h4l.5-2.2 2-.9 2 .6 2-3.5-1.6-1.3v-2.6l1.5-1.4-2-3.4-1.9.6-2-.9L14 3zm5 8.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
     bell: "M5 16h14l-2-3V9a5 5 0 0 0-10 0v4zM10 19a2 2 0 0 0 4 0M12 2v2",
-    goto: "M3 5v5a3 3 0 0 0 3 3h14m-6-6 6 6-6 6", more: "M4 12h1m6.5 0h1m6.5 0h1", play: "m7 4 13 8-13 8z",
+    goto: "M3 5v5a3 3 0 0 0 3 3h14m-6-6 6 6-6 6", more: "M4 12h1m6.5 0h1m6.5 0h1", play: "m8 5 11 7-11 7z",
     project: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4", child: "M5 3v9a4 4 0 0 0 4 4h10m-5-5 5 5-5 5",
     cloud: "M6 19a4 4 0 0 1-1-7.9A7 7 0 0 1 18.5 9 5 5 0 0 1 18 19z", repository: "M5 4h14v16H7a2 2 0 0 1-2-2zm0 12h14M9 7h6",
     menu: "M3 6h18M3 12h18M3 18h18", filters: "M4 6h16M7 12h10M10 18h4", find: "M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0z", close: "m6 6 12 12M18 6 6 18",
@@ -237,6 +246,8 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     else if (record.signature !== signature) { record.node = morph(record.node, build()); record.signature = signature; }
     return record.node;
   }
+  let hiddenHeights;
+  const cardHeight = node => hiddenHeights ? hiddenHeights.get(node) : node?.getBoundingClientRect().height;
   function holdHeight(node, height) {
     if (height) node.style.minHeight = `${height}px`;
     else node.style.removeProperty("min-height");
@@ -443,7 +454,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         const confirmed = rows.filter(p=>p.status === "ready").length, checking=rows.filter(p=>p.pending).length, other=rows.length-confirmed-checking;
         text(n,confirmed); text(section.querySelector(".hint"),[other && `${other} not confirmed`,checking && `${checking} being checked`].filter(Boolean).join(", "));
         visible(empty,false); visible(list,show && expanded);
-        const heights = new Map(rows.filter(p=>p.pending || p.stale).map(p=>[p.id,pullNodes.get(p.id)?.node.getBoundingClientRect().height]));
+        const heights = new Map(rows.filter(p=>p.pending || p.stale).map(p=>[p.id,cardHeight(pullNodes.get(p.id)?.node)]));
         order(list,expanded ? rows.map(p=>{
           const node=cached(pullNodes,p.id,JSON.stringify([p,p.sessionIds.map(id=>[state.byId.get(id)?.name,hidden(state.byId.get(id) || {})])]),()=>pullNode(p));
           return holdHeight(node, heights.get(p.id));
@@ -457,7 +468,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       const pin = id === "pinned", heights = new Map();
       if (pin && show && expanded) for (const card of rows) {
         const pull = pinnedPulls.get(card.id);
-        if (pull?.pending || pull?.stale) heights.set(card.id, cards.get(pinKey(card.id))?.node.getBoundingClientRect().height);
+        if (pull?.pending || pull?.stale) heights.set(card.id, cardHeight(cards.get(pinKey(card.id))?.node));
       }
       order(list, !show || !expanded ? [] : rows.map(card => {
         const mark = pin ? marks.get(card.id) : null, pinnedPull = pin ? pinnedPulls.get(card.id) : null;
@@ -476,7 +487,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     visible($("placeholder"), !found && !grouped.ready.length && (!state.query || reading));
     // The Copilot app switch applies only when its records were read, so only then can it explain an empty board.
     const appOff = state.board?.preferences?.appSessions === false && state.board?.desktopDbStatus === "ok" && !state.byId.size;
-    if (!found) text($("placeholder"), reading ? "Reading sessions…" : appOff ? "Copilot app sessions are turned off. Turn them on in Board menu > Sessions."
+    if (!found) text($("placeholder"), reading ? "Reading sessions…" : appOff ? "Copilot app sessions are turned off. Turn them on in Settings > Sessions."
       : filtered ? `No sessions match. ${emptyFilterHint()}` : "No sessions found on this computer.");
   }
   function pullNode(p) {
@@ -698,19 +709,10 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     }
     const tower = towerLabel(board?.appVersion);
     attr($("tower-mark"),"data-tip",tower.tip); attr($("tower-mark"),"aria-label",tower.name);
-    if (!$("settings").open) return;
-    const version = $("app-version");
-    visible(version, Boolean(board?.appVersion));
-    if (board?.appVersion) text(version, `Version ${board.appVersion}`);
+    if (!settings.open) return;
+    settings.render(board, pending);
     const prefs = board?.preferences || {};
     for (const b of $("theme").children) b.disabled = !board || pending.has("theme");
-    $("alerts").disabled = !board || board.loading || pending.has("notifications");
-    $("alerts").checked = board?.notificationsEnabled === true;
-    for (const id of ["animateMoves","finishedAlerts","startAtLogin","quitOnClose","appSessions","cliSessions"]) {
-      const input = $(id);
-      input.disabled = !board || pending.has(`pref:${id}`);
-      if (!input.disabled) input.checked = prefs[id] === true;
-    }
     if (document.activeElement !== $("visualEffects") && !pending.has("pref:visualEffects")) $("visualEffects").value = prefs.visualEffects || "windows";
     $("visualEffects").disabled = !board;
     for (const id of ["needsSound","finishedSound"])
@@ -718,34 +720,63 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     renderTimingRows();
     text($("source-note"), recordsNote(board));
     visible($("perf"), Boolean(board));
-    const record = $("recordPerformance");
-    record.disabled = !board || pending.has("pref:recordPerformance");
-    if (!record.disabled) record.checked = prefs.recordPerformance !== false;
   }
   // Each saved duration is a select of presets plus Custom; a row is rebuilt only when its saved value changes, and never while the person is choosing.
   const rowNodes = new Map();
   const savedOf = row => (row.kind === "timing" ? state.board?.timing : state.board?.preferences)?.[row.key];
   function timingRow(row) {
-    const select = element("select", { id: row.key, "aria-describedby": `${row.key}-note ${row.key}-error` });
-    const input = element("input", { type: "number", id: `${row.key}-custom`, step: "any", min: 0, hidden: true,
+    const select = element("select", { id: row.key, class: "control", "aria-describedby": `${row.key}-note ${row.key}-error` });
+    const input = element("input", { type: "number", class: "control", id: `${row.key}-custom`, step: "any", min: 0,
       "aria-label": `${row.label}, custom number of ${row.unit}s`, "aria-describedby": `${row.key}-note ${row.key}-error`, placeholder: `${row.unit}s` });
-    const node = element("div", { class: "setting-row", "data-row": row.key },
-      element("label", { for: row.key }, row.label, element("small", { class: "note", id: `${row.key}-note` }, rowNote(row))),
-      element("div", { class: "setting-control" }, select, input),
-      element("p", { class: "note setting-error", id: `${row.key}-error`, role: "alert" }));
-    const entry = { node, select, input, signature: null, custom: false };
+    const custom = element("label", { class: "unit", hidden: true }, input, `${row.unit}s`);
+    const node = element("div", { class: "setting-row choice", "data-row": row.key },
+      element("div", { class: "row-text" }, element("label", { for: row.key }, row.label),
+        element("p", { class: "note", id: `${row.key}-note` }, rowNote(row)),
+        element("p", { class: "note setting-error", id: `${row.key}-error`, role: "alert" })),
+      element("div", { class: "setting-control" }, select, custom));
+    const entry = { node, select, custom, signature: null };
+    let edited = false;
     select.onchange = () => {
       const choice = choiceValue(select.value);
       text($(`${row.key}-error`), "");
-      entry.custom = Boolean(choice.custom); visible(input, entry.custom);
-      if (choice.custom) { input.value = ""; input.focus(); } else void saveRow(row, choice.value);
+      visible(custom, choice.custom);
+      input.removeAttribute("aria-invalid");
+      text($("defaults-result"), "");
+      if (choice.custom) {
+        edited = false;
+        input.value = customStart(row, savedOf(row));
+        input.focus(); input.select();
+      } else void saveRow(row, choice.value);
     };
-    const typed = () => {
-      try { void saveRow(row, customValue(row, input.value)); }
-      catch (error) { text($(`${row.key}-error`), `${error.message} The saved value is unchanged.`); }
+    const typed = save => {
+      if (custom.hidden) return;
+      try {
+        const value = customValue(row, input.value);
+        input.removeAttribute("aria-invalid");
+        text($(`${row.key}-error`), "");
+        if (save) void saveRow(row, value);
+      } catch (error) {
+        attr(input, "aria-invalid", true);
+        text($(`${row.key}-error`), `${error.message} The saved value is unchanged.`);
+      }
     };
-    input.onchange = typed;
-    input.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); typed(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); entry.custom = false; visible(input, false); entry.signature = null; text($(`${row.key}-error`), ""); renderTimingRows(); select.focus(); } };
+    const cancel = () => {
+      visible(custom, false); input.removeAttribute("aria-invalid"); text($(`${row.key}-error`), "");
+      entry.signature = null; renderTimingRows();
+    };
+    input.oninput = () => { edited = true; typed(false); };
+    // Typing the suggested number still replaces Never or Until tomorrow. Leaving it untouched does not.
+    input.onblur = () => {
+      if (!custom.hidden && !edited) cancel();
+      else typed(true);
+    };
+    input.onkeydown = e => {
+      if (e.key === "Enter") { e.preventDefault(); typed(true); }
+      else if (e.key === "Escape") {
+        e.preventDefault(); e.stopPropagation();
+        cancel(); select.focus();
+      }
+    };
     return entry;
   }
   function renderTimingRows() {
@@ -753,12 +784,15 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       let entry = rowNodes.get(row.key);
       if (!entry) { entry = timingRow(row); rowNodes.set(row.key, entry); document.querySelector(`[data-rows="${row.group}"]`).append(entry.node); }
       entry.select.disabled = !state.board;
-      const signature = JSON.stringify(savedOf(row) ?? row.def);
-      if (entry.custom || signature === entry.signature) continue;
+      const value = savedOf(row) === undefined ? row.def : savedOf(row);
+      const signature = JSON.stringify(value);
+      if (!entry.custom.hidden || signature === entry.signature) continue;
       entry.signature = signature;
-      entry.select.replaceChildren(...rowView(row, savedOf(row) ?? row.def).options.map(o => element("option", { value: o.value, selected: o.selected }, o.label)));
+      entry.select.replaceChildren(...rowView(row, value).options.map(o => element("option", { value: o.value, selected: o.selected }, o.label)));
     }
-    text($("cli-note"), cliNote(state.board?.timing?.cliVisibleDays ?? rowOf("cliVisibleDays").def));
+    text($("cli-note"), state.board?.preferences && state.board.desktopDbStatus !== "ok" ?
+      "The time limit does not apply while Copilot app records are unavailable." :
+      cliNote(state.board?.timing?.cliVisibleDays ?? rowOf("cliVisibleDays").def));
   }
   // Timings and duration preferences are saved through different routes; a rejected value shows the server's reason and the saved value stays.
   async function saveRow(row, value) {
@@ -767,12 +801,15 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     pending.add(lock);
     try {
       receive(await post(row.kind === "timing" ? "timing" : "preferences", { [row.key]: value }));
-      entry.custom = false; visible(entry.input, false);
       notify(`${row.label}: ${durationText(row, value)}.`);
     } catch (error) {
-      entry.custom = false; visible(entry.input, false);
       text($(`${row.key}-error`), `${error.detail || "The value could not be saved."} The saved value is unchanged.`);
-    } finally { entry.signature = null; pending.delete(lock); scheduleDraw(); }
+    } finally {
+      const focused = entry.custom.contains(document.activeElement);
+      visible(entry.custom, false);
+      if (focused) entry.select.focus({ preventScroll: true });
+      entry.signature = null; pending.delete(lock); scheduleDraw();
+    }
   }
   // About says which Copilot database version was read and why a read failed, so a newer Copilot app can be diagnosed without logs.
   function recordsNote(board) {
@@ -793,6 +830,13 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     const more = skipped - names.length, items = more > 0 ? [...names, `${count.format(more)} more`] : names;
     const list = items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
     return `${skipped === 1 ? "Session" : "Sessions"}: ${list}.`;
+  }
+  function captureBoard() {
+    const restore = captureScroll();
+    // A hidden card measures zero, even when its status changes and its contents are replaced.
+    const nodes = document.querySelectorAll("#list-ready > .card, #list-pinned > .card");
+    hiddenHeights = new Map([...nodes].map(node => [node, node.getBoundingClientRect().height]));
+    return () => { hiddenHeights = null; restore(); };
   }
   function captureScroll() {
     const pane = $("workspace"), top = pane.scrollTop;
@@ -840,8 +884,9 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   function applyEffects() {
     const value = effectsReduced() ? "reduced" : "full";
     if (document.documentElement.dataset.effects !== value) document.documentElement.dataset.effects = value;
-    visible($("effects-note"), reduced.matches);
-    text($("effects-note"), (state.board?.preferences?.visualEffects || "windows") === "windows"
+    const choice = state.board?.preferences?.visualEffects || "windows";
+    text($("effects-note"), !reduced.matches ? (choice === "windows" ? "Matches your Windows preference." :
+      `${choice === "full" ? "Full" : "Reduced"} motion is used in Control Tower only. Windows settings stay unchanged.`) : choice === "windows"
       ? "Windows is set to reduce motion, so Match Windows uses Reduced. Choose Full to turn motion on in Control Tower only."
       : "Windows is set to reduce motion. Control Tower uses your choice here, not the Windows setting.");
   }
@@ -896,12 +941,12 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (document.hidden || (live && pressing)) { drawPending = true; return; }
     drawPending = false;
     const started = performance.now();
-    const moving = live && sessionMove && boardDrawn && state.board?.preferences?.animateMoves && !topDialog();
+    const moving = live && sessionMove && boardDrawn && state.board?.preferences?.animateMoves && !topDialog() && !settings.open;
     const before = moving ? positions() : null;
     if (moving || !live || !state.board?.preferences?.animateMoves) stopMotion();
     sessionMove = false;
     // Keep the reading position before any glide starts. See docs/ux/motion.md.
-    const restoreScroll = live ? captureScroll() : null;
+    const restoreScroll = live && !settings.open ? captureScroll() : null;
     const focused = focusOrigin();
     renderConnection(); renderSettings();
     if (state.board) { renderBoard(); renderActivity(); renderDetail(); renderPalette(); }
@@ -911,7 +956,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (!boardDrawn && state.board && !state.board.loading) { boardDrawn = true; performance.mark("board-drawn"); }
     restoreScroll?.();
     if (before) glide(before);
-    if (changedPins.size) highlightPins();
+    if (changedPins.size && !settings.open) highlightPins();
     if (focused.trigger && focused.trigger !== document.body && document.activeElement === document.body) restoreFocus(focused);
     if (tipOwner?.dataset.part === "pr-mark") {
       if (!tipOwner.isConnected || !tipOwner.checkVisibility()) hideTip();
@@ -959,6 +1004,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       });
     }
     state.board = board; boardError = false; state.loaded = true;
+    setProblemRecording(board.preferences?.recordProblems !== false);
     state.byId = new Map(board.cards.map(card => [card.id, card]));
     state.pins = new Set(board.pinned || []);
     state.events = [...(board.inbox?.items || [])].sort((a, b) => b.at - a.at);
@@ -967,7 +1013,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     watchPerformance();
     scheduleDraw();
   }
-  const topDialog = () => [$("perf-export-dialog"), $("perf-clear-dialog"), $("palette"), $("detail"), $("activity"), $("settings")].find(node => node.open);
+  const topDialog = () => [$("palette"), $("detail"), $("activity")].find(node => node.open);
   function notify(message) {
     clearTimeout(toastTimer);
     if (document.hidden) { pendingToast = message; return; }
@@ -975,13 +1021,6 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     (topDialog() || document.body).append(toast);
     text(toast, message); visible(toast, true);
     toastTimer = setTimeout(() => { if (!document.hidden) visible(toast, false); }, 4500);
-  }
-  async function post(route, body = {}, signal) {
-    const reply = await fetch(`api/${route}`, { method: "POST", signal, cache: "no-store", headers: { "Content-Type": "application/json", "X-Monitor-Request": "1" }, body: JSON.stringify(body) });
-    // The server's reason travels as detail, so callers that show their own message are unchanged.
-    if (!reply.ok) throw Object.assign(new Error("Request failed"), { detail: (await reply.json().catch(() => null))?.error });
-    if (reply.status === 204) return null;
-    return reply.json();
   }
   async function change(route, data, message, lock = `${route}:${data.id || data.key || ""}`) {
     if (pending.has(lock)) return;
@@ -1042,6 +1081,10 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (palette.open) { input.focus(); input.select(); return; }
     // Closing a drawer first returns focus to the board control that opened it, not to the closed drawer.
     let back = focusOrigin(trigger);
+    if (settings.open) {
+      if (!settings.close(false)) return;
+      back = focusOrigin($("settings-button"));
+    }
     for (const dialog of document.querySelectorAll("dialog[open]")) { if (dialog.contains(back.trigger)) back = returnTo.get(dialog) || back; dialog.close(); }
     input.value = ""; paletteIndex = 0; paletteIds = []; paletteSignature = null;
     show(palette, back); renderPalette(); input.focus();
@@ -1149,6 +1192,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (state.query && !wide && state.board) measure("search.title", performance.now() - started);
   }
   function chooseScope(all) {
+    if (settings.open && !settings.close(false)) return;
     for (const dialog of document.querySelectorAll("dialog[open]")) {
       returnTo.set(dialog, focusOrigin($("search"))); dialog.close();
     }
@@ -1284,15 +1328,20 @@ import { createRendererOps, performanceView } from "./performance-view.js";
       returnTo.delete(dialog);
       if (dialog.matches(":popover-open")) dialog.hidePopover();
       if (dialog === $("detail") && !dialog.open) { setSessionFind(false); state.detail = null; detailSignature = null; }
-      if (dialog === $("settings")) aboutPoll();
       if (dialog.contains($("toast"))) { visible($("toast"), false); document.body.append($("toast")); }
-      if ((topDialog() && !dialog.classList.contains("confirm")) || (dialog.popover && document.activeElement !== document.body && !dialog.contains(document.activeElement))) return;
+      if (topDialog() || (dialog.popover && document.activeElement !== document.body && !dialog.contains(document.activeElement))) return;
       restoreFocus(back);
     });
   }
   $("activity-button").onclick = event => { show($("activity"), focusOrigin(event.currentTarget)); if (state.board) renderActivity(); };
   let soundAction = 0;
-  $("settings-button").onclick = event => { show($("settings"), focusOrigin(event.currentTarget)); renderSettings(); void loadSounds(++soundAction); aboutPoll(); };
+  const settings = setupSettings({ element, icon, post, mac, captureBoard, onAbout: aboutPoll, onClose: () => {
+    if (changedPins.size) highlightPins();
+  }, onOpen: () => {
+    hideTip(); closeUpdates();
+    for (const popup of document.querySelectorAll(":popover-open")) popup.hidePopover();
+    stopMotion(); stopPinEffects(); renderSettings(); void loadSounds(++soundAction);
+  } });
   $("filter-options").addEventListener("toggle", event => attr($("choose-filters"), "aria-expanded", event.newState === "open"));
   function filtersChanged() { draw(); saveView(); }
   for (const [kind,list,selected] of [["location","locations","locations"],["project","projects","projects"]]) $(list).onchange = e => {
@@ -1312,17 +1361,6 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   $("with-pr").onchange = e => { state.withPr = e.target.checked; filtersChanged(); };
   $("search").oninput = () => { runBoardSearch(); saveView(); };
   $("search").onkeydown = e => { if (!e.isComposing && e.key === "Enter" && wide) runBoardSearch(); };
-  $("categories").onclick = e => {
-    const category = e.target.closest("[data-category]"); if (!category) return;
-    for (const b of $("categories").children) {
-      const active = b === category;
-      if (active) attr(b,"aria-current","page"); else b.removeAttribute("aria-current");
-      const panel = $(b.dataset.category);
-      panel.inert = !active;
-      if (active) panel.scrollTop = 0;
-    }
-    aboutPoll();
-  };
   $("theme").onclick = async e => {
     const theme = e.target.closest("button")?.dataset.themeChoice;
     if (!themes.has(theme)) return;
@@ -1335,18 +1373,15 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     await change("notifications", { enabled }, enabled ? "Needs you alerts enabled." : "Needs you alerts disabled.", "notifications");
   };
   const setPref = (key,value) => change("preferences", { [key]: value }, null, `pref:${key}`);
-  for (const id of ["animateMoves","finishedAlerts","startAtLogin","quitOnClose","appSessions","cliSessions"]) $(id).onchange = e => {
-    e.target.disabled = true;
-    void setPref(id,e.target.checked);
-  };
+  for (const id of ["animateMoves","finishedAlerts","startAtLogin","quitOnClose","appSessions","cliSessions","recordProblems","keepCrashDumps"])
+    $(id).onchange = e => void setPref(id,e.target.checked);
   $("visualEffects").onchange = e => setPref("visualEffects", e.target.value);
   $("recordPerformance").onchange = async e => {
-    e.target.disabled = true;
     await setPref("recordPerformance", e.target.checked);
     perf.signature = ""; watchPerformance(); void loadPerformance();
   };
   // About reads the summary only while its section is on screen, at the 5 second sample rate; the board itself is never redrawn for it.
-  const aboutShown = () => $("settings").open && !$("about").inert && !document.hidden;
+  const aboutShown = () => settings.aboutShown() && !document.hidden;
   function aboutPoll() {
     clearInterval(perf.poll); perf.poll = 0;
     if (!aboutShown()) return;
@@ -1381,41 +1416,6 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     $("perf-work-rows").replaceChildren(...[...view.work.map(w => row(w.name, `${w.count} ${w.count === "1" ? "run" : "runs"}. Typical ${w.typical}, slow (95th percentile) ${w.slow}, longest ${w.max}, failed ${w.failures}.`)),
       view.work.length ? null : note("No work measured in this window."), view.observed ? note(view.observed) : null].filter(Boolean));
   }
-  function perfMessage(node, message, error) {
-    text(node, message);
-    if (error) attr(node, "data-tone", "error"); else node.removeAttribute("data-tone");
-  }
-  $("perf-export").onclick = async e => {
-    const button = e.currentTarget;
-    if (pending.has("perf-export")) return;
-    pending.add("perf-export"); button.disabled = true; perfMessage($("perf-message"), "");
-    try {
-      const preview = await post("performance/preview");
-      $("perf-preview-text").textContent = preview.text;
-      const range = preview.intervals ? ` from ${new Date(preview.start).toLocaleString()} to ${new Date(preview.end).toLocaleString()}` : "";
-      perfMessage($("perf-export-message"), `${preview.intervals} saved ${preview.intervals === 1 ? "interval" : "intervals"}${range}, ${(preview.bytes / 1024).toFixed(1)} KiB.`);
-      show($("perf-export-dialog"), focusOrigin(button));
-    } catch { perfMessage($("perf-message"), "The performance report could not be prepared.", true); }
-    finally { pending.delete("perf-export"); button.disabled = false; }
-  };
-  $("perf-save").onclick = async () => {
-    if (pending.has("perf-save")) return;
-    pending.add("perf-save"); $("perf-save").disabled = true;
-    try {
-      const { saved } = await post("performance/export");
-      if (saved) { $("perf-export-dialog").close(); perfMessage($("perf-message"), "Performance report saved."); }
-      else perfMessage($("perf-export-message"), "Nothing was saved.");
-    } catch (error) { perfMessage($("perf-export-message"), error.detail || "The performance report was not saved.", true); }
-    finally { pending.delete("perf-save"); $("perf-save").disabled = false; }
-  };
-  $("perf-clear").onclick = e => show($("perf-clear-dialog"), focusOrigin(e.currentTarget));
-  $("perf-clear-confirm").onclick = async () => {
-    if (pending.has("perf-clear")) return;
-    pending.add("perf-clear"); $("perf-clear-confirm").disabled = true;
-    try { await post("performance/clear"); perfMessage($("perf-message"), "Saved measurements cleared."); }
-    catch (error) { perfMessage($("perf-message"), error.detail || "Saved measurements could not be cleared.", true); }
-    finally { pending.delete("perf-clear"); $("perf-clear-confirm").disabled = false; $("perf-clear-dialog").close(); perf.signature = ""; void loadPerformance(); }
-  };
   // Board window timings: one frame per click or key, long tasks from the browser's own observer, and a report every 60 seconds or when hidden.
   function watchPerformance() {
     const on = recording();
@@ -1455,9 +1455,9 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     try {
       receive(await post("timing", values.timing)); receive(await post("preferences", values.preferences));
       for (const row of timingRows) text($(`${row.key}-error`), "");
-      notify("Timing defaults restored.");
+      text($("defaults-result"), "Timing defaults restored.");
     } catch { notify("The timing defaults could not be restored. The saved values are unchanged."); }
-    finally { for (const entry of rowNodes.values()) { entry.signature = null; entry.custom = false; visible(entry.input, false); }
+    finally { for (const entry of rowNodes.values()) { entry.signature = null; visible(entry.custom, false); }
       pending.delete("timing-defaults"); $("timing-defaults").disabled = false; scheduleDraw(); }
   };
   // A late list still fills both selectors, but only the latest action can change their shared message.
@@ -1487,7 +1487,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
         selectSound($(key), selected);
       }
       soundNote(action, note || "A missing sound uses a Windows sound instead.");
-    } catch { soundNote(action, "Sound choices could not be read. Reopen the menu to try again."); }
+    } catch { soundNote(action, "Sound choices could not be read. Reopen Settings to try again."); }
   }
   for (const key of ["needsSound","finishedSound"]) $(key).onchange = async e => {
     const action = ++soundAction;
@@ -1644,10 +1644,14 @@ import { createRendererOps, performanceView } from "./performance-view.js";
   };
   document.addEventListener("keydown", e => {
     const key = e.key?.toLowerCase();
+    if (!e.isComposing && !e.defaultPrevented && !topDialog() && settings.open && key === "escape" && !document.querySelector("[popover]:not([popover=manual]):popover-open")) {
+      e.preventDefault(); settings.escape(); return;
+    }
     if (e.isComposing || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || !["k", "f"].includes(key) || (key === "k" && e.shiftKey)) return;
     e.preventDefault();
     if (key === "k") { openPalette(); return; }
     if (!e.shiftKey && $("detail").open) setSessionFind(true);
+    else if (!e.shiftKey && settings.open) settings.find();
     else chooseScope(e.shiftKey);
   });
   $("palette-input").oninput = () => { paletteIndex = 0; paletteIds = []; paletteSignature = null; renderPalette(); $("palette-list").scrollTop = 0; };
@@ -1685,7 +1689,8 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     draw(true); updateClock();
     if (pendingToast) { notify(pendingToast); pendingToast = null; } else visible($("toast"), false);
     clock = setInterval(updateClock, 60000);
-    if (perf.poll || $("settings").open) aboutPoll();
+    if (perf.poll || settings.open) aboutPoll();
+    settings.problemsChanged();
   }
   document.addEventListener("visibilitychange", visibility);
   visibility();
@@ -1698,6 +1703,7 @@ import { createRendererOps, performanceView } from "./performance-view.js";
     if (!Array.isArray(board?.cards)) { if (state.board) updates.invalid = true; else boardError = true; scheduleDraw(); return; }
     state.connected = true; Object.assign(updates, { disconnected: false, invalid: false, lastValidAt: Date.now() }); receive(board); scheduleDraw();
   });
-  stream.onopen = () => { state.connected = true; scheduleDraw(); };
+  stream.addEventListener("problems", settings.problemsChanged);
+  stream.onopen = () => { state.connected = true; settings.problemsChanged(); scheduleDraw(); };
   stream.onerror = () => { state.connected = false; state.loaded = true; if (state.board) updates.disconnected = true; scheduleDraw(); };
 })();

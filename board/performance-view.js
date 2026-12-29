@@ -82,7 +82,8 @@ export function performanceView(s, { time = defaultTime } = {}) {
 }
 
 function tiles(values, slowSub = "Count and range shown") {
-    return [{ label: "Processor use", value: values[0], sub: "100% means one processor fully busy" }, { label: "Private memory", value: values[1], sub: "Current window" },
+    return [{ label: "Control Tower CPU use", value: values[0], sub: "Relative to one logical processor, not the whole computer" },
+        { label: "Private memory", value: values[1], sub: "Current window" },
         { label: "Slowest measured work", value: values[2], sub: slowSub }];
 }
 
