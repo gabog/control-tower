@@ -172,8 +172,6 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
         const now = clock();
         await mkdir(directory, { recursive: true, mode: 0o700 });
         const files = await logs(now), last = files.at(-1);
-        // Only incidents may use the final file or rotate a retained file out of the log.
-        if (otherError && files.length === maxFiles) { incomplete = true; return; }
         if (last && last.path !== activeFile && last.bytes) {
             // A previous process may have stopped in the middle of a line.
             const file = await open(last.path, "r");
@@ -183,45 +181,56 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
                 if (end[0] !== 10) line = "\n" + line;
             } finally { await file.close(); }
         }
-        if (last && last.bytes + Buffer.byteLength(line) <= maxFileBytes) {
+        const fits = last && last.bytes + Buffer.byteLength(line) <= maxFileBytes;
+        // Reserve the final file for incidents, including the write that would create it.
+        const destination = files.length + (fits ? 0 : 1);
+        if (otherError && destination >= maxFiles) { incomplete = true; return false; }
+        if (fits) {
             await appendFile(last.path, line, { mode: 0o600 });
             activeFile = last.path;
-            return;
+            return true;
         }
         const stamp = Math.max(now, (last?.time ?? 0) + 1);
         if (files.length === maxFiles) await rm(files[0].path);
         const path = join(directory, `problems-${stamp}.jsonl`);
         await appendFile(path, line.trimStart(), { flag: "wx", mode: 0o600 });
         activeFile = path;
+        return true;
     }
 
-    function record(event) {
+    function enqueue(event) {
         if (!enabled) return false;
         const r = { schema: 1, app, launch, performance: measurement, run, startupFinished: stage === "running",
             observedAtUtc: new Date(clock()).toISOString(), stage, ...event };
         if (!validProblem(r)) { incomplete = true; return false; }
         const otherError = otherErrors.has(r.kind);
         if (pending >= (otherError ? maxPending / 2 : maxPending)) { incomplete = true; return false; }
+        let signature;
         if (r.kind === "main-rejection") {
-            const signature = JSON.stringify([r.category, r.code, r.frames?.map(({ file, line }) => [file, line])]);
+            signature = JSON.stringify([r.category, r.code, r.frames?.map(({ file, line }) => [file, line])]);
             if (rejections.has(signature)) return false;
             if (rejections.size >= maxRejections) { incomplete = true; return false; }
             rejections.add(signature);
         }
         const line = `${JSON.stringify(r)}\n`;
         pending++;
-        schedule(async () => {
-            try { await append(line, otherError); }
+        return schedule(async () => {
+            let saved = false;
+            try { saved = await append(line, otherError); }
             catch {
                 incomplete = true; activeFile = null;
                 console.warn("A problem record could not be saved.");
             } finally {
+                if (!saved && signature) rejections.delete(signature);
                 pending--;
                 if (!pending) onChange?.();
             }
+            return saved;
         });
-        return true;
     }
+
+    // Freeze pairing needs the queue decision immediately. The board waits for the actual write.
+    const record = event => Boolean(enqueue(event));
 
     async function latest() {
         const now = clock(), rows = [], freezes = new Map();
@@ -265,6 +274,8 @@ export function createDiagnostics({ directory, version: build, clock = Date.now,
         get recording() { return enabled; },
         get pending() { return pending !== 0; },
         record,
+        /** Returns true only when the board error was appended to the log. */
+        async recordBoard(problem) { return enqueue({ ...problem, process: "board" }); },
         latest: () => schedule(latest),
         setRecording(on) { enabled = on === true; if (!enabled) freeze = null; },
         setStage(next) { stage = next; },

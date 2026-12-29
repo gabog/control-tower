@@ -198,15 +198,48 @@ test("a flood of repeated and distinct rejections leaves room for an exit and a 
     assert.equal(next.incomplete, true);
 });
 
-test("nonfatal errors cannot rotate out the last incident even after a restart", async t => {
+for (const [count, full] of [[4, true], [4, false], [5, true], [5, false]]) test(`incident reserve with ${count} files, last ${full ? "full" : "partly filled"}`, async t => {
     const f = await fixture(t), log = f.start();
     log.record(fail); await log.flush();
-    for (let i = 1; i < 5; i++) await writeFile(join(f.directory, `problems-${now + i}.jsonl`), " ".repeat(1000000));
+    const first = join(f.directory, `problems-${now}.jsonl`);
+    await writeFile(first, (await readFile(first, "utf8")).padEnd(1000000));
+    for (let i = 1; i < count; i++) {
+        const bytes = !full && i === count - 1 ? 500000 : 1000000;
+        await writeFile(join(f.directory, `problems-${now + i}.jsonl`), " ".repeat(bytes));
+    }
     const before = await f.files(), next = f.start();
     next.failure("main-rejection", "main", new Error("private"));
-    await next.flush();
+    const result = await next.latest();
     assert.deepEqual(await f.files(), before);
-    assert.equal((await next.latest()).latest?.kind, "startup-error");
+    assert.equal(result.latest?.kind, "startup-error");
+    const fits = count === 4 && !full;
+    assert.equal(result.recordCount, fits ? 2 : 1);
+    assert.equal(result.incomplete, !fits);
+    if (count === 4 && full) {
+        next.record({ ...fail, code: "EIO" });
+        assert.equal((await next.latest()).latest.code, "EIO");
+        assert.deepEqual(await f.files(), [...before, `problems-${now + 4}.jsonl`]);
+    }
+    if (!fits) {
+        const problem = { kind: "board-error", category: "error" };
+        assert.equal(await next.recordBoard(problem), false, "A skipped board write was acknowledged");
+        f.time.now = Math.max(f.time.now, Date.now()) + 15 * day;
+        next.failure("main-rejection", "main", new Error("private"));
+        assert.equal(await next.recordBoard(problem), true);
+        assert.equal((await next.latest()).recordCount, 2, "The skipped rejection must be eligible when space returns");
+    }
+});
+
+test("a failed rejection write suppresses duplicates only until the failure is known", async t => {
+    const f = await fixture(t), log = f.start(), event = { kind: "main-rejection", process: "main", category: "error" };
+    await writeFile(f.directory, "blocked");
+    assert.equal(log.record(event), true);
+    assert.equal(log.record(event), false);
+    await log.flush();
+    await rm(f.directory);
+    assert.equal(log.record(event), true, "A later rejection must retry after a failed write");
+    assert.equal((await log.latest()).recordCount, 1);
+    assert.equal(log.record(event), false);
 });
 
 test("queued board errors leave room for a startup failure", async t => {

@@ -70,7 +70,7 @@ The marks on cards use separate display facts. The own pull request read keeps t
 
 After the single-instance lock, main validates the board folder before reading recording choices. It resolves the log and dump folders separately, including their parent junctions. Neither may overlap the configured or default Copilot home. A path refusal stops startup before recording, cleanup or the worker starts. Only a read or parse failure at a valid location uses the reader's defaults, with dumps off. The writer can record a failure even if the worker never starts.
 
-The writer groups repeated main-process promise rejections by their reduced error details. It reserves half the write queue and the final log file for incidents. Board errors and rejected promises cannot force an incident out of storage.
+The writer groups repeated main-process promise rejections by their reduced error details. It reserves half the write queue and the final log file for incidents. Before opening a new file, it checks which file the record would occupy. Board errors and rejected promises cannot create or use the last file. The board receives confirmation only after the write succeeds. A skipped or failed write does not suppress the next occurrence.
 
 [`board/start-board.js`](board/start-board.js) installs error listeners before the board modules run. A missing import and an exception during module evaluation both reach the same protected local POST. Keep accepted and pending signatures separate from the 20-attempt page limit. Main observes exceptions without replacing Electron's handler and listens for unexpected process exits, hangs and responses. An orderly Quit stops capture and gives pending writes time to finish alongside worker shutdown.
 

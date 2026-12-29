@@ -12,7 +12,9 @@ The main process owns the writer even if the session reader fails. Before record
 
 The writer serializes asynchronous writes, with at most 128 entries waiting. The app's logs directory has a dedicated `problems` folder containing `problems-<start time in milliseconds>.jsonl` files. One line holds one JSON object. A file rotates before it would exceed 1 MB (1,000,000 bytes). Keep at most five files in creation order, removing the oldest first. A whole file expires 14 days after the later of its start time and last modification. Reads ignore expired records immediately. Startup and hourly cleanup remove expired entries from files that still contain newer ones.
 
-Board errors and rejected promises stop entering the queue when 64 writes are pending. They cannot use the fifth file or remove a retained file to make room. The remaining space is for incidents such as startup failures, exits and freezes. A record dropped because of a limit makes the history incomplete.
+Board errors and rejected promises stop entering the queue when 64 writes are pending. They can use remaining space in the fourth file but cannot create or use the fifth file or remove a retained file to make room. The writer counts any missing line break when checking whether the record fits. The remaining space is for incidents such as startup failures, exits and freezes. A record dropped because of a limit makes the history incomplete.
+
+The board treats a request as accepted only after the log write succeeds. If the write fails or the record cannot fit, the next occurrence can be recorded again, within the page limit. Main likewise suppresses matching rejections only while a write is pending or after it succeeds.
 
 One unreadable file does not hide usable records from the others. Skip invalid lines without displaying their text. About warns when the history is incomplete and offers Retry if no records could be read. If the latest read fails, the previous observation stays visible but cannot be used for a new report until the records can be checked again. A failed write does not stop monitoring.
 

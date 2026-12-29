@@ -227,9 +227,9 @@ function hear(message) {
         case "loaded": started = true; usable(); changed(); break;
         case "perfRecording": problems?.setPerformance(message.on, message.run); record(message.on === true); break;
         case "recordProblems": if (problems && !closing) recordProblems(message.on === true); break;
-        case "boardProblem": answer(message.id, () => {
+        case "boardProblem": answer(message.id, async () => {
             if (!validBoardProblem(message.problem)) throw new Error("Invalid board problem.");
-            return { accepted: !closing && problems?.record({ ...message.problem, process: "board" }) === true };
+            return { accepted: !closing && await problems?.recordBoard(message.problem) === true };
         }); break;
         case "problemRecords": answer(message.id, async () => {
             if (!problems) throw new Error("Problem recording is unavailable.");
