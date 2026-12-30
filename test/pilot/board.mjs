@@ -247,7 +247,7 @@ async function compactHeaderChecks(page, session, report) {
     menu.querySelector(`[data-cmd=${scope}]`).click();
   }, scope);
   try {
-    for (const width of [450, 480, 559, 560, 561, 761]) {
+    for (const width of [450, 480, 499, 500, 559, 560, 561, 761]) {
       await session.send("Emulation.setDeviceMetricsOverride", { width, height: 420, deviceScaleFactor: 1, mobile: false });
       await page.evaluate(({ width, caption }) => {
         document.querySelector(".topbar").style.setProperty("--titlebar-width", `${width - caption}px`);
@@ -938,6 +938,8 @@ async function run(mode, root, out) {
     browser = await chromium.connectOverCDP(await endpoint(), { timeout: 10000, noDefaults: true, artifactsDir: join(root, "temp") });
     const page = boardPage(browser);
     pilotPage = page;
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.name));
     page.setDefaultTimeout(mode === "release" ? 10000 : 4500);
     stage = "fixture readiness";
     if (["interact", "verify", "search", "release"].includes(mode)) {
@@ -965,8 +967,6 @@ async function run(mode, root, out) {
         } catch { report.matchedSizeRequested = false; }
       } finally { await session.detach(); }
     }
-    const errors = [];
-    page.on("pageerror", e => errors.push(e.name));
     report.window = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, outerWidth, outerHeight,
       runtime: navigator.userAgent.match(/Electron\/[\d.]+/)?.[0], pixelsPerCssPixel: devicePixelRatio,
       visible: document.visibilityState, title: document.title, rendererHasNode: typeof process !== "undefined" || typeof require !== "undefined" }));
