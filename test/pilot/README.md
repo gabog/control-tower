@@ -53,7 +53,7 @@ When the GitHub command line cannot start, `release` checks that the keyboard fo
 
 The pilot also supplies known Project relationships and pull-request results to the real renderer, without contacting any host. It checks ready and unconfirmed counts, related sessions, filter combinations, overlays, expanded activity, theme previews, concurrent moves and one-time pinned highlights. A held setting save tests that a live update does not undo the switch. Synthetic screenshots include the three themes at both widths. The About version must equal the checkout's package version, including when testing a ZIP.
 
-`release` checks that an empty sound list has no tooltip or tooltip description while loading or after a failed request. It checks that a name arriving under the pointer or while the list has keyboard focus appears without leaving and returning, and that losing the selection closes its tooltip.
+`release` checks that an empty sound list has no tooltip or tooltip description while loading or after a failed request. It checks that a name arriving under the pointer or while the list has keyboard focus appears without leaving and returning, and that losing the selection closes its tooltip. With a restored sound and a missing sound, it checks that both menus offer the installed IDs once, retain their own saved values and show the full selected names on keyboard focus.
 
 For each simulated Play result (no selection, playback failure and success), `release` holds the sound list until the result appears. It then checks that a new choice appears in both lists and the result is still visible. The preview request must contain only the setting key. This checks the board, not audio playback.
 

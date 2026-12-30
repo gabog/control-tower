@@ -368,6 +368,42 @@ async function compactHeaderChecks(page, session, report) {
   }
 }
 
+async function savedSoundMenuChecks(page) {
+  const restored = "windows:Workshop.wav", old = "windows:workshop.wav", missing = "windows:Unreadable.wav";
+  const board = await page.evaluate(async () => (await fetch("api/board")).json());
+  Object.assign(board.preferences, { needsSound: old, finishedSound: missing });
+  const choices = [{ value: "none", label: "None" }, { value: restored, label: "Windows: Workshop.wav" },
+    { value: missing, label: "Windows: Unreadable.wav" }];
+  const savedChoices = { needsSound: { value: old, label: "Windows: Workshop.wav", installedValue: restored },
+    finishedSound: { value: missing, label: "Unreadable.wav (missing)" } };
+  const routes = /\/api\/(?:board|stream|sounds)$/;
+  const fixture = route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/stream")) return route.fulfill({ status: 204 });
+    return route.fulfill({ json: path.endsWith("/sounds") ? { choices, savedChoices } : board });
+  };
+  await page.route(routes, fixture);
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(count => document.querySelector("[data-filter=all] b")?.textContent === String(count), board.cards.length);
+    await page.locator("#settings-button").click();
+    await page.locator("[data-category=alerts-page]").click();
+    for (const [key, saved] of Object.entries(savedChoices)) {
+      const field = page.locator(`#${key}`);
+      await field.locator('option[value="pick"]').waitFor({ state: "attached" });
+      const enabled = await field.locator("option").evaluateAll(options => options.filter(o => !o.disabled && !o.hidden).map(o => o.value));
+      check(enabled.length === 4 && ["none", restored, missing, "pick"].every(value => enabled.includes(value)),
+        `${key} offered a duplicate or lost an installed sound`);
+      check(await field.inputValue() === saved.value &&
+        await field.locator(`option[value="${old}"]`).count() === Number(key === "needsSound"), `${key} did not keep its own saved sound ID`);
+      await field.focus();
+      const tip = page.locator("#board-tooltip");
+      check(await field.evaluate(select => select === document.activeElement) && await tip.isVisible() && await tip.innerText() === saved.label,
+        `${key} did not show its full saved sound name on keyboard focus`);
+    }
+  } finally { await page.unroute(routes, fixture); }
+}
+
 async function releaseChecks(page, root, out, records, report, extra = []) {
   const loc = selector => page.locator(selector), click = selector => loc(selector).click();
   const wait = predicate => page.waitForFunction(predicate);
@@ -416,6 +452,10 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     }
   }
   try {
+    await savedSoundMenuChecks(page);
+    done("Both sound menus offer the installed ID once, keep their own saved ID, and show restored or missing names on keyboard focus");
+    await collect();
+    await page.reload({ waitUntil: "domcontentloaded" });
     await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report,collect,close});
     await page.reload({waitUntil:"domcontentloaded"});
     await loc("#list-needs .card").first().waitFor();
