@@ -11,6 +11,7 @@ const limit = 16 * 1024 * 1024;
 const local = path => localPath(path) && !path.slice(2).includes(":");
 const same = (a, b) => process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
 const unavailable = () => new Error("Choose a local WAV, MP3 or Ogg sound file no larger than 16 MB.");
+const installedLabel = (source, name) => `${source === "windows" ? "Windows" : "Copilot"}: ${name}`;
 
 async function localDrive(path) {
     if (process.platform !== "win32") return true;
@@ -74,15 +75,27 @@ export function createSounds(dataDir, env = process.env, checkDrive = localDrive
                 try { await directPath(dir, checkDrive); } catch { continue; }
                 const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
                 for (const name of entries.filter(e => e.isFile() && soundFileName.test(e.name)).map(e => e.name).sort())
-                    choices.push({ value: `${source}:${name}`, label: `${source === "windows" ? "Windows" : "Copilot"}: ${name}` });
+                    choices.push({ value: `${source}:${name}`, label: installedLabel(source, name) });
             }
+            const installed = [...choices];
             for (const key of keys) {
                 const value = prefs[key];
                 if (!value || value === "none") continue;
-                try { await regularAudio(await pathFor(key, value), checkDrive); }
-                catch { notes.push(`${key === "needsSound" ? "Needs you" : "Finished"}: the sound is unavailable. Windows will play its default sound.`); }
-                if (!choices.some(c => c.value === value))
-                    choices.push({ value, label: value === "custom" ? "Custom file" : missingSoundLabel(value) });
+                let path;
+                try {
+                    const selected = await pathFor(key, value);
+                    await regularAudio(selected, checkDrive);
+                    path = selected;
+                } catch { notes.push(`${key === "needsSound" ? "Needs you" : "Finished"}: the sound is unavailable. Windows will play its default sound.`); }
+                let index = choices.findIndex(c => c.value === value);
+                if (path && index >= 0) continue;
+                const match = path && installed.find(c => same(c.value, String(value)));
+                if (match && !keys.some(k => prefs[k] === match.value)) index = choices.indexOf(match);
+                const label = value === "custom" ? "Custom file" : !path ? missingSoundLabel(value) :
+                    match?.label ?? installedLabel(String(value).split(":")[0], basename(path));
+                const choice = { value, label };
+                if (index >= 0) choices[index] = choice;
+                else choices.push(choice);
             }
             return { choices, note: notes.join(" ") || "If a sound is unavailable, Windows plays its default sound." };
         },

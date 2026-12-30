@@ -61,7 +61,7 @@ Extra marks sit next to the kind icon and never replace it:
 
 **Location names:** use the same natural, case-insensitive comparison to sort names and find repeats. Sort ties by the plain path shown, then repository URL and ID. Only repeated names get a small grey line underneath. Show the plain folder, otherwise the repository URL, otherwise "Path not recorded". The checkbox, focusable type icon and label stay together. Search matches names only.
 
-**Compact controls:** below 560px, both board search scopes show "Find…" and keep their full accessible names, even with both notification marks and the Windows buttons. The tower and its keyboard tooltip stay visible at exactly 560px. In narrow [Settings](settings.md) sections, each sound list and Play share a row below the label. Hover or focus shows the full choice above the row when it fits, wrapping long names and never revealing the name of a custom file. Settings, Notifications and Details use the same inset Close outline as Board updates.
+**Compact controls:** below 560px, both board search scopes show "Find…" and keep their full accessible names, even with both notification marks and the Windows buttons. The Clear button does not take space in an empty field. The tower and its keyboard tooltip stay visible at exactly 560px. In narrow [Settings](settings.md) sections, each sound list and Play share a row below the label. Hover or focus shows the full choice above the row when it fits, wrapping long names and never revealing the name of a custom file. Settings, Notifications and Details use the same inset Close outline as Board updates.
 
 **Size and alignment:** icons are 14 px, drawn with a 1.65 stroke, with a 4 px gap. They are centered on the **first line** of the title, not the top of the card: the icon box is given the height of one title line (15 px text at line height 1.3, so 19.5 px) and centers its icon inside it. This keeps the icon level with the text when the title wraps to two lines. Gabo noticed the first version sat 1 to 2 px high; the centered version measures within 0.75 px of the first line's middle in all three themes.
 
@@ -107,7 +107,7 @@ Alerts and sounds offers 1, 3, 7 or 30 days of read notifications, defaulting to
 
 Keep the two Play buttons independent. The line below them reports the latest action: opening Settings, choosing a sound or pressing Play. If an earlier request for sound choices finishes after Play, update both lists but keep the Play result. If that request fails, keep the result too. Reopening Settings or choosing a sound can show a new list notice.
 
-For a missing installed sound, show its file name followed by **(missing)** in the list and tooltip. Keep its saved selection and the Windows default sound behavior. A custom file stays **Selected sound file**, even if it is missing.
+For an unavailable installed sound, show its file name followed by **(missing)** in the list and tooltip. If Windows can use the file after its name changed case, show the installed name without changing the saved selection. Keep the Windows default sound behavior. A custom file stays **Selected sound file**, even if it is missing.
 
 **Reason:** Reading installed sounds can take longer than a preview. A late notice used to hide whether the sound played, no sound was selected or playback failed.
 

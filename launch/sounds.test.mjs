@@ -81,6 +81,36 @@ test("missing sounds keep the saved value but display only a safe name", async t
     });
 });
 
+test("a restored Windows sound keeps the saved ID even if the file name changed case", { skip: process.platform !== "win32" }, async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, { SystemRoot: root }, fixedDrive);
+    const media = join(root, "Media"), value = "windows:workshop.wav";
+    await mkdir(media);
+    const prefs = { needsSound: value };
+    const selected = async () => (await sounds.list(prefs)).choices.find(choice => choice.value === value);
+    assert.equal((await selected()).label, "workshop.wav (missing)");
+
+    const wav = Buffer.from("RIFF\0\0\0\0WAVEdata");
+    await writeFile(join(media, "Workshop.wav"), wav);
+    await sounds.play("needsSound", value, bytes => assert.deepEqual(bytes, wav), () => assert.fail("The restored sound did not play"));
+    const restored = await sounds.list(prefs);
+    assert.deepEqual(restored.choices, [{ value: "none", label: "None" }, { value, label: "Windows: Workshop.wav" }]);
+    assert.doesNotMatch(restored.note, /Windows will play/);
+    assert.equal(prefs.needsSound, value);
+
+    const both = await sounds.list({ ...prefs, finishedSound: "windows:Workshop.wav" });
+    assert.deepEqual(both.choices.slice(1).map(choice => [choice.value, choice.label]).sort(),
+        [["windows:Workshop.wav", "Windows: Workshop.wav"], [value, "Windows: Workshop.wav"]]);
+});
+
+test("a listed selected sound that fails validation is marked missing", async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, { SystemRoot: root }, fixedDrive);
+    const media = join(root, "Media"), value = "windows:Workshop.wav";
+    await mkdir(media); await writeFile(join(media, "Workshop.wav"), "not a wave");
+    const choices = await sounds.list({ finishedSound: value });
+    assert.equal(choices.choices.find(choice => choice.value === value).label, "Workshop.wav (missing)");
+    assert.match(choices.note, /Finished:.*Windows will play/);
+});
+
 test("picker rejects remote, disguised and oversized files without replacing a previous choice", async t => {
     const root = await nativeFixture(t), sounds = createSounds(root, {}, fixedDrive), good = join(root, "valid.ogg"), bad = join(root, "bad.wav");
     await writeFile(good, "OggS"); await writeFile(bad, "not a wave");

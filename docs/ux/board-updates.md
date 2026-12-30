@@ -11,7 +11,7 @@ The [approved mock](assets/board-updates-0.1.6.html) is the source for exact wor
 ## Rules
 
 1. **Severity:** error, then warning, then checking, then healthy. A lost or unreadable board, a failed first read with no usable board, or several failing sources is an error. Starting the first read is neutral, not a failure. One failing source, partly unreadable records, an expired pull-request result or a configuration problem is a warning. Every source's own result stays visible.
-2. **Header words:** Live, Check updates, Updates failed and Reconnecting, each with a symbol as well as color. The same words appear in the tooltip and the accessible name. The control does not resize when the status changes. If the Windows buttons leave too little room for search, the title bar uses the symbol and arrow and keeps the full status in the tooltip and accessible name.
+2. **Header words:** Live, Check updates, Updates failed and Reconnecting, each with a symbol as well as color. The control does not resize when the status changes. When the Windows buttons leave too little room for search, the title bar uses the symbol and arrow instead of clipping the words. The accessible name always includes the full status, and so does the tooltip when the words are hidden. [Design](../../DESIGN.md#board-updates) gives the width rule.
 3. **First and empty reads:** show Reading until a usable board arrives. Before that first result, never show invented sessions, zero counts implying a successful read, or success times. An empty successful read says nothing matched. A CLI-only user without the desktop database is normal, not an error.
 4. **Warnings:** a short colored message in the panel says what is unavailable and what still works. No banner above the cards, no sound and no desktop notification for routine checks.
 5. **Check again:** uses the existing combined Refresh. Keep its accent fill and contrasting label on hover and while Space or the mouse button is held. In high contrast, keep the system colors. Show the whole keyboard focus outline without moving the buttons. Disable Check again while a request runs. It never clears a failure at the start, and one source recovering never clears another source's failure.
@@ -46,6 +46,10 @@ Exercise every catalogue state with its exact copy, each source recovering alone
 The current panel does not say which source failed, what still works or what to do, and a generic failed command must not read as a sign-out. The approved design pairs a quick hover summary with a panel that opens on click, so details stay in place while they are read.
 
 ## Review record
+
+**30 December 2026, status words and cleared search.** The proposed critique scored 33/40 and found that the search icon and shortcut would disappear in the approved 981px example. The adjusted width keeps them there. The finished critique scored 37/40 and found no further issue. The detector found only the three approved pinned-card borders and no issue in the [narrow search example](assets/narrow-search.html).
+
+The Windows app kept the full prompt after clearing either search scope at 500px with both notification marks visible. At 800px, the status symbol and arrow fit, and hover and keyboard focus gave the full status in Light, Dark and Cool Breeze, for normal, warning and error states. The full label returned when enough space was available, without clipping.
 
 **30 December 2026.** The [compact title-bar review](cards.md#review-record) confirms that the symbol, arrow, tooltip and keyboard action remain available when Windows leaves too little room for the full button label.
 

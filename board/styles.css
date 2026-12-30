@@ -236,6 +236,7 @@ option { background: var(--popover); color: var(--text); }
 .search-box input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; color: var(--text); }
 .search-box input::placeholder { color: var(--muted); opacity: 1; }
 .search-box input::-webkit-search-cancel-button { cursor: pointer; }
+.search-box input:placeholder-shown::-webkit-search-cancel-button { display: none; }
 #scope { anchor-name: --scope-button; align-self: stretch; display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid var(--border); color: var(--text); white-space: nowrap; font-size: 13px; }
 #scope .chevron { width: 12px; transform: rotate(90deg); }
 #scope-options { position: fixed; position-anchor: --scope-button; inset: auto; top: anchor(bottom); left: clamp(8px, anchor(left), calc(100vw - 235px)); margin: 5px 0; padding: 4px; width: 226px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--popover); color: var(--text); box-shadow: var(--float-shadow); app-region: no-drag; }
@@ -324,18 +325,17 @@ kbd { flex: none; padding: 0 5px; border: 1px solid var(--border); border-bottom
     padding-right: calc(100vw - env(titlebar-area-x, 0px) - var(--titlebar-width) + 5px);
   }
   .search-box { gap: 3px; padding-inline: 4px 2px; }
-  .search-box input:placeholder-shown::-webkit-search-cancel-button { display: none; }
   #scope { gap: 2px; padding-left: 4px; }
   .topbar #activity-button { padding-inline: 3px; }
 }
 /* Measure after Windows reserves its buttons. Keep enough room for search and both notification marks. */
-@container title-bar (width < 760px) and (width < calc(100vw - 32px)) {
-  .connection { width: clamp(100px, 100cqi - 520px, 152px); }
+@container title-bar (width < 820px) and (width < calc(100vw - 32px)) {
   .search-box > :is(.find, kbd) { display: none; }
 }
-@container title-bar (width < 620px) and (width < calc(100vw - 32px)) {
+@container title-bar (width < 760px) and (width < calc(100vw - 32px)) {
   .connection { width: 34px; gap: 2px; padding-inline: 2px; justify-content: center; }
   #updates-label { display: none; }
+  #updates-tiphead::before { content: attr(data-label) ": " / ""; }
   .connection > .chevron { width: 12px; }
 }
 

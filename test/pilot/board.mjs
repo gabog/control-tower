@@ -235,10 +235,11 @@ async function searchChecks(page, out, records, report, { pinnedMatch = false } 
 }
 
 async function compactHeaderChecks(page, session, report) {
-  const { caption, unread } = await page.evaluate(() => {
+  const { caption, unread, size } = await page.evaluate(() => {
     const overlay = navigator.windowControlsOverlay;
     const area = overlay?.visible ? overlay.getTitlebarAreaRect() : null;
-    return { caption: area?.width > 0 ? innerWidth - area.right : 0, unread: document.getElementById("unread").textContent };
+    return { caption: area?.width > 0 ? innerWidth - area.right : 0, unread: document.getElementById("unread").textContent,
+      size: { width: innerWidth, height: innerHeight } };
   });
   check(caption > 0, "The Windows caption buttons did not reserve title-bar space");
   const selectScope = scope => page.evaluate(scope => {
@@ -246,31 +247,89 @@ async function compactHeaderChecks(page, session, report) {
     if (!menu.matches(":popover-open")) document.getElementById("scope").click();
     menu.querySelector(`[data-cmd=${scope}]`).click();
   }, scope);
+  const checkPrompt = async (required, width, scope) => {
+    // The native Clear button can take space inside the input, without changing its client width.
+    const { root } = await session.send("DOM.getDocument", { depth: 0 });
+    const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#search" });
+    const { node } = await session.send("DOM.describeNode", { nodeId, depth: -1, pierce: true });
+    const find = (node, pseudo) => node.attributes?.includes(pseudo) ? node :
+      node.children?.map(child => find(child, pseudo)).find(Boolean);
+    const part = pseudo => node.shadowRoots?.map(shadow => find(shadow, pseudo)).find(Boolean);
+    const box = node => session.send("DOM.getBoxModel", { backendNodeId: node.backendNodeId });
+    const placeholder = part("-webkit-input-placeholder");
+    check(placeholder, "The cleared input did not render a search prompt");
+    const { model } = await box(placeholder);
+    check(model.content[2] - model.content[0] >= required, `The cleared search prompt was clipped at ${width}px in ${scope}`);
+    const cancel = part("-webkit-search-cancel-button");
+    const cancelBox = cancel && await box(cancel).catch(error => {
+      if (!error.message.includes("Could not compute box model")) throw error;
+      return null;
+    });
+    check(!cancelBox, `Clear still took space in the empty search at ${width}px in ${scope}`);
+  };
+  const search = page.locator("#search");
+  const checkScopes = async (width, emulated) => {
+    for (const scope of ["find-titles", "find-all"]) {
+      await selectScope(scope);
+      if (width < 560) {
+        await search.fill("pilot");
+        await search.fill("");
+      }
+      const { fits, required } = await page.evaluate(({ width, caption, scope, emulated }) => {
+        const field = document.getElementById("search"), measure = document.createElement("canvas").getContext("2d");
+        measure.font = getComputedStyle(field).font;
+        const overlay = navigator.windowControlsOverlay, area = overlay?.visible ? overlay.getTitlebarAreaRect() : null;
+        const right = emulated ? width - caption : area?.right;
+        const marks = ["unread", "attention-mark"].map(id => document.getElementById(id));
+        marks[0].textContent = "1000";
+        const actions = document.querySelectorAll(".top-actions > button"), label = document.getElementById("updates-label");
+        const required = measure.measureText(width >= 800 ? field.placeholder : "Find\u2026").width;
+        return { required, fits: innerWidth === width && right > 0 && right < width &&
+          (emulated || !document.querySelector(".topbar").style.getPropertyValue("--titlebar-width")) &&
+          (width >= 560 || field.value === "" && field.placeholder === "Find\u2026") &&
+          field.clientWidth >= required &&
+          field.getAttribute("aria-label") === (scope === "find-all" ? "Search all available text" : "Find session titles") &&
+          (!label.getClientRects().length || label.clientWidth >= label.scrollWidth) &&
+          marks.every(mark => mark.getClientRects().length) &&
+          [...actions].every(button => button.getBoundingClientRect().right <= right) };
+      }, { width, caption, scope, emulated });
+      check(fits, `Search or a title-bar action was clipped at ${width}px in ${scope}`);
+      if (width < 560) await checkPrompt(required, width, scope);
+    }
+  };
+  let failed = false;
   try {
-    for (const width of [450, 480, 499, 500, 559, 560, 561, 761]) {
+    // Check the real overlay before replacing the CSS width for the emulated sweep.
+    const target = size.width === 500 ? 499 : 500;
+    await page.evaluate(width => window.resizeTo(width, innerHeight), target);
+    await page.waitForFunction(({ target, start }) => innerWidth !== start && Math.abs(innerWidth - target) <= 1 &&
+      navigator.windowControlsOverlay.visible && navigator.windowControlsOverlay.getTitlebarAreaRect().right < innerWidth, { target, start: size.width })
+      .catch(error => {
+        if (error.name === "TimeoutError") throw new PilotCheck(`The native window did not resize to ${target}px with the Windows overlay visible`);
+        throw error;
+      });
+    const nativeWidth = await page.evaluate(() => innerWidth);
+    await checkScopes(nativeWidth, false);
+    report.checks.push({ label: `Both search scopes fit beside the actual Windows buttons at ${nativeWidth}px`, ok: true });
+    for (const width of [450, 480, 499, 500, 559, 560, 561, 761, 800]) {
       await session.send("Emulation.setDeviceMetricsOverride", { width, height: 420, deviceScaleFactor: 1, mobile: false });
       await page.evaluate(({ width, caption }) => {
         document.querySelector(".topbar").style.setProperty("--titlebar-width", `${width - caption}px`);
       }, { width, caption });
-      for (const scope of ["find-titles", "find-all"]) {
-        await selectScope(scope);
-        const layout = await page.evaluate(({ width, caption, scope }) => {
-          const field = document.getElementById("search"), measure = document.createElement("canvas").getContext("2d");
-          measure.font = getComputedStyle(field).font;
-          const marks = ["unread", "attention-mark"].map(id => document.getElementById(id));
-          marks[0].textContent = "1000";
-          const actions = document.querySelectorAll(".top-actions > button");
-          return innerWidth === width && (width >= 560 || field.placeholder === "Find\u2026") &&
-            field.clientWidth >= measure.measureText("Find\u2026").width &&
-            field.getAttribute("aria-label") === (scope === "find-all" ? "Search all available text" : "Find session titles") &&
-            marks.every(mark => mark.getClientRects().length) &&
-            [...actions].every(button => button.getBoundingClientRect().right <= width - caption);
-        }, { width, caption, scope });
-        check(layout, `Search or a title-bar action was clipped at ${width}px in ${scope}`);
+      await checkScopes(width, true);
+      if (width === 450 || width === 800) {
+        const status = page.locator("#connection");
+        check(await status.evaluate(button => !button.querySelector("#updates-label").getClientRects().length &&
+          button.querySelector("#updates-dot").getClientRects().length &&
+          button.querySelector(".chevron")?.getBoundingClientRect().width === 12), `Compact Board updates symbol and arrow did not fit at ${width}px`);
+        if (width === 800) {
+          await status.focus();
+          check(await page.locator("#updates-tip").isVisible() && await page.locator("#updates-tiphead").evaluate(head =>
+            getComputedStyle(head, "::before").content.includes(document.getElementById("updates-label").textContent)),
+          "Keyboard focus did not show the full compact status");
+          await page.keyboard.press("Escape");
+        }
       }
-      if (width === 450) check(await page.locator("#connection").evaluate(button =>
-        button.querySelector("#updates-label").getClientRects().length > 0 ||
-        button.querySelector(".chevron")?.getBoundingClientRect().width === 12), "Compact Board updates arrow is not 12px");
       const tower = page.locator("#tower-mark");
       check(await tower.isVisible() === (width >= 560), `The tower visibility was wrong at ${width}px`);
       if (width === 560) {
@@ -281,14 +340,31 @@ async function compactHeaderChecks(page, session, report) {
       }
     }
     report.checks.push({ label: "Both search scopes and notification marks fit around the Windows title-bar buttons; the tower is keyboard reachable at 560px", ok: true });
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    await selectScope("find-titles");
-    await page.evaluate(unread => {
-      document.querySelector(".topbar").style.removeProperty("--titlebar-width");
-      document.getElementById("unread").textContent = unread;
-      document.activeElement?.blur();
-    }, unread);
-    await session.send("Emulation.clearDeviceMetricsOverride");
+    const cleanupErrors = [];
+    for (const [label, restore] of [
+      ["search scope", () => selectScope("find-titles")],
+      ["temporary header styles and unread count", () => page.evaluate(unread => {
+        document.querySelector(".topbar").style.removeProperty("--titlebar-width");
+        document.getElementById("unread").textContent = unread;
+        document.activeElement?.blur();
+      }, unread)],
+      ["emulated viewport", () => session.send("Emulation.clearDeviceMetricsOverride")],
+      ["native window size", async () => {
+        await page.evaluate(({ width, height }) => window.resizeTo(width, height), size);
+        await page.waitForFunction(({ width, height }) => Math.abs(innerWidth - width) <= 1 && Math.abs(innerHeight - height) <= 1, size);
+      }],
+    ]) {
+      try { await restore(); }
+      catch (error) { cleanupErrors.push(`Could not restore ${label}: ${error.name}`); }
+    }
+    if (cleanupErrors.length) {
+      report.headerCleanupErrors = cleanupErrors;
+      if (!failed) throw new PilotCheck(cleanupErrors[0]);
+    }
   }
 }
 
@@ -965,7 +1041,12 @@ async function run(mode, root, out) {
           await session.send("Browser.setWindowBounds", { windowId, bounds: { width: 1280, height: 840 } });
           report.matchedSizeRequested = true;
         } catch { report.matchedSizeRequested = false; }
-      } finally { await session.detach(); }
+      } catch (error) {
+        try { await session.detach(); }
+        catch (detachError) { (report.headerCleanupErrors ??= []).push(`Could not detach the header checks: ${detachError.name}`); }
+        throw error;
+      }
+      await session.detach();
     }
     report.window = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, outerWidth, outerHeight,
       runtime: navigator.userAgent.match(/Electron\/[\d.]+/)?.[0], pixelsPerCssPixel: devicePixelRatio,

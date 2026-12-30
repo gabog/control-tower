@@ -681,10 +681,11 @@ import { missingSoundLabel } from "./sound-choice.js";
       const raw = boardUpdates(state.board, { ...updatesClient(), recovered: [] });
       updates.recovered = updates.recovered.filter(source => !raw.problems.some(p => p.source === source));
     }
-    const v = updatesView = boardUpdates(state.board, updatesClient()), button = $("connection");
+    const v = updatesView = boardUpdates(state.board, updatesClient()), button = $("connection"), tipHead = $("updates-tiphead");
     text($("updates-label"), v.label); attr(button, "data-severity", v.severity); attr(button, "aria-label", v.aria); attr(button, "aria-expanded", updates.open);
     attr($("updates-dot"), "class", `updates-dot${v.dot ? ` ${v.dot}` : ""}`); text($("updates-dot"), v.dotText);
-    text($("updates-tiphead"), v.tip.head); text($("updates-tipsession"), v.tip.session); text($("updates-tippull"), v.tip.pull); text($("updates-tipaction"), v.tip.action);
+    attr(tipHead, "data-label", v.label); text(tipHead, v.tip.head);
+    text($("updates-tipsession"), v.tip.session); text($("updates-tippull"), v.tip.pull); text($("updates-tipaction"), v.tip.action);
     text($("updates-intro"), v.intro);
     visible($("updates-condition"), !v.conditionHidden); attr($("updates-condition"), "class", `updates-condition${v.severity === "error" ? " error" : ""}`);
     text($("updates-condition-title"), v.conditionTitle); text($("updates-condition-impact"), v.impact);

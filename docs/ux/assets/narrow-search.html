@@ -89,6 +89,8 @@ svg { display:inline-block; vertical-align:middle; width:16px; height:16px; flex
 .window { width:981px; height:760px; container-type:inline-size; margin:auto; border-radius:14px; background:var(--page); overflow:auto; scrollbar-width:thin }
 .pair { min-height:100%; align-content:start }
 .window.minimum { width:450px; height:420px; border-radius:10px }
+.window.compact { width:500px; height:420px; border-radius:10px }
+.window.crowded { width:800px; height:420px }
 .window:focus-visible { outline-offset:-2px }
 .pair { display:grid; gap:22px; padding:20px; justify-content:center; align-items:start }
 .sample { min-width:0; max-width:100% }
@@ -127,7 +129,17 @@ kbd { font:11px "Segoe UI",sans-serif; border:1px solid var(--border); border-ra
 .actions b { border-radius:50%; font-size:11px; text-align:center; line-height:18px; width:18px; background:var(--border) }
 .actions b:last-child { background:var(--needs); color:var(--bg) }
 .actions > span:not(.box) { width:72px; justify-content:center; padding-inline:0; border-radius:999px }
+#after .field input:placeholder-shown::-webkit-search-cancel-button { display:none }
+.window:is(.compact,.crowded) #after .bar { padding-right:145px }
+.window:is(.compact,.crowded) #after .actions > span:not(.box) { width:auto; padding-inline:8px }
+.window:is(.compact,.crowded) #after .actions b:first-of-type { width:auto; min-width:18px; padding-inline:6px; border-radius:999px }
 @container (max-width:760px) { kbd { display:none } }
+@container (width < 977px) { #after .field > :is(.find,kbd) { display:none } }
+@container (width < 917px) {
+  #after .live { width:34px; gap:2px; padding-inline:2px; justify-content:center }
+  #after .live .live-label { display:none }
+  #after .live > .chevron { width:12px }
+}
 @container (max-width:560px) { .actions .extra { display:flex } .bar .wide { display:none } }
 @container (max-width:560px) {
   .bar { gap:6px }
@@ -137,12 +149,10 @@ kbd { font:11px "Segoe UI",sans-serif; border:1px solid var(--border); border-ra
 }
 @container (width < 560px) {
   .tower { display:none }
+}
+@container (width < 500px) {
   #after .bar { gap:3px; padding:0 142px 0 5px }
-  #after .live { width:34px; gap:2px; padding-inline:2px; justify-content:center }
-  #after .live .live-label { display:none }
-  #after .live > .chevron { width:12px }
   #after .field { gap:3px; padding-inline:4px 2px }
-  #after .field input:placeholder-shown::-webkit-search-cancel-button { display:none }
   #after .field b { gap:2px; padding-left:4px }
   #after .actions > span:not(.box) { width:auto; gap:3px; padding-inline:3px }
   #after .actions b:first-of-type { width:auto; min-width:18px; padding-inline:6px; border-radius:999px }
@@ -159,7 +169,7 @@ kbd { font:11px "Segoe UI",sans-serif; border:1px solid var(--border); border-ra
 <h2 id="compare">Comparison</h2>
 <div class="controls">
   <label>Theme<select id="theme"><option value="light">Light</option><option value="dark" selected>Dark</option><option value="breeze">Cool Breeze</option></select></label>
-  <label>Window<select id="size"><option value="normal">981 by 760 px</option><option value="minimum">450 by 420 px</option></select></label>
+  <label>Window<select id="size"><option value="normal">981 by 760 px</option><option value="crowded">800 by 420 px</option><option value="compact">500 by 420 px</option><option value="minimum">450 by 420 px</option></select></label>
   <label>Scope<select id="scope"><option>Titles</option><option>All text</option></select></label>
   <a href="#before">See before</a><a href="#after">See after</a>
 </div>
@@ -188,7 +198,7 @@ kbd { font:11px "Segoe UI",sans-serif; border:1px solid var(--border); border-ra
 </div>
 </div>
 <h2 id="rules">Display rules</h2>
-<p>The full accessible names stay “Find session titles” and “Search all available text”. The gap at the right of the smallest After example is reserved for the Windows buttons. The status symbol and arrow stay available, with the full status available on hover or keyboard focus in the app. Keep both notification marks and the full Find prompt visible. The Filters panel still opens below its button, over the cards, with the result count visible.</p>
+<p>The full accessible names stay “Find session titles” and “Search all available text”. The gap at the right of the smaller After examples is reserved for the Windows buttons. The status symbol and arrow replace clipped words, with the full status available on hover or keyboard focus in the app. Keep both notification marks and the full Find prompt visible. Clear takes no space while the field is empty. The Filters panel still opens below its button, over the cards, with the result count visible.</p>
 </main>
 <script>
 const get = id => document.getElementById(id);
@@ -201,8 +211,8 @@ for (const heading of document.querySelectorAll("main > h2")) {
 }
 get("theme").onchange = () => document.documentElement.dataset.theme = get("theme").value;
 get("size").onchange = () => {
-  preview.classList.toggle("minimum", get("size").value === "minimum");
-  get("after").querySelector(".actions b").textContent = get("size").value === "minimum" ? "1000" : "3";
+  preview.className = `window ${get("size").value}`;
+  get("after").querySelector(".actions b").textContent = get("size").value === "normal" ? "3" : "1000";
   preview.scrollTop = 0;
   preview.parentElement.scrollLeft = 0;
 };
