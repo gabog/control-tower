@@ -1480,12 +1480,18 @@ import { missingSoundLabel } from "./sound-choice.js";
   }
   async function loadSounds(action) {
     try {
-      const {choices,note} = await post("sounds");
+      const { choices, savedChoices, note } = await post("sounds");
       for (const key of ["needsSound","finishedSound"]) {
         const selected = state.board?.preferences?.[key], values = choices.filter(c => !["custom","pick"].includes(c.value));
         if (selected === "custom") values.push({value:"custom",label:"Selected sound file"});
-        else if (selected && !values.some(c => c.value === selected)) values.push({ value: selected, label: missingSoundLabel(selected) });
-        $(key).replaceChildren(...values.map(c => element("option",{value:c.value},c.label)), element("option",{value:"pick"},"Choose a sound file…"));
+        else if (selected) {
+          const saved = savedChoices?.[key], current = saved?.value === selected ? saved : null;
+          const index = values.findIndex(c => c.value === selected);
+          if (index < 0) values.push({ value: selected, label: current?.label ?? missingSoundLabel(selected), hidden: Boolean(current?.installedValue) });
+          else if (current) values[index] = { value: selected, label: current.label };
+        }
+        $(key).replaceChildren(...values.map(c => element("option",{value:c.value, hidden:c.hidden, disabled:c.hidden},c.label)),
+          element("option",{value:"pick"},"Choose a sound file…"));
         selectSound($(key), selected);
       }
       soundNote(action, note || "A missing sound uses a Windows sound instead.");

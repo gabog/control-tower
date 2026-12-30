@@ -107,7 +107,7 @@ Alerts and sounds offers 1, 3, 7 or 30 days of read notifications, defaulting to
 
 Keep the two Play buttons independent. The line below them reports the latest action: opening Settings, choosing a sound or pressing Play. If an earlier request for sound choices finishes after Play, update both lists but keep the Play result. If that request fails, keep the result too. Reopening Settings or choosing a sound can show a new list notice.
 
-For an unavailable installed sound, show its file name followed by **(missing)** in the list and tooltip. If Windows can use the file after its name changed case, show the installed name without changing the saved selection. Keep the Windows default sound behavior. A custom file stays **Selected sound file**, even if it is missing.
+For a saved installed sound that is no longer usable, show its file name followed by **(missing)** in the list and tooltip. If Windows can use the file after its name changed case, show the installed name without changing the saved selection. Keep the installed file available as a new choice in both menus. Only the menu that saved the old choice keeps it selected, without offering it as a second choice. Keep the Windows default sound behavior. A custom file stays **Selected sound file**, even if it is missing.
 
 **Reason:** Reading installed sounds can take longer than a preview. A late notice used to hide whether the sound played, no sound was selected or playback failed.
 
@@ -116,6 +116,10 @@ The sample shows the same line at five different times, not five lines at once.
 ![Alerts and sounds in Light, Dark and Cool Breeze, with list notices, no sound, playback failure and success](assets/sound-preview.png)
 
 ### Review record
+
+**30 December 2026, restored sound choices.** The proposed critique scored 34/40 and the finished critique scored 39/40. Neither found a blocker. The native field still clips a long label; its existing tooltip shows the full name. The detector found only the three approved pinned-card borders.
+
+In the Windows app, keyboard selection saved the installed file from either menu in Light, Dark and Cool Breeze without changing the other menu's older saved choice. Only one selectable copy of the restored file appeared in each menu.
 
 **30 December 2026, [approved mockup audit](https://github.com/gabog/control-tower/issues/15).** In the proposed review, reviewer A scored the corrections 34/40 and found that the short prompt could still clip in All text. The layout now leaves room for the whole prompt with both marks, including with focus, without shrinking the targets. Reviewer B found no warning against the proposed corrections.
 

@@ -54,7 +54,7 @@ async function regularAudio(path, checkDrive, bytes = false) {
     } finally { await file.close(); }
 }
 
-/** Lists installed sound names. Only the native file chooser can supply a custom path. */
+/** Lists installed sounds and labels saved choices separately. Only the native file chooser can supply a custom path. */
 export function createSounds(dataDir, env = process.env, checkDrive = localDrive) {
     const roots = { copilot: env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Programs", "GitHub Copilot", "sounds"),
         windows: env.SystemRoot && join(env.SystemRoot, "Media") };
@@ -70,14 +70,13 @@ export function createSounds(dataDir, env = process.env, checkDrive = localDrive
     }
     return {
         async list(prefs) {
-            const choices = [{ value: "none", label: "None" }], notes = [];
+            const choices = [{ value: "none", label: "None" }], savedChoices = {}, notes = [];
             for (const [source, dir] of Object.entries(roots)) {
                 try { await directPath(dir, checkDrive); } catch { continue; }
                 const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
                 for (const name of entries.filter(e => e.isFile() && soundFileName.test(e.name)).map(e => e.name).sort())
                     choices.push({ value: `${source}:${name}`, label: installedLabel(source, name) });
             }
-            const installed = [...choices];
             for (const key of keys) {
                 const value = prefs[key];
                 if (!value || value === "none") continue;
@@ -87,17 +86,13 @@ export function createSounds(dataDir, env = process.env, checkDrive = localDrive
                     await regularAudio(selected, checkDrive);
                     path = selected;
                 } catch { notes.push(`${key === "needsSound" ? "Needs you" : "Finished"}: the sound is unavailable. Windows will play its default sound.`); }
-                let index = choices.findIndex(c => c.value === value);
-                if (path && index >= 0) continue;
-                const match = path && installed.find(c => same(c.value, String(value)));
-                if (match && !keys.some(k => prefs[k] === match.value)) index = choices.indexOf(match);
+                if (path && choices.some(c => c.value === value)) continue;
+                const match = path && choices.find(c => same(c.value, String(value)));
                 const label = value === "custom" ? "Custom file" : !path ? missingSoundLabel(value) :
                     match?.label ?? installedLabel(String(value).split(":")[0], basename(path));
-                const choice = { value, label };
-                if (index >= 0) choices[index] = choice;
-                else choices.push(choice);
+                savedChoices[key] = match ? { value, label, installedValue: match.value } : { value, label };
             }
-            return { choices, note: notes.join(" ") || "If a sound is unavailable, Windows plays its default sound." };
+            return { choices, savedChoices, note: notes.join(" ") || "If a sound is unavailable, Windows plays its default sound." };
         },
         async pick(key, choose) {
             const target = record(key), path = await choose();
