@@ -27,7 +27,7 @@ test("only the private address serves the operating board", async t => {
     assert.equal(updates.status, 200);
     assert.match(updates.headers.get("content-type"), /text\/javascript/);
     assert.equal((await fetch(url + "command-search.js")).status, 200, "Board updates can load the public command search locations");
-    for (const file of ["timing-rows.js", "settings.css", "settings.js", "troubleshooting.js", "problem-record.js", "start-board.js"])
+    for (const file of ["timing-rows.js", "settings.css", "settings.js", "troubleshooting.js", "problem-record.js", "start-board.js", "sound-choice.js"])
         assert.equal((await fetch(url + file)).status, 200, `Settings can load ${file}`);
 });
 test("problem reports accept reduced board errors only from this window and keep filesystem failures private", async t => {

@@ -234,6 +234,59 @@ async function searchChecks(page, out, records, report, { pinnedMatch = false } 
   report.checks.push({ label: "Title, card field, two historical messages, timestamps, three filters, shortcuts, menus and Go to a session", ok: true });
 }
 
+async function compactHeaderChecks(page, session, report) {
+  const { caption, unread } = await page.evaluate(() => ({
+    caption: innerWidth - navigator.windowControlsOverlay.getTitlebarAreaRect().right,
+    unread: document.getElementById("unread").textContent,
+  }));
+  check(caption > 0, "The Windows caption buttons did not reserve title-bar space");
+  const selectScope = scope => page.evaluate(scope => {
+    const menu = document.getElementById("scope-options");
+    if (!menu.matches(":popover-open")) document.getElementById("scope").click();
+    menu.querySelector(`[data-cmd=${scope}]`).click();
+  }, scope);
+  try {
+    for (const width of [450, 480, 559, 560, 561, 761]) {
+      await session.send("Emulation.setDeviceMetricsOverride", { width, height: 420, deviceScaleFactor: 1, mobile: false });
+      await page.evaluate(({ width, caption }) => {
+        document.querySelector(".topbar").style.setProperty("--titlebar-width", `${width - caption}px`);
+      }, { width, caption });
+      for (const scope of ["find-titles", "find-all"]) {
+        await selectScope(scope);
+        const layout = await page.evaluate(({ width, caption, scope }) => {
+          const field = document.getElementById("search"), measure = document.createElement("canvas").getContext("2d");
+          measure.font = getComputedStyle(field).font;
+          const marks = ["unread", "attention-mark"].map(id => document.getElementById(id));
+          marks[0].textContent = "1000";
+          const actions = document.querySelectorAll(".top-actions > button");
+          return innerWidth === width && (width >= 560 || field.placeholder === "Find\u2026") &&
+            field.clientWidth >= measure.measureText("Find\u2026").width &&
+            field.getAttribute("aria-label") === (scope === "find-all" ? "Search all available text" : "Find session titles") &&
+            marks.every(mark => mark.getClientRects().length) &&
+            [...actions].every(button => button.getBoundingClientRect().right <= width - caption);
+        }, { width, caption, scope });
+        check(layout, `Search or a title-bar action was clipped at ${width}px in ${scope}`);
+      }
+      const tower = page.locator("#tower-mark");
+      check(await tower.isVisible() === (width >= 560), `The tower visibility was wrong at ${width}px`);
+      if (width === 560) {
+        await page.locator("#connection").focus();
+        await page.keyboard.press("Shift+Tab");
+        check(await tower.evaluate(node => node === document.activeElement) &&
+          (await page.locator("#board-tooltip").innerText()).includes("Version "), "The 560px tower could not be reached by keyboard");
+      }
+    }
+    report.checks.push({ label: "Both search scopes and notification marks fit around the Windows title-bar buttons; the tower is keyboard reachable at 560px", ok: true });
+  } finally {
+    await selectScope("find-titles");
+    await page.evaluate(unread => {
+      document.querySelector(".topbar").style.removeProperty("--titlebar-width");
+      document.getElementById("unread").textContent = unread;
+    }, unread);
+    await session.send("Emulation.clearDeviceMetricsOverride");
+  }
+}
+
 async function releaseChecks(page, root, out, records, report, extra = []) {
   const loc = selector => page.locator(selector), click = selector => loc(selector).click();
   const wait = predicate => page.waitForFunction(predicate);
@@ -896,14 +949,15 @@ async function run(mode, root, out) {
     if (mode === "verify") {
       stage = "board verification";
       check(process.env.PILOT_FAIL_CHECK !== "1", "Intentional verification failure");
-      // Match the blank window's requested outer size for the idle comparison.
       const session = await page.context().newCDPSession(page);
       try {
-        const { windowId } = await session.send("Browser.getWindowForTarget");
-        await session.send("Browser.setWindowBounds", { windowId, bounds: { width: 1280, height: 840 } });
-        report.matchedSizeRequested = true;
-      } catch {
-        report.matchedSizeRequested = false;
+        await compactHeaderChecks(page, session, report);
+        // Match the blank window's requested outer size for the idle comparison.
+        try {
+          const { windowId } = await session.send("Browser.getWindowForTarget");
+          await session.send("Browser.setWindowBounds", { windowId, bounds: { width: 1280, height: 840 } });
+          report.matchedSizeRequested = true;
+        } catch { report.matchedSizeRequested = false; }
       } finally { await session.detach(); }
     }
     const errors = [];

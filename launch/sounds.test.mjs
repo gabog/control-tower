@@ -67,6 +67,20 @@ test("installed and picked sounds stay private, play once, and disclose missing 
     assert.equal(played.at(-1), "decode fallback");
 });
 
+test("missing sounds keep the saved value but display only a safe name", async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, {}, fixedDrive);
+    for (const [source, value, label] of [
+        ["Windows", "windows:Workshop.wav", "Workshop.wav (missing)"],
+        ["Copilot", "copilot:Workshop chime.mp3", "Workshop chime.mp3 (missing)"],
+        ["invalid path", "windows:..\\private.ogg", "Sound unavailable"],
+        ["invalid value", 42, "Sound unavailable"],
+    ]) await t.test(source, async () => {
+        const result = await sounds.list({ needsSound: value });
+        assert.deepEqual(result.choices.find(choice => choice.value === value), { value, label });
+        assert.match(result.note, /Windows will play its default sound/);
+    });
+});
+
 test("picker rejects remote, disguised and oversized files without replacing a previous choice", async t => {
     const root = await nativeFixture(t), sounds = createSounds(root, {}, fixedDrive), good = join(root, "valid.ogg"), bad = join(root, "bad.wav");
     await writeFile(good, "OggS"); await writeFile(bad, "not a wave");

@@ -132,8 +132,19 @@ kbd { font:11px "Segoe UI",sans-serif; border:1px solid var(--border); border-ra
 @container (max-width:560px) {
   .bar { gap:6px }
   .bar .live { width:148px; flex:none; gap:5px; padding-inline:7px }
-  .tower,.find { display:none }
+  .find { display:none }
   .bar .actions { gap:3px }
+}
+@container (width < 560px) {
+  .tower { display:none }
+  #after .bar { gap:3px; padding:0 142px 0 5px }
+  #after .live { width:34px; gap:2px; padding-inline:2px; justify-content:center }
+  #after .live .live-label { display:none }
+  #after .field { gap:3px; padding-inline:4px 2px }
+  #after .field b { gap:2px; padding-left:4px }
+  #after .actions > span:not(.box) { width:auto; gap:3px; padding-inline:3px }
+  #after .actions b:first-of-type { width:auto; min-width:18px; padding-inline:6px; border-radius:999px }
+  #after .actions b:last-child { width:16px }
 }
 
 </style>
@@ -165,7 +176,7 @@ kbd { font:11px "Segoe UI",sans-serif; border:1px solid var(--border); border-ra
   <section id="after" class="sample after"><h3>After</h3>
 <div class="bar">
   <svg class="tower" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 9 13-5 13 5-4 9H7zM3 9l13 4 13-4M16 13v5m-6-7 2 7m10-7-2 7M12 18l-2 10h12l-2-10M8 28h16"/></svg>
-  <span class="live"><i></i>Live<svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>
+  <span class="live" title="Live: Open Board updates"><i></i><span class="live-label">Live</span><svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>
   <div class="field"><svg class="find" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0z"/></svg><input type="search"><kbd>Ctrl F</kbd><b><span></span><svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></b></div>
   <span class="wide"><svg class="goto" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v5a3 3 0 0 0 3 3h14m-6-6 6 6-6 6"/></svg>Go to</span><span class="wide"><svg class="refresh" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v5h-5m5 0a8 8 0 1 0-1 7"/></svg>Refresh</span>
   <span class="actions"><span class="box extra"><svg class="more" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h1m6.5 0h1m6.5 0h1"/></svg></span><span><svg class="bell" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16h14l-2-3V9a5 5 0 0 0-10 0v4zM10 19a2 2 0 0 0 4 0M12 2v2"/></svg><b>3</b><b>!</b></span><span class="box"><svg class="gear" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m10 3-.5 2-2 .9-1.9-.6-2 3.4 1.5 1.4v2.6L3.6 14l2 3.5 2-.6 2 .9.4 2.2h4l.5-2.2 2-.9 2 .6 2-3.5-1.6-1.3v-2.6l1.5-1.4-2-3.4-1.9.6-2-.9L14 3zm5 8.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg></span></span>
@@ -175,7 +186,7 @@ kbd { font:11px "Segoe UI",sans-serif; border:1px solid var(--border); border-ra
 </div>
 </div>
 <h2 id="rules">Display rules</h2>
-<p>The full accessible names stay “Find session titles” and “Search all available text”. The Filters panel still opens below its button, over the cards, with the result count visible.</p>
+<p>The full accessible names stay “Find session titles” and “Search all available text”. The gap at the right of the smallest After example is reserved for the Windows buttons. The status symbol and arrow stay available, with the full status available on hover or keyboard focus in the app. Keep both notification marks and the full Find prompt visible. The Filters panel still opens below its button, over the cards, with the result count visible.</p>
 </main>
 <script>
 const get = id => document.getElementById(id);
@@ -189,6 +200,7 @@ for (const heading of document.querySelectorAll("main > h2")) {
 get("theme").onchange = () => document.documentElement.dataset.theme = get("theme").value;
 get("size").onchange = () => {
   preview.classList.toggle("minimum", get("size").value === "minimum");
+  get("after").querySelector(".actions b").textContent = get("size").value === "minimum" ? "1000" : "3";
   preview.scrollTop = 0;
   preview.parentElement.scrollLeft = 0;
 };

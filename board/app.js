@@ -5,6 +5,7 @@ import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, u
 import { anchorShift, headingOffset, readingOrder } from "./scroll-anchor.js";
 import { createRendererOps, performanceView } from "./performance-view.js";
 import { setupSettings } from "./settings.js";
+import { missingSoundLabel } from "./sound-choice.js";
 
 // Measure drawing, update and input acknowledgement, long tasks and search here only while recording is on, and fill
 // About > Performance on this computer. No idle frame loop, hidden drawing or board republish for samples. See docs/ux/performance.md.
@@ -1482,7 +1483,7 @@ import { setupSettings } from "./settings.js";
       for (const key of ["needsSound","finishedSound"]) {
         const selected = state.board?.preferences?.[key], values = choices.filter(c => !["custom","pick"].includes(c.value));
         if (selected === "custom") values.push({value:"custom",label:"Selected sound file"});
-        else if (selected && !values.some(c => c.value === selected)) values.push({value:selected,label:`${selected} (missing)`});
+        else if (selected && !values.some(c => c.value === selected)) values.push({ value: selected, label: missingSoundLabel(selected) });
         $(key).replaceChildren(...values.map(c => element("option",{value:c.value},c.label)), element("option",{value:"pick"},"Choose a sound file…"));
         selectSound($(key), selected);
       }
