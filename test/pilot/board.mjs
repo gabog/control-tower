@@ -235,10 +235,11 @@ async function searchChecks(page, out, records, report, { pinnedMatch = false } 
 }
 
 async function compactHeaderChecks(page, session, report) {
-  const { caption, unread } = await page.evaluate(() => ({
-    caption: innerWidth - navigator.windowControlsOverlay.getTitlebarAreaRect().right,
-    unread: document.getElementById("unread").textContent,
-  }));
+  const { caption, unread } = await page.evaluate(() => {
+    const overlay = navigator.windowControlsOverlay;
+    const area = overlay?.visible ? overlay.getTitlebarAreaRect() : null;
+    return { caption: area?.width > 0 ? innerWidth - area.right : 0, unread: document.getElementById("unread").textContent };
+  });
   check(caption > 0, "The Windows caption buttons did not reserve title-bar space");
   const selectScope = scope => page.evaluate(scope => {
     const menu = document.getElementById("scope-options");
@@ -267,6 +268,9 @@ async function compactHeaderChecks(page, session, report) {
         }, { width, caption, scope });
         check(layout, `Search or a title-bar action was clipped at ${width}px in ${scope}`);
       }
+      if (width === 450) check(await page.locator("#connection").evaluate(button =>
+        button.querySelector("#updates-label").getClientRects().length > 0 ||
+        button.querySelector(".chevron")?.getBoundingClientRect().width === 12), "Compact Board updates arrow is not 12px");
       const tower = page.locator("#tower-mark");
       check(await tower.isVisible() === (width >= 560), `The tower visibility was wrong at ${width}px`);
       if (width === 560) {
@@ -282,6 +286,7 @@ async function compactHeaderChecks(page, session, report) {
     await page.evaluate(unread => {
       document.querySelector(".topbar").style.removeProperty("--titlebar-width");
       document.getElementById("unread").textContent = unread;
+      document.activeElement?.blur();
     }, unread);
     await session.send("Emulation.clearDeviceMetricsOverride");
   }

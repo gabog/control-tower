@@ -19,7 +19,7 @@ python -B test\pilot\pilot.py compare --blank "$out\<blank-run>\measurement.json
 
 `ui` and `app` accept a packaged build using `--exe`, or an integrated Windows archive using `--zip`. The latter records the archive and application bundle SHA-256 hashes, launches the executable from a fresh extraction, and removes it after the run. Omit both options to launch the repository through its installed Electron. The blank run uses an Electron runtime executable, not the packaged application. For a short wiring check, use `app --seconds 3 --warmup 1`; the comparison refuses these short runs. Node test discovery does not start benchmarks.
 
-The `app` startup check measures the Windows title-bar reservation and checks both search scopes around the compact layout boundaries with the request mark and 1,000 unread shown. It also checks that the tower and version tooltip can be reached by keyboard at 560 pixels and disappear below that width.
+The `app` startup check requires a visible Windows title-bar overlay. It checks both search scopes around the compact layout boundaries with the request mark and 1,000 unread shown, checks the compact Board updates arrow, and verifies that the tower and version tooltip can be reached by keyboard at 560 pixels but not below. It clears focus before the idle measurement so the search caret does not blink during the sample.
 
 `search` runs only the search interactions on the same isolated fixture. It checks case-insensitive titles, older messages in two sessions, dated excerpts, card fields, combined filters, shortcut focus, scope controls and Go to a session. Its screenshots show generated text only.
 

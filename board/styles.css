@@ -336,7 +336,7 @@ kbd { flex: none; padding: 0 5px; border: 1px solid var(--border); border-bottom
 @container title-bar (width < 620px) and (width < calc(100vw - 32px)) {
   .connection { width: 34px; gap: 2px; padding-inline: 2px; justify-content: center; }
   #updates-label { display: none; }
-  .updates-arrow { width: 12px; margin-left: 0; }
+  .connection > .chevron { width: 12px; }
 }
 
 /* The board sits in a rounded panel inset from the window frame, as in Teams and the Copilot app, also when the window is maximized. */
