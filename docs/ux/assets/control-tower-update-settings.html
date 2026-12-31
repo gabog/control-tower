@@ -387,6 +387,7 @@ details > p { color:var(--secondary); font-size:13px; }
 #app-update-result .actions { margin-top:10px; }
 #app-update-result a { text-decoration:none; }
 #app-update-result a:hover { text-decoration:underline; text-underline-offset:3px; }
+#app-update-result a:any-link[aria-disabled=true] { color:var(--secondary); cursor:default; text-decoration:none; }
 #app-update-result .error { color:var(--failed); }
 #settings .action[aria-disabled=true] { color:var(--secondary); background:var(--fill); border-color:var(--edge); cursor:default; }
 @container detail (max-width:560px) {
@@ -594,13 +595,17 @@ details > p { color:var(--secondary); font-size:13px; }
   <label>Update state <select id="demo-update-state">
     <option value="idle">Before a check</option>
     <option value="checking">Checking</option>
+    <option value="quiet-checking">Quiet check with keyboard focus</option>
     <option value="current">Up to date</option>
     <option value="available" selected>Update available</option>
     <option value="downloading">Downloading</option>
     <option value="verifying">Verifying</option>
+    <option value="opening">Opening Setup</option>
+    <option value="saving">Saving ZIP</option>
     <option value="check-failed">Check failed</option>
     <option value="rate-limited">GitHub limiting requests</option>
     <option value="download-failed">Download failed</option>
+    <option value="save-failed">ZIP location failed</option>
     <option value="verify-failed">Verification failed</option>
     <option value="protection-failed">Download protection failed</option>
     <option value="unverified">No verified download</option>
@@ -1310,13 +1315,17 @@ new ResizeObserver(fit).observe($("stage"));
     idle: ["", ""],
     "status-failed": ["", ""],
     checking: ["Checking for updates...", ""],
+    "quiet-checking": ["Checking for updates...", ""],
     current: ["Control Tower is up to date.", "Last checked at 11:16 AM. Control Tower checks once a day and downloads only when you choose."],
     available: ["Version " + version + " preview is available.", ""],
     downloading: ["Downloading version " + version + "...", ""],
     verifying: ["Verifying the download...", ""],
+    opening: ["Opening Control Tower Setup...", "Windows may ask you to confirm. Cancel is no longer available here."],
+    saving: ["Saving the ZIP...", "The final save can't be canceled."],
     "check-failed": ["Couldn't check for updates.", "Check your internet connection and try again."],
     "rate-limited": ["Couldn't check for updates.", "GitHub is limiting requests. Try again later."],
     "download-failed": ["Couldn't download the update.", ""],
+    "save-failed": ["Couldn't save the ZIP.", "Choose a local folder you can write to, outside Copilot data, and a name ending in .zip."],
     "verify-failed": ["Couldn't verify the download.", "The file didn't match GitHub's published copy. Control Tower didn't open or save it."],
     "protection-failed": ["Couldn't prepare the download.", "Windows couldn't apply its download protection. Control Tower didn't open or save it."],
     unverified: ["Version " + version + " preview is available, but its download can't be verified.", "GitHub hasn't provided the information needed to check the file. Try again later."],
@@ -1326,11 +1335,12 @@ new ResizeObserver(fit).observe($("stage"));
   function show(state) {
     clearTimeout(pending);
     picker.value = state;
-    result.dataset.state = state === "status-failed" ? "idle" : state;
+    result.dataset.state = state === "status-failed" ? "idle" : state === "quiet-checking" ? "checking" : state;
     const focused = document.activeElement;
     const portable = kind.value === "portable";
+    const quiet = state === "quiet-checking";
     const downloading = state === "downloading" || state === "verifying";
-    const canDownload = ["available", "download-failed", "verify-failed", "protection-failed", "open-failed"].includes(state);
+    const canDownload = ["available", "download-failed", "save-failed", "verify-failed", "protection-failed", "open-failed"].includes(state);
     const canCheckAgain = ["check-failed", "rate-limited", "unverified"].includes(state);
     const [label, detail] = states[state];
     status.textContent = state === "opened" && portable ? "ZIP saved in the folder you chose." : label;
@@ -1344,24 +1354,31 @@ new ResizeObserver(fit).observe($("stage"));
           : state === "opened" && portable
             ? "Extract Control-Tower-" + version + "-Windows-x64.zip to a new folder. Choose Quit from Control Tower's icon beside the clock before opening the new copy."
             : detail;
-    check.setAttribute("aria-disabled", String(state === "checking" || downloading));
-    download.hidden = !canDownload;
-    cancel.hidden = !downloading;
-    retry.hidden = !canCheckAgain;
-    notes.hidden = !canDownload && !downloading && state !== "opened" && state !== "unverified";
+    check.setAttribute("aria-disabled", String(state === "checking" || quiet || state === "saving" || state === "opening" || downloading));
+    const showNotes = canDownload || downloading || state === "opened" || state === "unverified";
+    for (const [node, visible] of [[download, canDownload], [cancel, downloading], [retry, canCheckAgain], [notes, showNotes]]) {
+      node.hidden = !visible && !(quiet && focused === node);
+      node.setAttribute("aria-disabled", String(!visible));
+    }
     get("app-update-actions").hidden = download.hidden && cancel.hidden && retry.hidden && notes.hidden;
-    download.textContent = (portable ? "Download ZIP" : "Download and install") + (state === "available" ? "" : " again");
+    if (!quiet) download.textContent = state === "save-failed" ? "Choose another location" :
+      (portable ? "Download ZIP" : "Download and install") + (state === "available" ? "" : " again");
     notes.setAttribute("aria-label", "Release notes on GitHub for version " + version);
-    if (focused === download && download.hidden) (downloading ? cancel : status).focus({preventScroll:true});
-    if (focused === cancel && cancel.hidden) (canDownload ? download : status).focus({preventScroll:true});
-    if (focused === retry && retry.hidden) check.focus({preventScroll:true});
+    if (!quiet) {
+      if (focused === download && download.hidden) (downloading ? cancel : status).focus({preventScroll:true});
+      if (focused === cancel && cancel.hidden) (canDownload ? download : status).focus({preventScroll:true});
+      if (focused === retry && retry.hidden) check.focus({preventScroll:true});
+    }
   }
   function onPick() {
     const portable = kind.value === "portable";
-    picker.querySelector('[value="open-failed"]').hidden = portable;
-    const blockedState = portable && picker.value === "open-failed";
+    for (const option of ["opening", "open-failed"]) picker.querySelector(`[value="${option}"]`).hidden = portable;
+    for (const option of ["saving", "save-failed"]) picker.querySelector(`[value="${option}"]`).hidden = !portable;
+    const state = picker.value;
+    const blockedState = portable ? ["opening", "open-failed"].includes(state) : ["saving", "save-failed"].includes(state);
     if (get("about").hidden) document.querySelector('[data-category="about"]').click();
-    show(blockedState ? "available" : picker.value);
+    if (state === "quiet-checking") { show("available"); download.focus({preventScroll:true}); }
+    show(blockedState ? "available" : state);
     get("about").scrollTop = 0;
   }
   picker.addEventListener("change", onPick);
@@ -1379,12 +1396,19 @@ new ResizeObserver(fit).observe($("stage"));
     show("downloading");
     pending = setTimeout(() => {
       show("verifying");
-      pending = setTimeout(() => show("opened"), 700);
+      pending = setTimeout(() => {
+        show(kind.value === "portable" ? "saving" : "opening");
+        pending = setTimeout(() => show("opened"), 700);
+      }, 700);
     }, 850);
   });
   cancel.addEventListener("click", () => show("available"));
+  for (const node of [download, retry, notes]) node.addEventListener("blur", () => {
+    if (picker.value === "quiet-checking") queueMicrotask(() => { if (picker.value === "quiet-checking") show("quiet-checking"); });
+  });
   notes.addEventListener("click", event => {
     event.preventDefault();
+    if (notes.getAttribute("aria-disabled") === "true") return;
     sampleNote.setAttribute("data-notice", "");
     sampleNote.textContent = "The app will open the release notes on GitHub. This is a mockup.";
   });

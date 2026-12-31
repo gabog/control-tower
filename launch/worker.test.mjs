@@ -68,7 +68,7 @@ test("the worker serves the board, asks the main process to copy, passes on a re
     assert.deepEqual([response.status, (await response.json()).error], [400, "The clipboard is busy."]);
 
     const checking = post("api/app-update/check", {}), check = await next("appUpdate");
-    assert.deepEqual(check, { type: "appUpdate", id: check.id, action: "check", version: undefined });
+    assert.deepEqual(check, { type: "appUpdate", id: check.id, action: "check" });
     const updateStatus = { supported: true, state: "checking" };
     worker.postMessage({ type: "reply", id: check.id, value: updateStatus });
     assert.deepEqual(await (await checking).json(), updateStatus);

@@ -1,5 +1,5 @@
-const busyStates = new Set(["checking", "downloading", "verifying"]);
-const downloadStates = new Set(["available", "download-failed", "verify-failed", "open-failed"]);
+const busyStates = new Set(["checking", "downloading", "verifying", "saving", "opening"]);
+const downloadStates = new Set(["available", "download-failed", "save-failed", "verify-failed", "open-failed"]);
 
 /** Describes the current update state without exposing a download URL or local path. */
 export function appUpdatePresentation(info, formatTime = time => new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) {
@@ -13,8 +13,11 @@ export function appUpdatePresentation(info, formatTime = time => new Date(time).
             "Setup can close and reopen Control Tower. It keeps your settings."],
         downloading: [`Downloading version ${version}...`, "Keep About open to finish this download."],
         verifying: ["Verifying the download...", "Keep About open to finish this download."],
+        opening: ["Opening Control Tower Setup...", "Windows may ask you to confirm. Cancel is no longer available here."],
+        saving: ["Saving the ZIP...", "The final save can't be canceled."],
         "check-failed": ["Couldn't check for updates.", rateLimited ? "GitHub is limiting requests. Try again later." : "Check your internet connection and try again."],
         "download-failed": ["Couldn't download the update.", portable ? "No ZIP was saved." : "Nothing was installed."],
+        "save-failed": ["Couldn't save the ZIP.", "Choose a local folder you can write to, outside Copilot data, and a name ending in .zip."],
         "verify-failed": protectionFailed ? ["Couldn't prepare the download.", "Windows couldn't apply its download protection. Control Tower didn't open or save it."] :
             ["Couldn't verify the download.", "The file didn't match GitHub's published copy. Control Tower didn't open or save it."],
         unverified: [`${label} is available, but its download can't be verified.`, "GitHub hasn't provided the information needed to check the file. Try again later."],
@@ -27,7 +30,8 @@ export function appUpdatePresentation(info, formatTime = time => new Date(time).
     return { title, detail, busy: busyStates.has(state), canDownload, canCancel, canCheckAgain: state === "check-failed" || state === "unverified",
         notes: Boolean(offer && (canDownload || canCancel || state === "opened" || state === "unverified")),
         error: state.endsWith("-failed") || state === "unverified",
-        downloadLabel: (portable ? "Download ZIP" : "Download and install") + (state === "available" ? "" : " again") };
+        downloadLabel: state === "save-failed" ? "Choose another location" :
+            (portable ? "Download ZIP" : "Download and install") + (state === "available" ? "" : " again") };
 }
 
 /** Connects About's update controls to the main process through the private window server. */
@@ -36,8 +40,9 @@ export function setupAppUpdateView(post, onSupport = () => {}) {
     const check = get("app-update-check"), result = get("app-update-result"), status = get("app-update-status"), detail = get("app-update-detail");
     const download = get("app-update-download"), cancel = get("app-update-cancel"), retry = get("app-update-retry"), notes = get("app-update-notes");
     const actions = get("app-update-actions"), about = get("about"), feedback = get("app-update-feedback");
-    let active = false, info, starting = false, needsCancel = false, failedAction;
+    let active = false, info, starting, failedAction;
     function text(node, value) { if (node.textContent !== value) node.textContent = value; }
+    const disabled = node => node.getAttribute("aria-disabled") === "true";
     function paint(next) {
         if (!next || typeof next.supported !== "boolean" || (next.supported && typeof next.state !== "string")) throw new Error("Unreadable app update status.");
         if (next.supported && next.revision < (info?.revision ?? 0)) return;
@@ -47,54 +52,68 @@ export function setupAppUpdateView(post, onSupport = () => {}) {
         result.hidden = !info.supported;
         if (supportChanged) onSupport();
         if (!info.supported) return;
-        const view = appUpdatePresentation(info), focused = document.activeElement;
+        const view = appUpdatePresentation(info), focused = document.activeElement, quiet = info.backgroundCheck;
         result.dataset.state = info.state;
         text(status, view.title); text(detail, view.detail);
         status.classList.toggle("error", view.error);
         check.setAttribute("aria-disabled", String(view.busy));
-        download.hidden = !view.canDownload; cancel.hidden = !view.canCancel; retry.hidden = !view.canCheckAgain; notes.hidden = !view.notes;
+        for (const [node, visible] of [[download, view.canDownload], [cancel, view.canCancel], [retry, view.canCheckAgain], [notes, view.notes]]) {
+            const keepFocus = active && quiet && focused === node;
+            node.hidden = !visible && !keepFocus;
+            node.setAttribute("aria-disabled", String(!visible));
+        }
         actions.hidden = download.hidden && cancel.hidden && retry.hidden && notes.hidden;
-        text(download, view.downloadLabel);
-        notes.setAttribute("aria-label", `Release notes on GitHub for version ${info.offer?.version ?? ""}`);
-        if (!active) return;
+        if (view.canDownload) text(download, view.downloadLabel);
+        if (view.notes) notes.setAttribute("aria-label", `Release notes on GitHub for version ${info.offer.version}`);
+        if (!active || quiet) return;
         if (focused === download && download.hidden) (view.canCancel ? cancel : status).focus({ preventScroll: true });
         if (focused === cancel && cancel.hidden) (view.canDownload ? download : status).focus({ preventScroll: true });
         if (focused === retry && retry.hidden) check.focus({ preventScroll: true });
     }
-    async function send(action, button) {
-        const version = info?.offer?.version;
+    async function send(action, body = {}, button) {
         if (button) { failedAction = undefined; text(feedback, ""); }
         try {
-            paint(await post(`app-update/${action}`, action === "notes" || action === "download" ? { version } : {}));
+            const signal = action === "download" ? AbortSignal.timeout(10000) : undefined;
+            paint(await post(`app-update/${action}`, body, signal));
             if (failedAction === action) { failedAction = undefined; text(feedback, ""); }
+            return true;
         } catch {
             if (!info && active && /win/i.test(navigator.userAgentData?.platform || navigator.platform)) {
                 check.hidden = result.hidden = false;
                 onSupport();
             }
             const message = action === "notes" ? "Couldn't open release notes on GitHub." :
-                action === "cancel" ? "Couldn't stop the download." : "Couldn't read the update status. Try again.";
+                action === "cancel" ? "Couldn't stop the download." : action === "download" ? "Couldn't start the download. Try again." :
+                    "Couldn't read the update status. Try again.";
             failedAction = action;
             text(feedback, message);
+            return false;
         }
     }
-    function checkNow() {
-        if (check.getAttribute("aria-disabled") === "true") return;
+    function stopDownload(revision, button) {
+        if (Number.isSafeInteger(revision)) void send("cancel", { revision }, button);
+    }
+    function checkNow(button) {
+        if (disabled(check) || disabled(button)) return;
         about.scrollTop = 0;
-        void send("check", check);
+        void send("check", {}, button);
     }
-    check.onclick = retry.onclick = checkNow;
+    check.onclick = () => checkNow(check);
+    retry.onclick = () => checkNow(retry);
     download.onclick = async () => {
-        if (starting || !active) return;
-        starting = true;
-        try { await send("download", download); }
-        finally {
-            starting = false;
-            if (needsCancel) { needsCancel = false; void send("cancel"); }
-        }
+        if (starting || !active || disabled(download) || !info?.offer) return;
+        const { revision, offer: { version } } = info, request = { revision, cancelled: false };
+        starting = request;
+        const answered = await send("download", { version, revision }, download);
+        starting = undefined;
+        if (request.cancelled || !answered) stopDownload(revision);
     };
-    cancel.onclick = () => void send("cancel", cancel);
-    notes.onclick = event => { event.preventDefault(); void send("notes", notes); };
+    cancel.onclick = () => { if (!disabled(cancel)) stopDownload(info?.transferRevision, cancel); };
+    notes.onclick = event => {
+        event.preventDefault();
+        if (!disabled(notes) && info?.offer) void send("notes", { version: info.offer.version }, notes);
+    };
+    for (const node of [download, retry, notes]) node.onblur = () => queueMicrotask(() => { if (info?.backgroundCheck) paint(info); });
     return {
         check,
         prime() { if (!info) void send("status"); },
@@ -103,8 +122,10 @@ export function setupAppUpdateView(post, onSupport = () => {}) {
             if (visible === active) return;
             active = visible;
             if (active) void send("status");
-            else if (starting) needsCancel = true;
-            else if (info?.state === "downloading" || info?.state === "verifying") void send("cancel");
+            else if (starting) {
+                starting.cancelled = true;
+                stopDownload(starting.revision);
+            } else if (info?.state === "downloading" || info?.state === "verifying") stopDownload(info.transferRevision);
         },
     };
 }

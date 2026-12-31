@@ -1,6 +1,6 @@
 # Manual Windows window benchmark
 
-This pilot creates 224 synthetic local histories, two synthetic Copilot CLI sessions, one session folder that neither the Copilot app nor the Copilot CLI claims (the board must never show it), and a small synthetic desktop database. One desktop database record is deliberately listed twice. It starts Electron with fresh data folders for every run. Do not point it at an existing profile. It does not install dependencies, change machine settings, run a browser download, or open any external destination.
+This pilot creates 224 synthetic local histories, two synthetic Copilot CLI sessions, one session folder that neither the Copilot app nor the Copilot CLI claims (the board must never show it), and a small synthetic desktop database. One desktop database record is deliberately listed twice. It starts Electron with fresh data folders for every run and sets `CONTROL_TOWER_DISABLE_UPDATES=1`, so packaged copies make no app update requests. Do not point it at an existing profile. It does not install dependencies, change machine settings, run a browser download, or open any external destination.
 
 Use an interactive Windows desktop, Python 3.11 or later with its standard library, the repository's Node, Electron and `playwright-core`. Run one window benchmark at a time; keep the visible window uncovered, and keep the same display and power settings for both CPU runs.
 

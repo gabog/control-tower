@@ -133,10 +133,12 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
             if (route.startsWith("api/app-update/")) {
                 if (!appUpdate) return json(404, { error: "Not found." });
                 const action = route.slice("api/app-update/".length), needsVersion = action === "download" || action === "notes";
-                if (!updateActions.has(action) || Object.keys(input).length !== Number(needsVersion) ||
-                    (needsVersion && (typeof input.version !== "string" || !/^\d{1,15}\.\d{1,15}\.\d{1,15}$/.test(input.version))))
+                const needsRevision = action === "download" || action === "cancel";
+                if (!updateActions.has(action) || Object.keys(input).length !== Number(needsVersion) + Number(needsRevision) ||
+                    (needsVersion && (typeof input.version !== "string" || !/^\d{1,15}\.\d{1,15}\.\d{1,15}$/.test(input.version))) ||
+                    (needsRevision && (!Number.isSafeInteger(input.revision) || input.revision <= 0)))
                     return json(400, { error: "Invalid app update request." });
-                try { return json(200, await appUpdate(action, input.version)); }
+                try { return json(200, await appUpdate(action, input)); }
                 catch { return json(400, { error: "The app update request failed." }); }
             }
             if (route.startsWith("api/performance/")) {

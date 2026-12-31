@@ -13,22 +13,34 @@ export const appId = "io.github.gabog.controltower";
 export const installerGuid = "6a7e2d6a-bf64-5140-9e87-7d7d3b01fd73";
 
 const execute = promisify(execFile);
-const installKey = `HKCU\\Software\\${installerGuid}`;
+const installKey = `Software\\${installerGuid}`;
 const assetHosts = new Set(["release-assets.githubusercontent.com", "objects.githubusercontent.com"]);
 const setupName = /^Control-Tower-\d+\.\d+\.\d+-Windows-(?:x64|arm64)-Setup\.exe$/;
 const held = new Set(["EACCES", "EBUSY", "EPERM"]);
 
 /** Returns installed only when the current executable is in the existing per-user Setup registration. */
-export async function windowsCopyKind(executable, { run = execute, physical = realpath, warn = console.warn } = {}) {
-    let stdout;
-    try { ({ stdout } = await run("reg.exe", ["query", installKey, "/v", "InstallLocation", "/reg:64"], { windowsHide: true, timeout: 5000 })); }
-    catch (error) {
-        // reg.exe exits with 1 when no entry is registered. Without proof never offer Setup.
-        if (error.code !== 1) warn("Control Tower could not read the Windows Setup registration.");
+export async function windowsCopyKind(executable, { run = execute, physical = realpath, warn = console.warn, systemRoot = process.env.SystemRoot } = {}) {
+    let installed;
+    try {
+        if (!/^[A-Z]:\\/i.test(systemRoot ?? "")) throw new Error("Windows system folder is missing.");
+        const program = win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        const script = `$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+$root=[Microsoft.Win32.RegistryKey]::OpenBaseKey('CurrentUser','Registry64')
+$key=$root.OpenSubKey('${installKey}')
+if ($null -ne $key) {
+    $value=$key.GetValue('InstallLocation', $null, 'DoNotExpandEnvironmentNames')
+    if ($value -is [string]) { [Console]::Write($value) }
+}`;
+        const { stdout } = await run(program, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            { encoding: "utf8", windowsHide: true, timeout: 8000, maxBuffer: 32768 });
+        installed = stdout;
+    } catch {
+        warn("Control Tower could not read the Windows Setup registration.");
         return "portable";
     }
-    const installed = /^\s*InstallLocation\s+REG_SZ\s+([A-Z]:\\[^\r\n]+)\s*$/im.exec(stdout)?.[1]?.trimEnd();
-    if (!installed) { warn("Control Tower could not confirm the registered Setup location."); return "portable"; }
+    if (!installed) return "portable";
+    if (!/^[A-Z]:\\[^\r\n\0]+$/i.test(installed)) { warn("Control Tower could not confirm the registered Setup location."); return "portable"; }
     try {
         const [registered, running] = await Promise.all([physical(installed), physical(executable)]);
         return win32.dirname(running).toLowerCase() === registered.toLowerCase() &&
@@ -79,14 +91,13 @@ export function markInternetDownload(file) {
     return writeFile(`${file}:Zone.Identifier`, "[ZoneTransfer]\r\nZoneId=3\r\n", { flag: "wx" });
 }
 
-async function saveZip(staged, destination, signal, move) {
+async function saveZip(staged, destination, move) {
     // Windows may briefly hold either file for scanning. Leave the existing ZIP in place until the rename succeeds.
     for (let attempt = 0; ; attempt++) {
-        signal.throwIfAborted();
         try { await move(staged, destination); return; }
         catch (error) {
             if (attempt === 10 || !held.has(error.code)) throw error;
-            await delay(200, undefined, { signal });
+            await delay(200);
         }
     }
 }
@@ -95,13 +106,19 @@ async function saveZip(staged, destination, signal, move) {
 export async function installOrSaveUpdate({ kind, offer, signal, verifying, commit, directory, chooseZip, openSetup,
     download = saveVerifiedDownload, mark = markInternetDownload, validateFolder = separateStorageFolders, move = rename, warn = console.warn }) {
     const portable = kind === "portable";
-    const destination = portable ? await chooseZip(offer.name) : null;
+    let destination;
+    if (portable) {
+        try { destination = await chooseZip(offer.name); }
+        catch { throw failed("UPDATE_SAVE"); }
+    }
     if (portable && !destination) return null;
     signal.throwIfAborted();
     if (portable) {
         const name = win32.basename(destination);
         if (win32.extname(name).toLowerCase() !== ".zip" || /[<>:"|?*\x00-\x1f]/.test(name)) throw failed("UPDATE_SAVE");
-        await validateFolder(dirname(destination));
+        try { await validateFolder(dirname(destination)); }
+        catch { throw failed("UPDATE_SAVE"); }
+        signal.throwIfAborted();
     }
     const hold = portable ? null : await mkdtemp(join(directory, "setup-"));
     const staged = portable ? `${destination}.${randomUUID()}.part` : join(hold, offer.name);
@@ -110,12 +127,12 @@ export async function installOrSaveUpdate({ kind, offer, signal, verifying, comm
         await download(offer, staged, signal, verifying);
         try { await mark(staged); } catch { throw failed("UPDATE_PROTECTION"); }
         signal.throwIfAborted();
+        commit();
         if (portable) {
-            await saveZip(staged, destination, signal, move);
-            commit();
+            try { await saveZip(staged, destination, move); }
+            catch { throw failed("UPDATE_SAVE"); }
             return { filename: win32.basename(destination) };
         }
-        commit();
         try { if (await openSetup(staged)) throw failed("UPDATE_SETUP"); }
         catch { throw failed("UPDATE_SETUP"); }
         handedOff = true;

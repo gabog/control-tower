@@ -50,7 +50,7 @@ def _env(root):
                         ("TMP", "temp"), ("TEMP", "temp"), ("GH_CONFIG_DIR", "user"),
                         ("XDG_CONFIG_HOME", "user"), ("PLAYWRIGHT_BROWSERS_PATH", "user")):
         env[name] = str(root / child)
-    env.update(GH_PROMPT_DISABLED="1", GIT_TERMINAL_PROMPT="0", NO_PROXY="127.0.0.1,localhost",
+    env.update(CONTROL_TOWER_DISABLE_UPDATES="1", GH_PROMPT_DISABLED="1", GIT_TERMINAL_PROMPT="0", NO_PROXY="127.0.0.1,localhost",
                ALL_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9")
     return env
 

@@ -14,17 +14,21 @@ const signal = () => new AbortController().signal;
 const response = async () => new Response(bytes);
 const noop = () => {};
 
-test("only the executable in the matching per-user Setup registration is treated as installed", async () => {
-    const directory = "C:\\Sample\\Programs\\Control Tower", actual = `${directory}\\Control Tower.exe`;
-    const ports = { run: async (_program, args, settings) => {
-        assert.deepEqual(args, ["query", `HKCU\\Software\\${installerGuid}`, "/v", "InstallLocation", "/reg:64"]);
+test("only the executable in the per-user registration is installed, including a non-English path", async () => {
+    const directory = "C:\\Sample\\Jos\u00e9\\\u65e5\u672c\u8a9e\\Control Tower", actual = `${directory}\\Control Tower.exe`;
+    const ports = { systemRoot: "C:\\Windows", run: async (program, args, settings) => {
+        assert.match(program, /^C:\\Windows\\System32\\.*\\powershell\.exe$/i);
+        assert.match(args.at(-1), /OutputEncoding=.*UTF8Encoding/);
+        assert(args.at(-1).includes(`Software\\${installerGuid}`));
+        assert.match(args.at(-1), /CurrentUser','Registry64/);
         assert.equal(settings.windowsHide, true);
-        return { stdout: `\r\n    InstallLocation    REG_SZ    ${directory}\r\n` };
+        assert.equal(settings.encoding, "utf8");
+        return { stdout: directory };
     }, physical: async path => path, warn: noop };
     assert.equal(await windowsCopyKind(actual, ports), "installed");
     assert.equal(await windowsCopyKind("C:\\Sample\\Portable\\Control Tower.exe", ports), "portable");
     assert.equal(await windowsCopyKind(`${directory}\\Other.exe`, ports), "portable");
-    for (const run of [async () => ({ stdout: "unreadable" }), async () => { throw Object.assign(new Error(), { code: 1 }); },
+    for (const run of [async () => ({ stdout: "" }), async () => ({ stdout: "unreadable" }),
         async () => { throw new Error("Cannot run"); }])
         assert.equal(await windowsCopyKind(actual, { ...ports, run }), "portable");
     assert.equal(await windowsCopyKind(actual, { ...ports, physical: async () => { throw new Error("Cannot resolve"); } }), "portable");
@@ -84,14 +88,18 @@ test("portable Save can be cancelled and does not replace a file before verifica
         download: (offer, file, signal, notify) => saveVerifiedDownload(offer, file, signal, notify, response) };
     assert.equal(await installOrSaveUpdate({ ...ports, chooseZip: async () => null }), null);
     await assert.rejects(installOrSaveUpdate({ ...ports, chooseZip: async () => join(directory, "Control Tower.exe") }), { code: "UPDATE_SAVE" });
+    await assert.rejects(installOrSaveUpdate({ ...ports, chooseZip: async () => target,
+        validateFolder: async () => { throw new Error("Restricted location"); },
+        download: () => assert.fail("A refused destination must not download.") }), { code: "UPDATE_SAVE" });
     await assert.rejects(installOrSaveUpdate({ ...ports, offer: { ...offer, digest: "c".repeat(64) }, chooseZip: async () => target }), { code: "UPDATE_VERIFY" });
     assert.equal(await readFile(target, "utf8"), "earlier ZIP");
-    let attempts = 0;
+    let attempts = 0, committed = false;
     const move = async (from, to) => {
+        assert(committed, "Beginning the final save must end cancellation before the first rename.");
         if (++attempts === 1) throw Object.assign(new Error("File held"), { code: "EPERM" });
         return rename(from, to);
     };
-    assert.deepEqual(await installOrSaveUpdate({ ...ports, chooseZip: async () => target, move }), { filename: "Sample Workshop.zip" });
+    assert.deepEqual(await installOrSaveUpdate({ ...ports, chooseZip: async () => target, commit: () => { committed = true; }, move }), { filename: "Sample Workshop.zip" });
     assert(attempts >= 2);
     assert.deepEqual(await readFile(target), bytes);
     assert.deepEqual(await readdir(directory), ["Sample Workshop.zip"]);

@@ -23,6 +23,9 @@ for (const [state, flags, expected] of [
     ["checking", {}, /Checking for updates/],
     ["downloading", {}, /Downloading version/],
     ["verifying", {}, /Verifying/],
+    ["opening", { kind: "installed" }, /Windows may ask you to confirm/],
+    ["saving", { kind: "portable" }, /The final save can't be canceled/],
+    ["save-failed", { kind: "portable" }, /Choose a local folder you can write to, outside Copilot data/],
     ["check-failed", { rateLimited: true }, /GitHub is limiting requests/],
     ["verify-failed", { protectionFailed: true }, /Windows couldn't apply its download protection/],
     ["unverified", {}, /can't be verified/],
@@ -52,7 +55,7 @@ function fixture(t) {
     return { view, document, get: document.getElementById, calls, set: value => { response = value; } };
 }
 
-test("leaving About cancels even a download whose start reply is still in flight", async t => {
+test("leaving About cancels immediately and again after the delayed start reply", async t => {
     const { view, document, get, calls, set } = fixture(t);
     view.prime(); await tick();
     view.show(true); await tick();
@@ -61,11 +64,49 @@ test("leaving About cancels even a download whose start reply is still in flight
     button.focus();
     const starting = button.onclick();
     view.show(false);
+    assert.deepEqual(calls.slice(-2), [["app-update/download", { version: "0.1.8", revision: 1 }],
+        ["app-update/cancel", { revision: 1 }]]);
     saved.resolve({ supported: true, state: "downloading", offer, revision: 2 });
     await starting; await tick();
-    assert.deepEqual(calls.slice(-2), [["app-update/download", { version: "0.1.8" }], ["app-update/cancel", {}]]);
+    assert.deepEqual(calls.at(-1), ["app-update/cancel", { revision: 1 }]);
     assert.equal(result.dataset.state, "available");
     assert.equal(document.activeElement, button);
+});
+
+test("a rejected download request explains what could not start", async t => {
+    const { view, get, set, calls } = fixture(t);
+    view.show(true); await tick();
+    set(async url => {
+        if (url.endsWith("/download")) throw new Error("Cannot accept request");
+        return { supported: true, state: "available", offer, revision: 2 };
+    });
+    await get("app-update-download").onclick(); await tick();
+    assert.equal(get("app-update-feedback").textContent, "Couldn't start the download. Try again.");
+    assert.deepEqual(calls.at(-1), ["app-update/cancel", { revision: 1 }]);
+});
+
+for (const [action, initialState] of [["download", "available"], ["retry", "check-failed"], ["notes", "available"]]) test(
+    `a quiet check keeps the focused ${action} action visible but unavailable until focus leaves`, async t => {
+    const { view, document, get, calls, set } = fixture(t);
+    set({ supported: true, state: initialState, offer, kind: "installed", revision: 1 });
+    view.show(true); await tick();
+    const focused = get(`app-update-${action}`), initialLabel = focused.textContent;
+    focused.focus();
+    set({ supported: true, state: "checking", offer: null, revision: 2, backgroundCheck: true });
+    view.refresh(); await tick();
+    assert.equal(document.activeElement, focused);
+    assert.equal(focused.hidden, false);
+    assert.equal(focused.getAttribute("aria-disabled"), "true");
+    assert.equal(focused.textContent, initialLabel);
+    await focused.onclick({ preventDefault() {} });
+    assert(calls.every(([route]) => route === "app-update/status"));
+    set({ supported: true, state: "current", offer: null, revision: 3, backgroundCheck: true });
+    view.refresh(); await tick();
+    assert.equal(document.activeElement, focused);
+    assert.equal(focused.hidden, false);
+    get("app-update-check").focus();
+    focused.onblur(); await tick();
+    assert(focused.hidden);
 });
 
 test("the retry and notes use private actions and a stale read cannot restore the install button", async t => {

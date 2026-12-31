@@ -6,7 +6,7 @@ import { readUpdateReleases, selectUpdate } from "./update-releases.mjs";
 
 const day = 86400000;
 const startupDelay = 3000;
-const retryTransfer = new Set(["available", "download-failed", "verify-failed", "open-failed"]);
+const retryTransfer = new Set(["available", "download-failed", "save-failed", "verify-failed", "open-failed"]);
 
 /** Keeps the last attempted update check separate from board preferences in the local app profile. */
 export function updateCheckStore(folder) {
@@ -38,9 +38,10 @@ export function updateCheckStore(folder) {
 export function createAppUpdates({ version, arch, readKind, store, installOrSave, openNotes, notify = () => {},
     readReleases = readUpdateReleases, now = Date.now, later = (fn, delay) => setTimeout(fn, delay).unref(),
     clear = clearTimeout, warn = console.warn }) {
-    let kind, offer, state = "idle", checkedAt = null, filename, rateLimited = false, protectionFailed = false, revision = 0;
-    let lastAttempt = 0, initialization, timer, check, transfer, closed = false;
-    const status = () => ({ supported: true, state, kind, checkedAt, filename, rateLimited, protectionFailed, revision,
+    let kind, offer, state = "idle", checkedAt = null, filename, rateLimited = false, protectionFailed = false, revision = 0, backgroundCheck = false;
+    let lastAttempt = 0, initialization, timer, check, transfer, suspended = false, closed = false;
+    const status = () => ({ supported: true, state, kind, checkedAt, filename, rateLimited, protectionFailed, revision, backgroundCheck,
+        transferRevision: transfer?.revision,
         offer: offer ? { version: offer.version, preview: offer.preview } : null });
     function show(next) {
         if (closed) return;
@@ -48,10 +49,10 @@ export function createAppUpdates({ version, arch, readKind, store, installOrSave
     }
     function schedule(delay = 0) {
         clear(timer);
-        if (closed || check || transfer) return;
+        if (closed || suspended || check || transfer) return;
         const elapsed = now() - lastAttempt;
         const wait = lastAttempt && elapsed >= 0 ? Math.max(day - elapsed, 0) : 0;
-        timer = later(beginCheck, Math.max(delay, wait));
+        timer = later(() => beginCheck(true), Math.max(delay, wait));
     }
     function start() {
         return initialization ??= Promise.all([
@@ -59,11 +60,12 @@ export function createAppUpdates({ version, arch, readKind, store, installOrSave
             store.read().catch(() => { warn("Control Tower could not read its last app update check."); return 0; }),
         ]).then(([copy, time]) => { kind = copy; lastAttempt = time; schedule(startupDelay); });
     }
-    function beginCheck() {
-        if (closed || check || transfer) return;
+    function beginCheck(background = false) {
+        if (closed || (background && suspended) || check || transfer) return;
         clear(timer);
         const abort = new AbortController();
         check = abort;
+        backgroundCheck = background;
         offer = undefined; filename = undefined; rateLimited = false;
         show("checking");
         void (async () => {
@@ -83,44 +85,55 @@ export function createAppUpdates({ version, arch, readKind, store, installOrSave
             } finally { check = null; schedule(); }
         })();
     }
-    function beginTransfer() {
-        if (closed || check || transfer || !offer?.digest || !retryTransfer.has(state))
+    function beginTransfer(requestedRevision) {
+        if (closed || check || transfer || requestedRevision !== revision || !offer?.digest || !retryTransfer.has(state))
             throw new Error("This download is not available. Check for updates again.");
-        const abort = new AbortController(), work = { abort, committed: false };
+        const abort = new AbortController(), work = { abort, committed: false, revision: requestedRevision };
         transfer = work;
         clear(timer);
+        backgroundCheck = false;
         protectionFailed = false;
         show("downloading");
         void (async () => {
             try {
-                const saved = await installOrSave({ kind, offer, signal: abort.signal, verifying: () => show("verifying"), commit: () => { work.committed = true; } });
+                const saved = await installOrSave({ kind, offer, signal: abort.signal, verifying: () => show("verifying"), commit: () => {
+                    abort.signal.throwIfAborted();
+                    work.committed = true;
+                    show(kind === "portable" ? "saving" : "opening");
+                } });
                 filename = saved?.filename;
                 show(saved ? "opened" : "available");
             } catch (error) {
                 protectionFailed = error.code === "UPDATE_PROTECTION";
                 show(abort.signal.aborted && !work.committed ? "available" : protectionFailed || error.code === "UPDATE_VERIFY" ? "verify-failed" :
-                    error.code === "UPDATE_SETUP" ? "open-failed" : "download-failed");
+                    error.code === "UPDATE_SETUP" ? "open-failed" : error.code === "UPDATE_SAVE" ? "save-failed" : "download-failed");
             } finally { transfer = null; schedule(); }
         })();
     }
-    function cancel() {
-        if (transfer && !transfer.committed) transfer.abort.abort();
+    function cancel(requestedRevision) {
+        if (transfer) {
+            if (!transfer.committed && (requestedRevision === undefined || transfer.revision === requestedRevision)) transfer.abort.abort();
+        } else if (requestedRevision === revision && offer?.digest && retryTransfer.has(state)) {
+            // Cancel may arrive before the corresponding start request.
+            show(state);
+        }
     }
     return {
         start,
-        resume: () => { if (initialization && kind) schedule(); },
+        suspend() { suspended = true; clear(timer); },
+        resume() { suspended = false; if (initialization && kind) schedule(startupDelay); },
         cancel,
         close() { closed = true; clear(timer); check?.abort(); cancel(); },
-        async request(action, offeredVersion) {
+        async request(action, { version: offeredVersion, revision: requestedRevision } = {}) {
             if (closed) throw new Error("Control Tower is closing.");
             switch (action) {
                 case "status": break;
                 case "check": beginCheck(); break;
-                case "cancel": cancel(); break;
+                case "cancel": cancel(requestedRevision); break;
                 case "download":
                 case "notes":
                     if (!offer || offeredVersion !== offer.version) throw new Error("The update offer changed. Check for updates again.");
-                    if (action === "download") beginTransfer();
+                    if (action === "download") beginTransfer(requestedRevision);
                     else await openNotes(offer.notes);
                     break;
                 default: throw new Error("Unknown update action.");

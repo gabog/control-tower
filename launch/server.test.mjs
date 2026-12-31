@@ -32,24 +32,28 @@ test("only the private address serves the operating board", async t => {
 });
 test("the updater accepts only a current version action from the private window, never a URL, path or command", async t => {
     const calls = [];
-    const { post, url } = await setup(t, undefined, undefined, (action, version) => {
-        calls.push({ action, version });
+    const { post, url } = await setup(t, undefined, undefined, (action, input) => {
+        calls.push({ action, ...input });
         if (action === "notes") throw new Error("Private destination");
         return { supported: true, state: "downloading" };
     });
-    const download = "api/app-update/download", version = "0.1.8";
+    const download = "api/app-update/download", version = "0.1.8", revision = 12, request = { version, revision };
     assert.equal((await fetch(url + download)).status, 404);
-    assert.equal((await post(download, { version }, "https://example.test")).status, 403);
-    for (const body of [{ version, url: "https://example.test" }, { version, path: "C:\\Setup.exe" }, { version, command: "launch" }, { version: null }, { version: "older" }, {}])
+    assert.equal((await post(download, request, "https://example.test")).status, 403);
+    for (const body of [{ ...request, url: "https://example.test" }, { ...request, path: "C:\\Setup.exe" }, { ...request, command: "launch" },
+        { revision, version: null }, { revision, version: "older" }, { version }, { version, revision: "12" }, {}])
         assert.equal((await post(download, body)).status, 400);
+    assert.equal((await post("api/app-update/cancel", request)).status, 400);
+    assert.equal((await post("api/app-update/cancel", { revision: 0 })).status, 400);
     assert.equal((await post("api/app-update/check", { version })).status, 400);
     assert.equal((await post("api/app-update/unknown", {})).status, 400);
     assert.deepEqual(calls, []);
-    assert.deepEqual(await (await post(download, { version })).json(), { supported: true, state: "downloading" });
+    assert.deepEqual(await (await post(download, request)).json(), { supported: true, state: "downloading" });
+    assert.equal((await post("api/app-update/cancel", { revision })).status, 200);
     const refused = await post("api/app-update/notes", { version });
     assert.equal(refused.status, 400);
     assert.doesNotMatch(await refused.text(), /Private destination/);
-    assert.deepEqual(calls, [{ action: "download", version }, { action: "notes", version }]);
+    assert.deepEqual(calls, [{ action: "download", ...request }, { action: "cancel", revision }, { action: "notes", version }]);
 });
 test("problem reports accept reduced board errors only from this window and keep filesystem failures private", async t => {
     const seen = [], problems = troubleshooting({ ask(type, data) {

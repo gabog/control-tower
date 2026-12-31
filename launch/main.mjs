@@ -204,7 +204,7 @@ async function saveReport(text, type = "performance") {
 }
 
 function startAppUpdates() {
-    if (!windows || !app.isPackaged || process.env.CONTROL_TOWER_USER_DATA) return;
+    if (!windows || !app.isPackaged || process.env.CONTROL_TOWER_DISABLE_UPDATES === "1") return;
     const store = updateCheckStore(join(dataDir, "app-updates"));
     appUpdates = createAppUpdates({ version: app.getVersion(), arch: process.arch, store, readKind: () => windowsCopyKind(process.execPath),
         openNotes: url => shell.openExternal(url), notify: () => { if (!closing) tell({ type: "appUpdateChanged" }); },
@@ -261,7 +261,7 @@ function hear(message) {
         case "saveProblems": answer(message.id, () => saveReport(message.text, "troubleshooting")); break;
         case "savePerformance": answer(message.id, () => saveReport(message.text)); break;
         case "appUpdate": answer(message.id, () => {
-            if (appUpdates) return appUpdates.request(message.action, message.version);
+            if (appUpdates) return appUpdates.request(message.action, message);
             if (message.action === "status") return { supported: false };
             throw new Error("App updates are not available in this copy.");
         }); break;
@@ -330,7 +330,7 @@ if (!app.requestSingleInstanceLock()) {
         problems?.setStage("start-session-reader");
         worker = startWorker({ dataDir, desktopInstalled: Boolean(app.getApplicationNameForProtocol("ghapp://")), build: app.getVersion(), recordProblems: problems?.recording });
         // Time spent asleep is a gap, not processor idle or a late sample.
-        powerMonitor.on("suspend", () => { problems?.interrupt(); sampling?.gap(); });
+        powerMonitor.on("suspend", () => { problems?.interrupt(); sampling?.gap(); appUpdates?.suspend(); });
         powerMonitor.on("resume", () => { sampling?.gap(); appUpdates?.resume(); });
         worker.on("message", message => { try { hear(message); } catch (error) { fail(error); } });
         worker.on("error", error => fail(error, started && pageLoaded ? "running" : "start-session-reader", "reader-error"));

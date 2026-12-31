@@ -36,6 +36,7 @@ function fixture(t, options = {}) {
         assert.fail(`Expected ${state}; last state was ${(await status()).state}.`);
     }
     return { api, status, waitFor, writes, starts, notes, get reads() { return reads; },
+        async download() { const { offer, revision } = await status(); return api.request("download", { version: offer.version, revision }); },
         elapse(ms) { time += ms; if (scheduled && scheduled.at <= time) scheduled.run(); } };
 }
 
@@ -43,11 +44,31 @@ test("startup checks quietly after a delay, remembers attempts, and waits a day 
     const app = fixture(t);
     await app.api.start();
     app.elapse(2999); assert.equal(app.reads, 0);
-    app.elapse(1); await app.waitFor("available"); assert.equal(app.reads, 1);
+    app.elapse(1); assert.equal((await app.waitFor("available")).backgroundCheck, true); assert.equal(app.reads, 1);
     app.elapse(day - 1); await tick(); assert.equal(app.reads, 1);
     app.elapse(1); await app.waitFor("available"); assert.equal(app.reads, 2);
     assert.equal(app.writes[1] - app.writes[0], day);
     assert.deepEqual(app.starts, []);
+});
+
+test("after an overdue wake the quiet check waits for reconnect, but Check for updates still runs immediately", async t => {
+    const app = fixture(t, { since: 5000 });
+    await app.api.start();
+    app.api.suspend();
+    app.elapse(day);
+    await tick();
+    assert.equal(app.reads, 0);
+    app.api.resume();
+    app.elapse(2999); await tick();
+    assert.equal(app.reads, 0);
+    app.elapse(1);
+    assert.equal((await app.waitFor("available")).backgroundCheck, true);
+    app.api.suspend();
+    app.elapse(day);
+    app.api.resume();
+    await app.api.request("check");
+    assert.equal((await app.waitFor("available")).backgroundCheck, false);
+    assert.equal(app.reads, 2);
 });
 
 test("a recent persisted attempt delays startup but never blocks an explicit check", async t => {
@@ -56,10 +77,10 @@ test("a recent persisted attempt delays startup but never blocks an explicit che
     app.elapse(4000); assert.equal(app.reads, 0);
     await app.api.request("check"); await app.waitFor("available");
     app.elapse(1000); assert.equal(app.reads, 1);
-    await app.api.request("notes", "0.1.8");
+    await app.api.request("notes", { version: "0.1.8" });
     assert.deepEqual(app.notes, [`${page}/tag/v0.1.8`]);
-    await assert.rejects(app.api.request("notes", "0.1.9"), /offer changed/);
-    await assert.rejects(app.api.request("download", "0.1.9"), /offer changed/);
+    await assert.rejects(app.api.request("notes", { version: "0.1.9" }), /offer changed/);
+    await assert.rejects(app.api.request("download", { version: "0.1.9", revision: (await app.status()).revision }), /offer changed/);
 });
 
 test("a failed check records its attempt, and retry combines with an ongoing check", async t => {
@@ -83,47 +104,77 @@ test("an unverified offer still opens its notes but cannot start a download", as
     const info = await app.waitFor("unverified");
     assert.deepEqual(info.offer, { version: "0.1.8", preview: true });
     assert.equal(JSON.stringify(info).includes("https:"), false);
-    await assert.rejects(app.api.request("download", "0.1.8"), /not available/);
-    await app.api.request("notes", "0.1.8");
+    await assert.rejects(app.download(), /not available/);
+    await app.api.request("notes", { version: "0.1.8" });
     assert.equal(app.notes.length, 1);
     assert.equal(app.starts.length, 0);
 });
 
-test("cancel stops a portable download before saving; a retry may save one ZIP only", async t => {
+test("cancel stops the requested transfer before saving, even if it arrives before the download", async t => {
+    const saving = Promise.withResolvers();
     const app = fixture(t, { portable: true, install: async work => {
         if (app.starts.length === 1) return new Promise((resolve, reject) => {
             work.signal.addEventListener("abort", () => reject(work.signal.reason), { once: true });
         });
         work.verifying(); work.commit();
+        await saving.promise;
         return { filename: "Personal file name.zip" };
     } });
-    await app.api.request("check"); await app.waitFor("available");
-    await app.api.request("download", "0.1.8");
-    await assert.rejects(app.api.request("download", "0.1.8"), /not available/);
-    await app.api.request("cancel"); await app.waitFor("available");
+    await app.api.request("check");
+    const original = await app.waitFor("available");
+    await app.api.request("cancel", { revision: original.revision });
+    await assert.rejects(app.api.request("download", { version: "0.1.8", revision: original.revision }), /not available/);
+    assert.equal(app.starts.length, 0);
+    const first = await app.download();
+    await assert.rejects(app.download(), /not available/);
+    await app.api.request("cancel", { revision: original.revision });
+    assert.equal(app.starts[0].signal.aborted, false, "A delayed cancellation must not stop another download.");
+    await app.api.request("cancel", { revision: first.transferRevision });
+    await app.waitFor("available");
     assert.equal(app.starts[0].signal.aborted, true);
-    await app.api.request("download", "0.1.8");
+    await app.download();
+    const committing = await app.waitFor("saving");
+    await app.api.request("cancel", { revision: committing.transferRevision });
+    assert.equal(app.starts[1].signal.aborted, false, "The final ZIP save has already committed.");
+    saving.resolve();
     const saved = await app.waitFor("opened");
     assert.equal(saved.kind, "portable"); assert.equal(saved.filename, "Personal file name.zip");
-    await assert.rejects(app.api.request("download", "0.1.8"), /not available/);
+    await assert.rejects(app.download(), /not available/);
     assert.equal(app.starts.length, 2);
 });
 
 test("a cancelled Save leaves the offer available; failure reasons remain distinct", async t => {
     const app = fixture(t, { install: async () => {
-        const codes = [null, "UPDATE_VERIFY", "UPDATE_SETUP", "UPDATE_DOWNLOAD"];
+        const codes = [null, "UPDATE_VERIFY", "UPDATE_SETUP", "UPDATE_DOWNLOAD", "UPDATE_SAVE"];
         const code = codes[app.starts.length - 1];
         if (code) throw Object.assign(new Error("not shown"), { code });
         return null;
     } });
     await app.api.request("check"); await app.waitFor("available");
-    for (const state of ["available", "verify-failed", "open-failed", "download-failed"]) {
-        await app.api.request("download", "0.1.8");
+    for (const state of ["available", "verify-failed", "open-failed", "download-failed", "save-failed"]) {
+        await app.download();
         await app.waitFor(state);
     }
     await assert.rejects(app.api.request("unexpected"), /Unknown/);
     app.api.close();
     await assert.rejects(app.api.request("status"), /closing/);
+});
+
+test("the installed transfer shows the Windows handoff and does not accept a later cancel", async t => {
+    const handoff = Promise.withResolvers();
+    const app = fixture(t, { install: async work => {
+        work.verifying();
+        work.commit();
+        return handoff.promise;
+    } });
+    await app.api.request("check");
+    await app.waitFor("available");
+    await app.download();
+    const opening = await app.waitFor("opening");
+    await app.api.request("cancel", { revision: opening.transferRevision });
+    assert.equal(app.starts[0].signal.aborted, false);
+    handoff.resolve({});
+    await app.waitFor("opened");
 });
 
 test("the last attempt is retained in local storage and an invalid time is rejected", async t => {

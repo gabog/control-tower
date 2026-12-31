@@ -113,6 +113,7 @@
 #app-update-result .actions { margin-top: 10px; }
 #app-update-result a { text-decoration: none; }
 #app-update-result a:hover { text-decoration: underline; text-underline-offset: 3px; }
+#app-update-result a:any-link[aria-disabled=true] { color: var(--secondary); cursor: default; text-decoration: none; }
 #settings .action[aria-disabled=true] { color: var(--secondary); background: var(--fill); border-color: var(--edge); cursor: default; }
 .problem-name { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
 .problem-name + p { margin-top: 3px; }
