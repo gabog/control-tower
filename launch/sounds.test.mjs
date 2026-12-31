@@ -5,6 +5,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { nativeSettings } from "./alerts.mjs";
 import { createSounds } from "./sounds.mjs";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
 
@@ -62,9 +63,73 @@ test("installed and picked sounds stay private, play once, and disclose missing 
     await rm(path); await play("custom");
     const missing = await sounds.list(prefs);
     assert.equal(played.at(-1), "Windows"); assert.match(missing.note, /Needs you:.*Windows/);
-    assert.ok(missing.choices.some(c => c.value === "custom"));
+    assert.deepEqual(missing.savedChoices.needsSound, { value: "custom", label: "Custom file" });
     await sounds.play("finishedSound", prefs.finishedSound, () => { throw Error("cannot decode"); }, () => played.push("decode fallback"));
     assert.equal(played.at(-1), "decode fallback");
+});
+
+test("missing sounds keep the saved value but display only a safe name", async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, {}, fixedDrive);
+    for (const [source, value, label] of [
+        ["Windows", "windows:Workshop.wav", "Workshop.wav (missing)"],
+        ["Copilot", "copilot:Workshop chime.mp3", "Workshop chime.mp3 (missing)"],
+        ["invalid path", "windows:..\\private.ogg", "Sound unavailable"],
+        ["invalid value", 42, "Sound unavailable"],
+    ]) await t.test(source, async () => {
+        const result = await sounds.list({ needsSound: value });
+        assert.deepEqual(result.savedChoices.needsSound, { value, label });
+        assert.match(result.note, /Windows will play its default sound/);
+    });
+});
+
+test("a restored Windows sound keeps the saved ID even if the file name changed case", { skip: process.platform !== "win32" }, async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, { SystemRoot: root }, fixedDrive);
+    const media = join(root, "Media"), value = "windows:workshop.wav";
+    await mkdir(media);
+    const prefs = { needsSound: value };
+    assert.equal((await sounds.list(prefs)).savedChoices.needsSound.label, "workshop.wav (missing)");
+
+    const wav = Buffer.from("RIFF\0\0\0\0WAVEdata");
+    await writeFile(join(media, "Workshop.wav"), wav);
+    await sounds.play("needsSound", value, bytes => assert.deepEqual(bytes, wav), () => assert.fail("The restored sound did not play"));
+    const restored = await sounds.list(prefs);
+    assert.deepEqual(restored.choices, [{ value: "none", label: "None" }, { value: "windows:Workshop.wav", label: "Windows: Workshop.wav" }]);
+    assert.deepEqual(restored.savedChoices, { needsSound: { value, label: "Windows: Workshop.wav", installedValue: "windows:Workshop.wav" } });
+    assert.doesNotMatch(restored.note, /Windows will play/);
+    assert.equal(prefs.needsSound, value);
+
+    const both = await sounds.list({ ...prefs, finishedSound: value });
+    assert.deepEqual(both.choices, restored.choices);
+    assert.deepEqual(both.savedChoices, { ...restored.savedChoices, finishedSound: restored.savedChoices.needsSound });
+});
+
+test("the other sound menu can save a restored Windows sound while the first keeps its old ID", { skip: process.platform !== "win32" }, async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, { SystemRoot: root }, fixedDrive);
+    const media = join(root, "Media");
+    await mkdir(media);
+    await writeFile(join(media, "Workshop.wav"), Buffer.from("RIFF\0\0\0\0WAVEdata"));
+    const savedId = "windows:workshop.wav", installedId = "windows:Workshop.wav";
+    const preferences = { needsSound: savedId, finishedSound: "none" };
+    const monitor = { ready: Promise.resolve(), getBoard: () => ({ preferences }), setPreferences: patch => Object.assign(preferences, patch) };
+    const settings = nativeSettings(monitor, (type, body) => {
+        assert.equal(type, "sounds");
+        return sounds.list(body.preferences);
+    });
+
+    const listed = await settings.sounds();
+    const option = listed.choices.find(choice => choice.label === "Windows: Workshop.wav");
+    assert.ok(option, "Settings did not offer the restored file");
+    await settings.preferences({ finishedSound: option.value });
+    assert.deepEqual(preferences, { needsSound: savedId, finishedSound: installedId });
+});
+
+test("a listed selected sound that fails validation is marked missing", async t => {
+    const root = await nativeFixture(t), sounds = createSounds(root, { SystemRoot: root }, fixedDrive);
+    const media = join(root, "Media"), value = "windows:Workshop.wav";
+    await mkdir(media); await writeFile(join(media, "Workshop.wav"), "not a wave");
+    const choices = await sounds.list({ finishedSound: value });
+    assert.deepEqual(choices.savedChoices.finishedSound, { value, label: "Workshop.wav (missing)" });
+    assert.match(choices.note, /Finished:.*Windows will play/);
 });
 
 test("picker rejects remote, disguised and oversized files without replacing a previous choice", async t => {

@@ -61,7 +61,7 @@ Extra marks sit next to the kind icon and never replace it:
 
 **Location names:** use the same natural, case-insensitive comparison to sort names and find repeats. Sort ties by the plain path shown, then repository URL and ID. Only repeated names get a small grey line underneath. Show the plain folder, otherwise the repository URL, otherwise "Path not recorded". The checkbox, focusable type icon and label stay together. Search matches names only.
 
-**Compact controls:** below 560px, both board search scopes show "Find…" and keep their full accessible names, even with both notification marks. In narrow [Settings](settings.md) sections, each sound list and Play share a row below the label. Hover or focus shows the full choice above the row when it fits, wrapping long names and never revealing the name of a custom file. Settings, Notifications and Details use the same inset Close outline as Board updates.
+**Compact controls:** below 560px, both board search scopes show "Find…" and keep their full accessible names, even with both notification marks and the Windows buttons. The Clear button does not take space in an empty field. The tower and its keyboard tooltip stay visible at exactly 560px. In narrow [Settings](settings.md) sections, each sound list and Play share a row below the label. Hover or focus shows the full choice above the row when it fits, wrapping long names and never revealing the name of a custom file. Settings, Notifications and Details use the same inset Close outline as Board updates.
 
 **Size and alignment:** icons are 14 px, drawn with a 1.65 stroke, with a 4 px gap. They are centered on the **first line** of the title, not the top of the card: the icon box is given the height of one title line (15 px text at line height 1.3, so 19.5 px) and centers its icon inside it. This keeps the icon level with the text when the title wraps to two lines. Gabo noticed the first version sat 1 to 2 px high; the centered version measures within 0.75 px of the first line's middle in all three themes.
 
@@ -107,6 +107,8 @@ Alerts and sounds offers 1, 3, 7 or 30 days of read notifications, defaulting to
 
 Keep the two Play buttons independent. The line below them reports the latest action: opening Settings, choosing a sound or pressing Play. If an earlier request for sound choices finishes after Play, update both lists but keep the Play result. If that request fails, keep the result too. Reopening Settings or choosing a sound can show a new list notice.
 
+For a saved installed sound that is no longer usable, show its file name followed by **(missing)** in the list and tooltip. If Windows can use the file after its name changed case, show the installed name without changing the saved selection. Keep the installed file available as a new choice in both menus. Only the menu that saved the old choice keeps it selected, without offering it as a second choice. Keep the Windows default sound behavior. A custom file stays **Selected sound file**, even if it is missing.
+
 **Reason:** Reading installed sounds can take longer than a preview. A late notice used to hide whether the sound played, no sound was selected or playback failed.
 
 The sample shows the same line at five different times, not five lines at once.
@@ -114,6 +116,14 @@ The sample shows the same line at five different times, not five lines at once.
 ![Alerts and sounds in Light, Dark and Cool Breeze, with list notices, no sound, playback failure and success](assets/sound-preview.png)
 
 ### Review record
+
+**30 December 2026, restored sound choices.** The proposed critique scored 34/40 and the finished critique scored 39/40. Neither found a blocker. The native field still clips a long label; its existing tooltip shows the full name. The detector found only the three approved pinned-card borders.
+
+In the Windows app, keyboard selection saved the installed file from either menu in Light, Dark and Cool Breeze without changing the other menu's older saved choice. Only one selectable copy of the restored file appeared in each menu.
+
+**30 December 2026, [approved mockup audit](https://github.com/gabog/control-tower/issues/15).** In the proposed review, reviewer A scored the corrections 34/40 and found that the short prompt could still clip in All text. The layout now leaves room for the whole prompt with both marks, including with focus, without shrinking the targets. Reviewer B found no warning against the proposed corrections.
+
+In the finished review, reviewer A scored the screen 35/40. Both scopes showed **Find…** at the Windows minimum in Light, Dark and Cool Breeze. The tower showed its version tooltip from the keyboard at 560px, and the missing sound showed its plain file name in the list and tooltip. Reviewer B found only the unchanged, approved pinned-card borders. The correction keeps the Board updates action in the title bar with its full status accessible. The longer search prompts above the compact breakpoint still depend on the space available.
 
 **21 December 2026, finished review corrections.** Reviewer A scored the corrected screens 35/40 and found no new problem. Reviewer B's detector flagged only the three [approved pinned status borders](pinned.md#review-record), which stay. Gabo approved correcting model rounding, repeated locations, keyboard focus and pressed confirmation colours. In all three themes at 981 by 760 and 450 by 420, the tooltip and Details agreed for $0.416 and $0.007, and both spellings of the same location showed their plain paths in drive order. See [Pinned](pinned.md#review-record) and [Performance](performance.md#review-record) for the other results.
 

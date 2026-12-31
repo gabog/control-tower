@@ -5,6 +5,7 @@ import { boardUpdates, copyText, feedbackText, retryOutcome, stillWaitingText, u
 import { anchorShift, headingOffset, readingOrder } from "./scroll-anchor.js";
 import { createRendererOps, performanceView } from "./performance-view.js";
 import { setupSettings } from "./settings.js";
+import { missingSoundLabel } from "./sound-choice.js";
 
 // Measure drawing, update and input acknowledgement, long tasks and search here only while recording is on, and fill
 // About > Performance on this computer. No idle frame loop, hidden drawing or board republish for samples. See docs/ux/performance.md.
@@ -680,10 +681,11 @@ import { setupSettings } from "./settings.js";
       const raw = boardUpdates(state.board, { ...updatesClient(), recovered: [] });
       updates.recovered = updates.recovered.filter(source => !raw.problems.some(p => p.source === source));
     }
-    const v = updatesView = boardUpdates(state.board, updatesClient()), button = $("connection");
+    const v = updatesView = boardUpdates(state.board, updatesClient()), button = $("connection"), tipHead = $("updates-tiphead");
     text($("updates-label"), v.label); attr(button, "data-severity", v.severity); attr(button, "aria-label", v.aria); attr(button, "aria-expanded", updates.open);
     attr($("updates-dot"), "class", `updates-dot${v.dot ? ` ${v.dot}` : ""}`); text($("updates-dot"), v.dotText);
-    text($("updates-tiphead"), v.tip.head); text($("updates-tipsession"), v.tip.session); text($("updates-tippull"), v.tip.pull); text($("updates-tipaction"), v.tip.action);
+    attr(tipHead, "data-label", v.label); text(tipHead, v.tip.head);
+    text($("updates-tipsession"), v.tip.session); text($("updates-tippull"), v.tip.pull); text($("updates-tipaction"), v.tip.action);
     text($("updates-intro"), v.intro);
     visible($("updates-condition"), !v.conditionHidden); attr($("updates-condition"), "class", `updates-condition${v.severity === "error" ? " error" : ""}`);
     text($("updates-condition-title"), v.conditionTitle); text($("updates-condition-impact"), v.impact);
@@ -1478,12 +1480,18 @@ import { setupSettings } from "./settings.js";
   }
   async function loadSounds(action) {
     try {
-      const {choices,note} = await post("sounds");
+      const { choices, savedChoices, note } = await post("sounds");
       for (const key of ["needsSound","finishedSound"]) {
         const selected = state.board?.preferences?.[key], values = choices.filter(c => !["custom","pick"].includes(c.value));
         if (selected === "custom") values.push({value:"custom",label:"Selected sound file"});
-        else if (selected && !values.some(c => c.value === selected)) values.push({value:selected,label:`${selected} (missing)`});
-        $(key).replaceChildren(...values.map(c => element("option",{value:c.value},c.label)), element("option",{value:"pick"},"Choose a sound file…"));
+        else if (selected) {
+          const saved = savedChoices?.[key], current = saved?.value === selected ? saved : null;
+          const index = values.findIndex(c => c.value === selected);
+          if (index < 0) values.push({ value: selected, label: current?.label ?? missingSoundLabel(selected), hidden: Boolean(current?.installedValue) });
+          else if (current) values[index] = { value: selected, label: current.label };
+        }
+        $(key).replaceChildren(...values.map(c => element("option",{value:c.value, hidden:c.hidden, disabled:c.hidden},c.label)),
+          element("option",{value:"pick"},"Choose a sound file…"));
         selectSound($(key), selected);
       }
       soundNote(action, note || "A missing sound uses a Windows sound instead.");

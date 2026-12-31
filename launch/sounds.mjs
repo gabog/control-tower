@@ -3,14 +3,15 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { missingSoundLabel, soundFileName } from "../board/sound-choice.js";
 import { localPath } from "../watch-sessions/cards.mjs";
 
 const keys = ["needsSound", "finishedSound"];
 const limit = 16 * 1024 * 1024;
-const audioName = /^[^\\/:*?"<>|\x00-\x1f]{1,200}\.(mp3|wav|ogg)$/i;
 const local = path => localPath(path) && !path.slice(2).includes(":");
 const same = (a, b) => process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
 const unavailable = () => new Error("Choose a local WAV, MP3 or Ogg sound file no larger than 16 MB.");
+const installedLabel = (source, name) => `${source === "windows" ? "Windows" : "Copilot"}: ${name}`;
 
 async function localDrive(path) {
     if (process.platform !== "win32") return true;
@@ -33,7 +34,7 @@ async function directPath(path, checkDrive) {
 }
 
 async function regularAudio(path, checkDrive, bytes = false) {
-    if (!local(path) || !audioName.test(basename(path))) throw unavailable();
+    if (!local(path) || !soundFileName.test(basename(path))) throw unavailable();
     await directPath(path, checkDrive);
     const stat = await lstat(path);
     if (!stat.isFile() || !stat.size || stat.size > limit) throw unavailable();
@@ -53,7 +54,7 @@ async function regularAudio(path, checkDrive, bytes = false) {
     } finally { await file.close(); }
 }
 
-/** Lists installed sound names. Only the native file chooser can supply a custom path. */
+/** Lists installed sounds and labels saved choices separately. Only the native file chooser can supply a custom path. */
 export function createSounds(dataDir, env = process.env, checkDrive = localDrive) {
     const roots = { copilot: env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Programs", "GitHub Copilot", "sounds"),
         windows: env.SystemRoot && join(env.SystemRoot, "Media") };
@@ -64,27 +65,34 @@ export function createSounds(dataDir, env = process.env, checkDrive = localDrive
     async function pathFor(key, value) {
         if (value === "custom") return JSON.parse(await readFile(record(key), "utf8"));
         const [source, name, extra] = String(value).split(":");
-        if (extra !== undefined || !Object.hasOwn(roots, source) || !local(roots[source]) || !audioName.test(name)) throw unavailable();
+        if (extra !== undefined || !Object.hasOwn(roots, source) || !local(roots[source]) || !soundFileName.test(name)) throw unavailable();
         return join(roots[source], name);
     }
     return {
         async list(prefs) {
-            const choices = [{ value: "none", label: "None" }], notes = [];
+            const choices = [{ value: "none", label: "None" }], savedChoices = {}, notes = [];
             for (const [source, dir] of Object.entries(roots)) {
                 try { await directPath(dir, checkDrive); } catch { continue; }
                 const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-                for (const name of entries.filter(e => e.isFile() && audioName.test(e.name)).map(e => e.name).sort())
-                    choices.push({ value: `${source}:${name}`, label: `${source === "windows" ? "Windows" : "Copilot"}: ${name}` });
+                for (const name of entries.filter(e => e.isFile() && soundFileName.test(e.name)).map(e => e.name).sort())
+                    choices.push({ value: `${source}:${name}`, label: installedLabel(source, name) });
             }
             for (const key of keys) {
                 const value = prefs[key];
                 if (!value || value === "none") continue;
-                try { await regularAudio(await pathFor(key, value), checkDrive); }
-                catch { notes.push(`${key === "needsSound" ? "Needs you" : "Finished"}: the sound is unavailable. Windows will play its default sound.`); }
-                if (!choices.some(c => c.value === value))
-                    choices.push({ value, label: value === "custom" ? "Custom file" : `${value} (unavailable)` });
+                let path;
+                try {
+                    const selected = await pathFor(key, value);
+                    await regularAudio(selected, checkDrive);
+                    path = selected;
+                } catch { notes.push(`${key === "needsSound" ? "Needs you" : "Finished"}: the sound is unavailable. Windows will play its default sound.`); }
+                if (path && choices.some(c => c.value === value)) continue;
+                const match = path && choices.find(c => same(c.value, String(value)));
+                const label = value === "custom" ? "Custom file" : !path ? missingSoundLabel(value) :
+                    match?.label ?? installedLabel(String(value).split(":")[0], basename(path));
+                savedChoices[key] = match ? { value, label, installedValue: match.value } : { value, label };
             }
-            return { choices, note: notes.join(" ") || "If a sound is unavailable, Windows plays its default sound." };
+            return { choices, savedChoices, note: notes.join(" ") || "If a sound is unavailable, Windows plays its default sound." };
         },
         async pick(key, choose) {
             const target = record(key), path = await choose();

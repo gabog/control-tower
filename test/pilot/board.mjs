@@ -234,6 +234,176 @@ async function searchChecks(page, out, records, report, { pinnedMatch = false } 
   report.checks.push({ label: "Title, card field, two historical messages, timestamps, three filters, shortcuts, menus and Go to a session", ok: true });
 }
 
+async function compactHeaderChecks(page, session, report) {
+  const { caption, unread, size } = await page.evaluate(() => {
+    const overlay = navigator.windowControlsOverlay;
+    const area = overlay?.visible ? overlay.getTitlebarAreaRect() : null;
+    return { caption: area?.width > 0 ? innerWidth - area.right : 0, unread: document.getElementById("unread").textContent,
+      size: { width: innerWidth, height: innerHeight } };
+  });
+  check(caption > 0, "The Windows caption buttons did not reserve title-bar space");
+  const selectScope = scope => page.evaluate(scope => {
+    const menu = document.getElementById("scope-options");
+    if (!menu.matches(":popover-open")) document.getElementById("scope").click();
+    menu.querySelector(`[data-cmd=${scope}]`).click();
+  }, scope);
+  const checkPrompt = async (required, width, scope) => {
+    // The native Clear button can take space inside the input, without changing its client width.
+    const { root } = await session.send("DOM.getDocument", { depth: 0 });
+    const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#search" });
+    const { node } = await session.send("DOM.describeNode", { nodeId, depth: -1, pierce: true });
+    const find = (node, pseudo) => node.attributes?.includes(pseudo) ? node :
+      node.children?.map(child => find(child, pseudo)).find(Boolean);
+    const part = pseudo => node.shadowRoots?.map(shadow => find(shadow, pseudo)).find(Boolean);
+    const box = node => session.send("DOM.getBoxModel", { backendNodeId: node.backendNodeId });
+    const placeholder = part("-webkit-input-placeholder");
+    check(placeholder, "The cleared input did not render a search prompt");
+    const { model } = await box(placeholder);
+    check(model.content[2] - model.content[0] >= required, `The cleared search prompt was clipped at ${width}px in ${scope}`);
+    const cancel = part("-webkit-search-cancel-button");
+    const cancelBox = cancel && await box(cancel).catch(error => {
+      if (!error.message.includes("Could not compute box model")) throw error;
+      return null;
+    });
+    check(!cancelBox, `Clear still took space in the empty search at ${width}px in ${scope}`);
+  };
+  const search = page.locator("#search");
+  const checkScopes = async (width, emulated) => {
+    for (const scope of ["find-titles", "find-all"]) {
+      await selectScope(scope);
+      if (width < 560) {
+        await search.fill("pilot");
+        await search.fill("");
+      }
+      const { fits, required } = await page.evaluate(({ width, caption, scope, emulated }) => {
+        const field = document.getElementById("search"), measure = document.createElement("canvas").getContext("2d");
+        measure.font = getComputedStyle(field).font;
+        const overlay = navigator.windowControlsOverlay, area = overlay?.visible ? overlay.getTitlebarAreaRect() : null;
+        const right = emulated ? width - caption : area?.right;
+        const marks = ["unread", "attention-mark"].map(id => document.getElementById(id));
+        marks[0].textContent = "1000";
+        const actions = document.querySelectorAll(".top-actions > button"), label = document.getElementById("updates-label");
+        const required = measure.measureText(width >= 800 ? field.placeholder : "Find\u2026").width;
+        return { required, fits: innerWidth === width && right > 0 && right < width &&
+          (emulated || !document.querySelector(".topbar").style.getPropertyValue("--titlebar-width")) &&
+          (width >= 560 || field.value === "" && field.placeholder === "Find\u2026") &&
+          field.clientWidth >= required &&
+          field.getAttribute("aria-label") === (scope === "find-all" ? "Search all available text" : "Find session titles") &&
+          (!label.getClientRects().length || label.clientWidth >= label.scrollWidth) &&
+          marks.every(mark => mark.getClientRects().length) &&
+          [...actions].every(button => button.getBoundingClientRect().right <= right) };
+      }, { width, caption, scope, emulated });
+      check(fits, `Search or a title-bar action was clipped at ${width}px in ${scope}`);
+      if (width < 560) await checkPrompt(required, width, scope);
+    }
+  };
+  let failed = false;
+  try {
+    // Check the real overlay before replacing the CSS width for the emulated sweep.
+    const target = size.width === 500 ? 499 : 500;
+    await page.evaluate(width => window.resizeTo(width, innerHeight), target);
+    await page.waitForFunction(({ target, start }) => innerWidth !== start && Math.abs(innerWidth - target) <= 1 &&
+      navigator.windowControlsOverlay.visible && navigator.windowControlsOverlay.getTitlebarAreaRect().right < innerWidth, { target, start: size.width })
+      .catch(error => {
+        if (error.name === "TimeoutError") throw new PilotCheck(`The native window did not resize to ${target}px with the Windows overlay visible`);
+        throw error;
+      });
+    const nativeWidth = await page.evaluate(() => innerWidth);
+    await checkScopes(nativeWidth, false);
+    report.checks.push({ label: `Both search scopes fit beside the actual Windows buttons at ${nativeWidth}px`, ok: true });
+    for (const width of [450, 480, 499, 500, 559, 560, 561, 761, 800]) {
+      await session.send("Emulation.setDeviceMetricsOverride", { width, height: 420, deviceScaleFactor: 1, mobile: false });
+      await page.evaluate(({ width, caption }) => {
+        document.querySelector(".topbar").style.setProperty("--titlebar-width", `${width - caption}px`);
+      }, { width, caption });
+      await checkScopes(width, true);
+      if (width === 450 || width === 800) {
+        const status = page.locator("#connection");
+        check(await status.evaluate(button => !button.querySelector("#updates-label").getClientRects().length &&
+          button.querySelector("#updates-dot").getClientRects().length &&
+          button.querySelector(".chevron")?.getBoundingClientRect().width === 12), `Compact Board updates symbol and arrow did not fit at ${width}px`);
+        if (width === 800) {
+          await status.focus();
+          check(await page.locator("#updates-tip").isVisible() && await page.locator("#updates-tiphead").evaluate(head =>
+            getComputedStyle(head, "::before").content.includes(document.getElementById("updates-label").textContent)),
+          "Keyboard focus did not show the full compact status");
+          await page.keyboard.press("Escape");
+        }
+      }
+      const tower = page.locator("#tower-mark");
+      check(await tower.isVisible() === (width >= 560), `The tower visibility was wrong at ${width}px`);
+      if (width === 560) {
+        await page.locator("#connection").focus();
+        await page.keyboard.press("Shift+Tab");
+        check(await tower.evaluate(node => node === document.activeElement) &&
+          (await page.locator("#board-tooltip").innerText()).includes("Version "), "The 560px tower could not be reached by keyboard");
+      }
+    }
+    report.checks.push({ label: "Both search scopes and notification marks fit around the Windows title-bar buttons; the tower is keyboard reachable at 560px", ok: true });
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    const cleanupErrors = [];
+    for (const [label, restore] of [
+      ["search scope", () => selectScope("find-titles")],
+      ["temporary header styles and unread count", () => page.evaluate(unread => {
+        document.querySelector(".topbar").style.removeProperty("--titlebar-width");
+        document.getElementById("unread").textContent = unread;
+        document.activeElement?.blur();
+      }, unread)],
+      ["emulated viewport", () => session.send("Emulation.clearDeviceMetricsOverride")],
+      ["native window size", async () => {
+        await page.evaluate(({ width, height }) => window.resizeTo(width, height), size);
+        await page.waitForFunction(({ width, height }) => Math.abs(innerWidth - width) <= 1 && Math.abs(innerHeight - height) <= 1, size);
+      }],
+    ]) {
+      try { await restore(); }
+      catch (error) { cleanupErrors.push(`Could not restore ${label}: ${error.name}`); }
+    }
+    if (cleanupErrors.length) {
+      report.headerCleanupErrors = cleanupErrors;
+      if (!failed) throw new PilotCheck(cleanupErrors[0]);
+    }
+  }
+}
+
+async function savedSoundMenuChecks(page) {
+  const restored = "windows:Workshop.wav", old = "windows:workshop.wav", missing = "windows:Unreadable.wav";
+  const board = await page.evaluate(async () => (await fetch("api/board")).json());
+  Object.assign(board.preferences, { needsSound: old, finishedSound: missing });
+  const choices = [{ value: "none", label: "None" }, { value: restored, label: "Windows: Workshop.wav" },
+    { value: missing, label: "Windows: Unreadable.wav" }];
+  const savedChoices = { needsSound: { value: old, label: "Windows: Workshop.wav", installedValue: restored },
+    finishedSound: { value: missing, label: "Unreadable.wav (missing)" } };
+  const routes = /\/api\/(?:board|stream|sounds)$/;
+  const fixture = route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/stream")) return route.fulfill({ status: 204 });
+    return route.fulfill({ json: path.endsWith("/sounds") ? { choices, savedChoices } : board });
+  };
+  await page.route(routes, fixture);
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(count => document.querySelector("[data-filter=all] b")?.textContent === String(count), board.cards.length);
+    await page.locator("#settings-button").click();
+    await page.locator("[data-category=alerts-page]").click();
+    for (const [key, saved] of Object.entries(savedChoices)) {
+      const field = page.locator(`#${key}`);
+      await field.locator('option[value="pick"]').waitFor({ state: "attached" });
+      const enabled = await field.locator("option").evaluateAll(options => options.filter(o => !o.disabled && !o.hidden).map(o => o.value));
+      check(enabled.length === 4 && ["none", restored, missing, "pick"].every(value => enabled.includes(value)),
+        `${key} offered a duplicate or lost an installed sound`);
+      check(await field.inputValue() === saved.value &&
+        await field.locator(`option[value="${old}"]`).count() === Number(key === "needsSound"), `${key} did not keep its own saved sound ID`);
+      await field.focus();
+      const tip = page.locator("#board-tooltip");
+      check(await field.evaluate(select => select === document.activeElement) && await tip.isVisible() && await tip.innerText() === saved.label,
+        `${key} did not show its full saved sound name on keyboard focus`);
+    }
+  } finally { await page.unroute(routes, fixture); }
+}
+
 async function releaseChecks(page, root, out, records, report, extra = []) {
   const loc = selector => page.locator(selector), click = selector => loc(selector).click();
   const wait = predicate => page.waitForFunction(predicate);
@@ -282,6 +452,10 @@ async function releaseChecks(page, root, out, records, report, extra = []) {
     }
   }
   try {
+    await savedSoundMenuChecks(page);
+    done("Both sound menus offer the installed ID once, keep their own saved ID, and show restored or missing names on keyboard focus");
+    await collect();
+    await page.reload({ waitUntil: "domcontentloaded" });
     await changedScreens({page,cdp,records,shot,rawShot:name => rawCapture(page, out, `${name}.png`),check,report,collect,close});
     await page.reload({waitUntil:"domcontentloaded"});
     await loc("#list-needs .card").first().waitFor();
@@ -880,6 +1054,8 @@ async function run(mode, root, out) {
     browser = await chromium.connectOverCDP(await endpoint(), { timeout: 10000, noDefaults: true, artifactsDir: join(root, "temp") });
     const page = boardPage(browser);
     pilotPage = page;
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.name));
     page.setDefaultTimeout(mode === "release" ? 10000 : 4500);
     stage = "fixture readiness";
     if (["interact", "verify", "search", "release"].includes(mode)) {
@@ -896,18 +1072,22 @@ async function run(mode, root, out) {
     if (mode === "verify") {
       stage = "board verification";
       check(process.env.PILOT_FAIL_CHECK !== "1", "Intentional verification failure");
-      // Match the blank window's requested outer size for the idle comparison.
       const session = await page.context().newCDPSession(page);
       try {
-        const { windowId } = await session.send("Browser.getWindowForTarget");
-        await session.send("Browser.setWindowBounds", { windowId, bounds: { width: 1280, height: 840 } });
-        report.matchedSizeRequested = true;
-      } catch {
-        report.matchedSizeRequested = false;
-      } finally { await session.detach(); }
+        await compactHeaderChecks(page, session, report);
+        // Match the blank window's requested outer size for the idle comparison.
+        try {
+          const { windowId } = await session.send("Browser.getWindowForTarget");
+          await session.send("Browser.setWindowBounds", { windowId, bounds: { width: 1280, height: 840 } });
+          report.matchedSizeRequested = true;
+        } catch { report.matchedSizeRequested = false; }
+      } catch (error) {
+        try { await session.detach(); }
+        catch (detachError) { (report.headerCleanupErrors ??= []).push(`Could not detach the header checks: ${detachError.name}`); }
+        throw error;
+      }
+      await session.detach();
     }
-    const errors = [];
-    page.on("pageerror", e => errors.push(e.name));
     report.window = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, outerWidth, outerHeight,
       runtime: navigator.userAgent.match(/Electron\/[\d.]+/)?.[0], pixelsPerCssPixel: devicePixelRatio,
       visible: document.visibilityState, title: document.title, rendererHasNode: typeof process !== "undefined" || typeof require !== "undefined" }));
