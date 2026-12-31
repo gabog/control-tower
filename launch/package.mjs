@@ -4,7 +4,8 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { appId, buildInstaller } from "./installer.mjs";
+import { buildInstaller } from "./installer.mjs";
+import { appId } from "./windows-updates.mjs";
 import { nameCrashHelper, packagedFiles } from "./package-files.mjs";
 import { withRenameRetries } from "./rename-retry.mjs";
 
@@ -32,7 +33,7 @@ try {
     else await exec("tar.exe", ["-a", "-cf", zip, "-C", dirname(bundle), basename(bundle)]);
     console.log(zip);
     if (target === "win32")
-        console.log(await buildInstaller({ root, bundle, output, version: meta.version, arch, electronVersion: meta.devDependencies.electron }));
+        console.log(await buildInstaller({ root, bundle, output, scratch: stage, version: meta.version, arch, electronVersion: meta.devDependencies.electron }));
 } finally {
     await rm(stage, { recursive: true, force: true });
 }

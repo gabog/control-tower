@@ -1,8 +1,8 @@
 // Only these fields can cross the loopback connection for a board error. Never send a raw Error or its message.
-const boardFiles = ["app.js", "board-model.js", "board-updates.js", "command-search.js", "performance-view.js",
+const boardFiles = ["app.js", "app-update-view.js", "board-model.js", "board-updates.js", "command-search.js", "performance-view.js",
   "problem-record.js", "scroll-anchor.js", "settings.js", "sound-choice.js", "start-board.js", "timing-rows.js", "troubleshooting.js"];
 const nativeFiles = ["main.mjs", "worker.mjs", "start-worker.mjs", "server.mjs", "alerts.mjs", "sounds.mjs",
-  "notice-media.mjs", "window-state.mjs", "performance.mjs", "diagnostics.mjs", "troubleshooting.mjs",
+  "notice-media.mjs", "window-state.mjs", "performance.mjs", "diagnostics.mjs", "troubleshooting.mjs", "app-updates.mjs", "update-releases.mjs", "windows-updates.mjs",
   "index.mjs", "deferred.mjs", "settings.mjs", "preferences.mjs", "timing.mjs", "cards.mjs", "events.mjs", "stores.mjs",
   "background.mjs", "relationships.mjs", "message-search.mjs", "actions.mjs", "ready-pulls.mjs", "pull-updates.mjs", "repository.mjs"];
 const categories = new Map([["TypeError", "type-error"], ["RangeError", "range-error"], ["ReferenceError", "reference-error"],

@@ -1712,6 +1712,7 @@ import { missingSoundLabel } from "./sound-choice.js";
     state.connected = true; Object.assign(updates, { disconnected: false, invalid: false, lastValidAt: Date.now() }); receive(board); scheduleDraw();
   });
   stream.addEventListener("problems", settings.problemsChanged);
-  stream.onopen = () => { state.connected = true; settings.problemsChanged(); scheduleDraw(); };
+  stream.addEventListener("app-update", settings.appUpdateChanged);
+  stream.onopen = () => { state.connected = true; settings.problemsChanged(); settings.appUpdateChanged(); scheduleDraw(); };
   stream.onerror = () => { state.connected = false; state.loaded = true; if (state.board) updates.disconnected = true; scheduleDraw(); };
 })();

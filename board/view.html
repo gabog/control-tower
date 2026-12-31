@@ -149,7 +149,10 @@
       <header class="page-head">
         <button class="square" id="settings-return" aria-label="Back to Settings" title="Back to Settings" hidden><span data-icon="back"></span></button>
         <h2 id="page-title" tabindex="-1">Appearance</h2>
-        <span class="version" id="app-version" hidden></span>
+        <div id="app-version-row">
+          <span class="version" id="app-version" hidden></span>
+          <button type="button" class="action" id="app-update-check" aria-controls="app-update-result" hidden>Check for updates</button>
+        </div>
         <button class="square" data-close-settings aria-label="Close settings" title="Close settings and return to the board"><span data-icon="close"></span></button>
       </header>
       <section class="settings-section" id="appearance" aria-label="Appearance">
@@ -237,6 +240,19 @@
         </section>
       </section>
       <section class="settings-section" id="about" aria-label="About Control Tower" hidden>
+        <div id="app-update-result" data-state="idle" data-keywords="app software updates check for updates download install portable zip release notes" hidden>
+          <div role="status" aria-atomic="true">
+            <p><strong id="app-update-status" tabindex="-1"></strong></p>
+            <p id="app-update-detail" class="note"></p>
+          </div>
+          <div id="app-update-actions" class="actions" hidden>
+            <button type="button" id="app-update-download" class="action primary" aria-describedby="app-update-detail"></button>
+            <button type="button" id="app-update-cancel" class="action">Cancel download</button>
+            <button type="button" id="app-update-retry" class="action">Check again</button>
+            <a class="text-link" id="app-update-notes" href="#app-update-result">Release notes on GitHub</a>
+          </div>
+          <p id="app-update-feedback" class="feedback error" role="status"></p>
+        </div>
         <section class="block" data-keywords="troubleshooting startup crash freeze freezes export record error report">
           <div class="block-head"><span data-icon="health"></span><h3>Troubleshooting on this computer</h3></div>
           <div class="group-content">

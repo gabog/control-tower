@@ -9,7 +9,8 @@ const folders = [
     ["board", name => /^(?:[a-z][\w-]*\.(?:js|mjs|css|svg|png)|view\.html)$/.test(name)],
     ["watch-sessions", name => /^[a-z][\w-]*\.mjs$/.test(name)],
     ["open-session", name => /^[a-z][\w-]*\.mjs$/.test(name)],
-    ["launch", name => ["main.mjs", "server.mjs", "start-worker.mjs", "worker.mjs", "alerts.mjs", "sounds.mjs", "notice-media.mjs", "window-state.mjs", "performance.mjs", "diagnostics.mjs", "troubleshooting.mjs"].includes(name)],
+    ["launch", name => ["main.mjs", "server.mjs", "start-worker.mjs", "worker.mjs", "alerts.mjs", "sounds.mjs", "notice-media.mjs", "window-state.mjs", "performance.mjs", "diagnostics.mjs", "troubleshooting.mjs",
+        "app-updates.mjs", "update-releases.mjs", "windows-updates.mjs"].includes(name)],
     ["launch/assets", name => name === "control-tower.png"],
 ];
 

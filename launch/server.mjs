@@ -9,15 +9,16 @@ import { linkReadyPulls } from "../open-session/ready-pulls.mjs";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const types = { "html": "text/html", "js": "text/javascript", "css": "text/css", "svg": "image/svg+xml", "png": "image/png" };
 const allowedAssets = new Set(["view.html", "app.js", "styles.css", "icon.svg", "icon.png", "icon-32.png", "board-model.js", "board-updates.js", "command-search.js", "scroll-anchor.js", "timing-rows.js", "icons.js", "performance-view.js",
-    "settings.js", "settings.css", "start-board.js", "problem-record.js", "troubleshooting.js", "sound-choice.js"]);
+    "settings.js", "settings.css", "start-board.js", "problem-record.js", "troubleshooting.js", "sound-choice.js", "app-update-view.js"]);
 const themes = new Set(["light", "dark", "breeze"]);
+const updateActions = new Set(["status", "check", "cancel", "download", "notes"]);
 
 /**
  * Serves one window at a private loopback address; the window never receives filesystem access.
  * @remarks onTheme is called with the new theme after it is saved, so the native window can match it. measurements is the
  * worker's performance recorder; savePerformance asks main to show the native Save dialog for the reviewed report text.
  */
-export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, problems, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
+export async function startServer({ monitor, actions, readyPulls, pullHost, native, measurements, savePerformance, problems, appUpdate, onTheme = () => {}, assets = new URL("../board/", import.meta.url) }) {
     const prefix = `/${randomBytes(32).toString("hex")}/`, streams = new Map();
     let url, host, origin, timer, closed = false, cached = null;
     function send(stream, data, event = "board") {
@@ -26,7 +27,7 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
         if (state.waiting) { state.pending.set(event, data); return true; }
         if (stream.write(data)) return false;
         // A full board may exceed the socket buffer even when the window is healthy.
-        // Keep the newest board and at most one separate notice to reread problem records.
+        // Keep the newest board and at most one notice per kind.
         state.waiting = true;
         stream.once("drain", () => {
             state.waiting = false;
@@ -129,6 +130,15 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
                 try { return json(200, await problems.request(route.slice("api/problems/".length), input)); }
                 catch (error) { return json(error?.code === "STALE_PROBLEM" ? 409 : 400, { error: "The local troubleshooting request failed." }); }
             }
+            if (route.startsWith("api/app-update/")) {
+                if (!appUpdate) return json(404, { error: "Not found." });
+                const action = route.slice("api/app-update/".length), needsVersion = action === "download" || action === "notes";
+                if (!updateActions.has(action) || Object.keys(input).length !== Number(needsVersion) ||
+                    (needsVersion && (typeof input.version !== "string" || !/^\d{1,15}\.\d{1,15}\.\d{1,15}$/.test(input.version))))
+                    return json(400, { error: "Invalid app update request." });
+                try { return json(200, await appUpdate(action, input.version)); }
+                catch { return json(400, { error: "The app update request failed." }); }
+            }
             if (route.startsWith("api/performance/")) {
                 if (!measurements) return json(404, { error: "Not found." });
                 switch (route) {
@@ -212,7 +222,10 @@ export async function startServer({ monitor, actions, readyPulls, pullHost, nati
     function problemsChanged() {
         for (const stream of streams.keys()) send(stream, "event: problems\ndata: {}\n\n", "problems");
     }
-    return { url, problemsChanged, async close() {
+    function appUpdateChanged() {
+        for (const stream of streams.keys()) send(stream, "event: app-update\ndata: {}\n\n", "app-update");
+    }
+    return { url, problemsChanged, appUpdateChanged, async close() {
         if (closed) return; closed = true; clearTimeout(timer); unsubscribe();
         for (const stream of streams.keys()) stream.end();
         streams.clear();

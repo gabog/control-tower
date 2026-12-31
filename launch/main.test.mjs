@@ -91,6 +91,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
         if (delay === 3600000) cleanup = fn;
         return interval(fn, delay, ...args);
     });
+
     const { applyLogin } = await import("./main.mjs");
     let registered = false, allowed = true;
     const fakeLogin = { getLoginItemSettings: () => ({ openAtLogin: registered, executableWillLaunchAtLogin: registered && allowed }),
@@ -102,6 +103,10 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     await until(() => stat(dump).then(() => false, error => error.code === "ENOENT"));
     const hear = m => worker.emit("message", m);
     assert.deepEqual(startOptions, { dataDir: dir, desktopInstalled: true, build: "0.1.6", recordProblems: true });
+    hear({ type: "appUpdate", id: 21, action: "status" });
+    assert.deepEqual((await until(() => replies.shift())).value, { supported: false });
+    hear({ type: "appUpdate", id: 22, action: "download", version: "0.1.7" });
+    assert.match((await until(() => replies.shift())).error, /not available/);
     await writeFile(join(dir, "window.json"), JSON.stringify({ width: 900, height: 650, x: 45, y: 55, maximized: true }));
     hear({ type: "frame", theme: "breeze", quitOnClose: false }); hear({ type: "perfRecording", on: true });
     hear({ type: "ready", url: "http://127.0.0.1:12345/private/" }); hear({ type: "loaded" });
@@ -255,4 +260,71 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     assert.equal(relaunches, 1);
     worker.emit("exit", 0); await until(() => terminated && tray.destroyed);
     assert.equal(quits, 2); assert.deepEqual(errors, []);
+});
+
+test("the packaged Windows entry keeps update checks in main and uses native prompts only on request", { skip: process.platform !== "win32" }, async t => {
+    const root = await nativeFixture(t), previous = process.env.CONTROL_TOWER_USER_DATA, calls = [], replies = [];
+    delete process.env.CONTROL_TOWER_USER_DATA;
+    t.after(() => { if (previous !== undefined) process.env.CONTROL_TOWER_USER_DATA = previous; });
+    const app = Object.assign(new EventEmitter(), { setName: noop, setAppUserModelId: noop, requestSingleInstanceLock: () => true,
+        isPackaged: true, whenReady: async () => {}, getPath: () => root, getVersion: () => "0.1.7", getApplicationNameForProtocol: () => "",
+        quit() { const entering = event(); app.emit("before-quit", entering); if (!entering.prevented) app.emit("will-quit"); } });
+    const worker = Object.assign(new EventEmitter(), {
+        postMessage(message) {
+            if (message.type === "stop") queueMicrotask(() => worker.emit("message", { type: "stopped" }));
+            else replies.push(message);
+        },
+        terminate: async () => {},
+    });
+    const native = { app, powerMonitor: new EventEmitter(), dialog: { showSaveDialog: async (_win, options) => {
+        calls.push(["save", options.defaultPath]);
+        return { canceled: true };
+    } }, shell: { openExternal: async url => calls.push(["notes", url]), openPath: () => assert.fail("A cancelled download must not open Setup.") } };
+    for (const name of ["BrowserWindow", "Menu", "nativeTheme", "Notification", "Tray", "WebContentsView", "clipboard", "crashReporter", "nativeImage", "screen", "session"])
+        native[name] = {};
+    const url = "https://github.com/gabog/control-tower/releases/tag/v0.1.8";
+    let update, startOptions;
+    globalThis.updateFixture = {
+        ...native, startWorker: options => { startOptions = options; return worker; },
+        windowsCopyKind: async () => "portable", pruneUpdateInstallers: async () => {},
+        installOrSaveUpdate: async options => options.chooseZip("example.zip"),
+        updateCheckStore: () => ({ directory: async () => root }),
+        createAppUpdates(options) {
+            update = { start: async () => assert.equal(await options.readKind(), "portable"), resume: () => calls.push(["resume"]),
+                close: () => calls.push(["quit"]),
+                async request(action, version) {
+                    if (action === "status") return { supported: true, state: "idle" };
+                    assert.equal(version, "0.1.8");
+                    if (action === "notes") return options.openNotes(url);
+                    return options.installOrSave({});
+                } };
+            return update;
+        },
+    };
+    const names = new Map([["electron", Object.keys(native)], ["./start-worker.mjs", ["startWorker"]],
+        ["./app-updates.mjs", ["updateCheckStore", "createAppUpdates"]], ["./windows-updates.mjs", ["appId", "windowsCopyKind", "pruneUpdateInstallers", "installOrSaveUpdate"]]]);
+    const hooks = registerHooks({ resolve(specifier, ctx, next) {
+        if (names.has(specifier)) return { shortCircuit: true,
+            url: `data:text/javascript,${encodeURIComponent(`export const {${names.get(specifier).join(",")}} = globalThis.updateFixture;`)}` };
+        return next(specifier, ctx);
+    } });
+    t.after(() => { hooks.deregister(); delete globalThis.updateFixture; });
+    const completed = Promise.withResolvers();
+    app.once("will-quit", completed.resolve);
+    await import("./main.mjs?packaged-updates");
+    try {
+        await until(() => update);
+        assert.equal(startOptions.build, "0.1.7");
+        assert.deepEqual(calls, [], "Startup must not open a Save dialog, notes or Setup.");
+        const request = async (action, version) => {
+            worker.emit("message", { type: "appUpdate", id: 1, action, version });
+            return (await until(() => replies.shift())).value;
+        };
+        assert.deepEqual(await request("status"), { supported: true, state: "idle" });
+        await request("notes", "0.1.8");
+        assert.equal(await request("download", "0.1.8"), null);
+        native.powerMonitor.emit("resume");
+        assert.deepEqual(calls, [["notes", url], ["save", join(root, "example.zip")], ["resume"]]);
+    } finally { app.quit(); await completed.promise; }
+    assert(calls.some(([type]) => type === "quit"));
 });

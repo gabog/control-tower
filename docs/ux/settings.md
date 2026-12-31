@@ -51,7 +51,17 @@ Opening Settings by keyboard or pointer closes Notifications and Details. The ge
 | Session timing | Finished, archive suggestions, Snooze and [advanced check intervals](session-transitions.md#session-timing-settings). |
 | Sessions | Copilot app and Copilot CLI switches and inactive command-line session visibility. If app records are unavailable, explain why sessions stay visible regardless of the switches. Otherwise warn when both sources are off. |
 | Window and motion | Start at sign-in and Quit on close on Windows, Animate card moves and [Visual effects](motion.md). |
-| About Control Tower | Running version, troubleshooting, Copilot app record availability, Board updates and [Performance on this computer](performance.md). |
+| About Control Tower | Running version, [Windows app updates](#app-updates), troubleshooting, Copilot app record availability, Board updates and [Performance on this computer](performance.md). |
+
+## App updates
+
+[About update examples](assets/control-tower-update-settings.html) | [Setup version example](assets/control-tower-setup-version.html)
+
+Put **Check for updates** beside the running version on Windows. Set the version and action below the heading when the content pane is narrow. Back, Close and the category divider stay in place. Find in Settings for **Check for updates** focuses the button. Updates are different from **Board updates**, which describes reading sessions and pull requests.
+
+Show checking, the last successful up-to-date check, an available version with its preview status and link to release notes, download and verification progress, and a failure with a way to retry. Keep results and errors in About. Background checks do not download, restart, announce updates outside Settings, or move focus.
+
+**Download and install** explains that Setup may close and reopen Control Tower and keeps its settings. Setup's own progress line names the version being installed. A portable copy offers **Download ZIP** and keeps its files unchanged. Name the file after saving it, and say to use **Quit** from the notification area before opening the new extracted copy. Cancel or leave About to stop a download before Setup opens or the ZIP is saved. Once Setup takes over or the ZIP is saved, remove the download button until the next check.
 
 ## Troubleshooting
 
@@ -68,6 +78,12 @@ The separate [Performance section](performance.md#processor-and-memory) names **
 **Review troubleshooting report** replaces the section, not the whole window. Start with the recorded problem, any missing records, measurement coverage and privacy exclusions. Offer **Show exact file contents** before the event list. State whether measurements are missing, incomplete, unavailable or were off at the time. Only use [saved intervals from that run](../diagnostics.md#reviewed-report). Keep Cancel and **Choose save location** reachable at minimum size. New records, a cancelled Save or a failed write do not change the file under review. After a successful save, show confirmation in About and return focus to Review. Nothing is uploaded.
 
 ## Review record
+
+**Windows app updates, proposed.** Two independent reviewers checked the About examples. The first review scored 28/40 and found unclear retries, missing portable Quit instructions, possible repeat installs and a narrow heading alignment problem. The detector found only the existing pinned status borders. The revised sample keeps the recorded problem visible, shows the preview and last check, and clarifies cancellation, retries and the result of saving or opening Setup. Windowless Edge exercised the installed and portable states in Light, Dark and Cool Breeze at three widths. Gabo then asked for the Setup progress line to include the package version and approved building it with the About design.
+
+**Setup progress, proposed.** The independent review scored 19/20 across the five applicable checks and found that the mockup used bold text when the existing progress line did not. The detector found nothing. The sample uses the existing text weight and Windows colors, regardless of the app's theme.
+
+**Windows app updates, finished screen.** The independent design review scored 33/40. The detector found only the existing pinned status borders and nothing in Setup. The first status error now leaves a way to retry, and the sample shows the separate messages for a GitHub limit and for Windows refusing to mark the download. Opening a troubleshooting report leaves About and stops a download, as does choosing another category. The download message tells users to keep About open.
 
 **28 December 2026, proposed.** The independent design review scored the first full-page sample 30/40. It found that the incident was easy to miss, both search boxes advertised the same shortcut and the Clear label needed stronger contrast. The detector identified three existing pinned-card borders, not Settings issues. The revised preview puts the problem and coverage first, the board search stops advertising the shortcut, Clear uses the contrasting label color and a performance switch keeps focus after a change. The recheck covered the six sections, three themes, compact Back, search, problem states and simulated saves. Gabo approved the replacement page and separately chose app-only file names and line numbers in local logs and opt-in dumps.
 

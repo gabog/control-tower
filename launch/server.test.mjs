@@ -5,11 +5,11 @@ import { troubleshooting } from "./troubleshooting.mjs";
 import manifest from "../package.json" with { type: "json" };
 
 const id = "39d6be05-8862-472d-9abd-9305e2c283e1";
-async function setup(t, scan = () => {}, problems) {
+async function setup(t, scan = () => {}, problems, appUpdate) {
     let cards = [{ id }]; const actionsTaken = [];
     const monitor = { getBoard: () => ({ cards }), subscribe: () => () => {}, scan, setPinned: () => {},
         searchMessages: (query, session) => ({ sessions: [{ id: session, hits: [{ excerpt: query }] }] }) };
-    const server = await startServer({ monitor, problems, actions: { prepare: () => {}, flags: c => ({ ...c, actions: {} }), perform: (c, a) => {
+    const server = await startServer({ monitor, problems, appUpdate, actions: { prepare: () => {}, flags: c => ({ ...c, actions: {} }), perform: (c, a) => {
         if (!c) throw new Error("Session no longer available."); actionsTaken.push(a);
     } } });
     t.after(() => server.close());
@@ -27,8 +27,29 @@ test("only the private address serves the operating board", async t => {
     assert.equal(updates.status, 200);
     assert.match(updates.headers.get("content-type"), /text\/javascript/);
     assert.equal((await fetch(url + "command-search.js")).status, 200, "Board updates can load the public command search locations");
-    for (const file of ["timing-rows.js", "settings.css", "settings.js", "troubleshooting.js", "problem-record.js", "start-board.js", "sound-choice.js"])
+    for (const file of ["timing-rows.js", "settings.css", "settings.js", "troubleshooting.js", "problem-record.js", "start-board.js", "sound-choice.js", "app-update-view.js"])
         assert.equal((await fetch(url + file)).status, 200, `Settings can load ${file}`);
+});
+test("the updater accepts only a current version action from the private window, never a URL, path or command", async t => {
+    const calls = [];
+    const { post, url } = await setup(t, undefined, undefined, (action, version) => {
+        calls.push({ action, version });
+        if (action === "notes") throw new Error("Private destination");
+        return { supported: true, state: "downloading" };
+    });
+    const download = "api/app-update/download", version = "0.1.8";
+    assert.equal((await fetch(url + download)).status, 404);
+    assert.equal((await post(download, { version }, "https://example.test")).status, 403);
+    for (const body of [{ version, url: "https://example.test" }, { version, path: "C:\\Setup.exe" }, { version, command: "launch" }, { version: null }, { version: "older" }, {}])
+        assert.equal((await post(download, body)).status, 400);
+    assert.equal((await post("api/app-update/check", { version })).status, 400);
+    assert.equal((await post("api/app-update/unknown", {})).status, 400);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(await (await post(download, { version })).json(), { supported: true, state: "downloading" });
+    const refused = await post("api/app-update/notes", { version });
+    assert.equal(refused.status, 400);
+    assert.doesNotMatch(await refused.text(), /Private destination/);
+    assert.deepEqual(calls, [{ action: "download", version }, { action: "notes", version }]);
 });
 test("problem reports accept reduced board errors only from this window and keep filesystem failures private", async t => {
     const seen = [], problems = troubleshooting({ ask(type, data) {
