@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeTheme, Notification, Tray, WebContentsView, clipboard, crashReporter, dialog, nativeImage, powerMonitor, screen, session, shell } from "electron";
+import { app, BrowserWindow, Menu, nativeTheme, net, Notification, Tray, WebContentsView, clipboard, crashReporter, dialog, nativeImage, powerMonitor, screen, session, shell } from "electron";
 import { join, resolve } from "node:path";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -12,7 +12,9 @@ import { createDiagnostics, pruneDumps, savedRecordingChoices, startDumps } from
 import { errorFacts, validBoardProblem } from "../board/problem-record.js";
 import { separateStorageFolders } from "../watch-sessions/settings.mjs";
 import { createAppUpdates, updateCheckStore } from "./app-updates.mjs";
-import { appId, installOrSaveUpdate, pruneUpdateInstallers, windowsCopyKind } from "./windows-updates.mjs";
+import { appId, createWindowsUpdateRequest, installOrSaveUpdate, pruneUpdateInstallers, saveVerifiedDownload, startWindowsSetup, windowsCopyKind } from "./windows-updates.mjs";
+import { readUpdateReleases } from "./update-releases.mjs";
+import manifest from "../package.json" with { type: "json" };
 
 // The console that launched the app can close while the board is still running.
 for (const stream of [process.stdout, process.stderr]) {
@@ -34,7 +36,7 @@ if (windows) app.setAppUserModelId(appId);
 if (process.env.CONTROL_TOWER_USER_DATA) app.setPath("userData", resolve(process.env.CONTROL_TOWER_USER_DATA));
 let win = null, worker = null, serverUrl = null, site = null, started = false, failed = false;
 let quitting = null, stopped = false, workerGone = false, onStopped = null, relaunching = false, closing = false;
-let dataDir, tray, sounds, appUpdates, quitOnClose = false, saveBounds;
+let dataDir, tray, sounds, appUpdates, updateCleanupTimer, quitOnClose = false, saveBounds;
 let problems, logs, dumps, cleanupTimer, dumpsActive = false, dumpStartFailed = false, dumpCleanupFailed = false;
 // Sampling runs only while recording is on; stages are milliseconds from application entry, sent once.
 let sampling = null, stages = {}, stagesSent = false;
@@ -206,16 +208,21 @@ async function saveReport(text, type = "performance") {
 function startAppUpdates() {
     if (!windows || !app.isPackaged || process.env.CONTROL_TOWER_DISABLE_UPDATES === "1") return;
     const store = updateCheckStore(join(dataDir, "app-updates"));
-    appUpdates = createAppUpdates({ version: app.getVersion(), arch: process.arch, store, readKind: () => windowsCopyKind(process.execPath),
+    const request = createWindowsUpdateRequest(options => net.request(options));
+    appUpdates = createAppUpdates({ version: app.getVersion(), arch: process.arch, updateChannel: manifest.updateChannel, store,
+        readKind: () => windowsCopyKind(process.execPath), readReleases: signal => readUpdateReleases(signal, request),
         openNotes: url => shell.openExternal(url), notify: () => { if (!closing) tell({ type: "appUpdateChanged" }); },
-        installOrSave: async update => installOrSaveUpdate({ ...update, directory: await store.directory(), openSetup: file => shell.openPath(file),
-            chooseZip: async name => {
-                const picked = await dialog.showSaveDialog(win, { title: "Save Control Tower ZIP", defaultPath: join(app.getPath("downloads"), name),
-                    filters: [{ name: "ZIP archive", extensions: ["zip"] }], properties: ["createDirectory", "showOverwriteConfirmation"] });
-                return picked.canceled ? null : picked.filePath;
-            } }) });
+        installOrSave: async update => installOrSaveUpdate({ ...update, directory: await store.directory(),
+            downloadsFolder: () => app.getPath("downloads"), openSetup: startWindowsSetup,
+            download: (offer, file, signal, verifying) => saveVerifiedDownload(offer, file, signal, verifying, request) }) });
     void appUpdates.start();
-    void store.directory().then(directory => pruneUpdateInstallers(directory)).catch(() => console.warn("Old app update files could not be removed."));
+    function cleanUpdates(recheck) {
+        if (closing) return;
+        void store.directory().then(directory => pruneUpdateInstallers(directory)).then(pending => {
+            if (pending && !closing && recheck) updateCleanupTimer = setTimeout(() => cleanUpdates(false), 65000).unref();
+        }).catch(() => console.warn("Old app update files could not be removed."));
+    }
+    cleanUpdates(true);
 }
 
 async function alert(message) {
@@ -314,6 +321,7 @@ if (!app.requestSingleInstanceLock()) {
     app.on("before-quit", event => {
         closing = true; saveBounds?.(); record(false);
         appUpdates?.close();
+        clearTimeout(updateCleanupTimer);
         clearInterval(cleanupTimer);
         if (problems) recordProblems(false);
         if (stopped || (!worker && !problems?.pending)) return;

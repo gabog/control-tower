@@ -114,7 +114,7 @@
 #app-update-result a { text-decoration: none; }
 #app-update-result a:hover { text-decoration: underline; text-underline-offset: 3px; }
 #app-update-result a:any-link[aria-disabled=true] { color: var(--secondary); cursor: default; text-decoration: none; }
-#settings .action[aria-disabled=true] { color: var(--secondary); background: var(--fill); border-color: var(--edge); cursor: default; }
+#settings :is(#app-version-row,#app-update-result) .action[aria-disabled=true] { color: var(--secondary); background: var(--fill); border-color: var(--edge); cursor: default; }
 .problem-name { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
 .problem-name + p { margin-top: 3px; }
 .problem-summary .actions { margin-top: 13px; }
@@ -200,7 +200,8 @@
   #report-actions { gap: 6px; padding: 9px 15px; }
 }
 @media (forced-colors: active) {
-  #settings .action[aria-disabled=true] { color: GrayText; }
+  #settings :is(#app-version-row,#app-update-result) .action[aria-disabled=true] { color: GrayText; background: ButtonFace; border-color: GrayText; }
+  #app-update-result a:any-link[aria-disabled=true] { color: GrayText; }
 }
 @container detail (max-width: 400px) {
   #settings[data-mode=split] .page-head h2 { font-size: 17px; }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readUpdateReleases, selectUpdate } from "./update-releases.mjs";
+import { buildUpdateChannel, readUpdateReleases, selectUpdate } from "./update-releases.mjs";
 
 const page = "https://github.com/gabog/control-tower/releases";
 const main = "<!-- control-tower:merge-build:v2 -->\nSource branch: `main`";
@@ -42,6 +42,18 @@ for (const [label, current] of [
         assert.equal(selectUpdate([current, releases.at(-1)], installed), null);
     });
 }
+
+test("packaged maintenance and unknown copies do not switch to main previews when their release disappears", () => {
+    const updates = [release("1.2.8"), release("1.3.0", { prerelease: true })];
+    for (const [ref, expected] of [["refs/heads/release/1.2", "1.2.8"], [undefined, "1.2.8"], ["refs/heads/main", "1.3.0"]]) {
+        const updateChannel = buildUpdateChannel(ref, installed.version);
+        assert.equal(selectUpdate(updates, { ...installed, updateChannel }).version, expected);
+    }
+    const promoted = release(installed.version);
+    const updateChannel = buildUpdateChannel("refs/heads/main", installed.version);
+    assert.equal(selectUpdate([promoted, ...updates], { ...installed, updateChannel }).version, "1.2.8");
+    assert.equal(buildUpdateChannel("refs/heads/release/1.3", installed.version), "unknown");
+});
 
 test("a portable arm64 copy accepts the ZIP from a legacy main preview and never Setup", () => {
     const builds = [release("1.2.4", { kind: "portable", arch: "arm64", prerelease: true, body: "<!-- control-tower:merge-build:v1 -->" }),

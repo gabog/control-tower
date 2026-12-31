@@ -25,7 +25,7 @@ for (const [state, flags, expected] of [
     ["verifying", {}, /Verifying/],
     ["opening", { kind: "installed" }, /Windows may ask you to confirm/],
     ["saving", { kind: "portable" }, /The final save can't be canceled/],
-    ["save-failed", { kind: "portable" }, /Choose a local folder you can write to, outside Copilot data/],
+    ["save-failed", { kind: "portable" }, /No ZIP was saved\. Check that the Downloads folder exists/],
     ["check-failed", { rateLimited: true }, /GitHub is limiting requests/],
     ["verify-failed", { protectionFailed: true }, /Windows couldn't apply its download protection/],
     ["unverified", {}, /can't be verified/],
@@ -71,6 +71,18 @@ test("leaving About cancels immediately and again after the delayed start reply"
     assert.deepEqual(calls.at(-1), ["app-update/cancel", { revision: 1 }]);
     assert.equal(result.dataset.state, "available");
     assert.equal(document.activeElement, button);
+});
+
+for (const state of ["opening", "saving"]) test(`Release notes returns focus to the ${state} status at handoff`, async t => {
+    const { view, document, get, set } = fixture(t);
+    set({ supported: true, state: "verifying", offer, revision: 1 });
+    view.show(true); await tick();
+    const notes = get("app-update-notes");
+    notes.focus();
+    set({ supported: true, state, offer, revision: 2 });
+    view.refresh(); await tick();
+    assert(notes.hidden);
+    assert.equal(document.activeElement, get("app-update-status"));
 });
 
 test("a rejected download request explains what could not start", async t => {

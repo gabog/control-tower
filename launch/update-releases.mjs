@@ -25,6 +25,13 @@ function published(release) {
     return release.draft === false && Number.isFinite(Date.parse(release.published_at));
 }
 
+/** Identifies the release type from the build ref without calling GitHub or changing the release process. */
+export function buildUpdateChannel(ref, version) {
+    if (ref === "refs/heads/main") return "main";
+    if (numbers(version) && ref === `refs/heads/release/${version.split(".").slice(0, 2).join(".")}`) return "maintenance";
+    return "unknown";
+}
+
 /** Reads published release metadata from the project's public GitHub repository without credentials. */
 export async function readUpdateReleases(signal, request = fetch) {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
@@ -51,14 +58,15 @@ export async function readUpdateReleases(signal, request = fetch) {
 
 /**
  * Selects the newest compatible published update and returns trusted metadata, not notes text.
- * @remarks Official releases are retained. The absence of the running tag is normal for a pruned main preview or a local build.
+ * @remarks A live official release overrides the build's preview type. A missing release never promotes an unknown or maintenance build to main previews.
  */
-export function selectUpdate(releases, { version, arch, kind }) {
+export function selectUpdate(releases, { version, arch, kind, updateChannel }) {
     const running = numbers(version);
     if (!running || !["x64", "arm64"].includes(arch) || !["installed", "portable"].includes(kind))
         throw new Error("The running app version or package type is not supported.");
     const current = releases.find(release => release.tag_name === `v${version}` && published(release));
-    const previews = !current || (current.prerelease && mainPreview(current));
+    const previews = updateChannel !== "maintenance" && (current ?
+        current.prerelease === true && mainPreview(current) : updateChannel === "main");
     const suffix = kind === "installed" ? "-Setup.exe" : ".zip";
     const matching = [];
     for (const release of releases) {

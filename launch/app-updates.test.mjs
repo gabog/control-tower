@@ -16,7 +16,7 @@ function fixture(t, options = {}) {
     let time = day * 90, scheduled, reads = 0;
     const writes = [], starts = [], notes = [];
     const api = createAppUpdates({
-        version: "0.1.7", arch: "x64", readKind: async () => options.portable ? "portable" : "installed",
+        version: "0.1.7", arch: "x64", updateChannel: "main", readKind: async () => options.portable ? "portable" : "installed",
         store: { read: async () => options.since == null ? 0 : time - options.since, write: async value => writes.push(value) },
         openNotes: async url => notes.push(url),
         async installOrSave(work) { starts.push(work); return options.install ? options.install(work) : {}; },
@@ -143,12 +143,13 @@ test("cancel stops the requested transfer before saving, even if it arrives befo
     assert.equal(app.starts.length, 2);
 });
 
-test("a cancelled Save leaves the offer available; failure reasons remain distinct", async t => {
-    const app = fixture(t, { install: async () => {
+test("a cancelled update leaves the offer available; failure reasons remain distinct", async t => {
+    const app = fixture(t, { install: async work => {
         const codes = [null, "UPDATE_VERIFY", "UPDATE_SETUP", "UPDATE_DOWNLOAD", "UPDATE_SAVE"];
         const code = codes[app.starts.length - 1];
         if (code) throw Object.assign(new Error("not shown"), { code });
-        return null;
+        app.api.cancel();
+        work.signal.throwIfAborted();
     } });
     await app.api.request("check"); await app.waitFor("available");
     for (const state of ["available", "verify-failed", "open-failed", "download-failed", "save-failed"]) {
@@ -158,6 +159,18 @@ test("a cancelled Save leaves the offer available; failure reasons remain distin
     await assert.rejects(app.api.request("unexpected"), /Unknown/);
     app.api.close();
     await assert.rejects(app.api.request("status"), /closing/);
+});
+
+test("closing the Windows window invalidates a Download request that has not reached main yet", async t => {
+    const app = fixture(t);
+    await app.api.request("check");
+    const { offer, revision } = await app.waitFor("available");
+    app.api.cancel();
+    await assert.rejects(app.api.request("download", { version: offer.version, revision }), /not available/);
+    assert.equal(app.starts.length, 0);
+    await app.download();
+    await app.waitFor("opened");
+    assert.equal(app.starts.length, 1);
 });
 
 test("the installed transfer shows the Windows handoff and does not accept a later cancel", async t => {

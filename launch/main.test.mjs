@@ -38,7 +38,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     const contents = () => Object.assign(new EventEmitter(), { setWindowOpenHandler: noop, loadURL: async () => {}, isDestroyed: () => false, getOSProcessId: () => 7,
         executeJavaScript: async source => runInNewContext(source, context), close: noop });
     const area = { workArea: { x: 0, y: 0, width: 1400, height: 900 } };
-    const mock = { app, powerMonitor, crashReporter: { start: () => assert.fail("Dumps need consent") },
+    const mock = { app, powerMonitor, net: {}, crashReporter: { start: () => assert.fail("Dumps need consent") },
         nativeTheme: { shouldUseDarkColorsForSystemIntegratedUI: false }, screen: { getAllDisplays: () => [area], getPrimaryDisplay: () => area }, session: { fromPartition: partition },
         nativeImage: { createFromDataURL: url => "icon " + url }, WebContentsView: class { webContents = contents(); },
         Tray: class extends EventEmitter { constructor() { super(); tray = this; } setToolTip() {} setContextMenu(menu) { this.menu = menu; } destroy() { this.destroyed = true; } },

@@ -5,7 +5,7 @@ import { join } from "node:path";
 // Give real process starts and file notifications the machine to themselves.
 const serial = new Set([
     join("launch", "prereleases.test.mjs"), join("launch", "start-worker.test.mjs"),
-    join("launch", "version.test.mjs"), join("launch", "worker.test.mjs"),
+    join("launch", "version.test.mjs"), join("launch", "windows-updates.test.mjs"), join("launch", "worker.test.mjs"),
     join("open-session", "repository.test.mjs"), join("watch-sessions", "index.test.mjs")
 ]);
 const files = globSync(["watch-sessions/**/*.test.mjs", "open-session/**/*.test.mjs", "launch/**/*.test.mjs", "board/**/*.test.mjs"]);

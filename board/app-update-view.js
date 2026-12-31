@@ -9,7 +9,7 @@ export function appUpdatePresentation(info, formatTime = time => new Date(time).
         idle: ["", ""],
         checking: ["Checking for updates...", ""],
         current: ["Control Tower is up to date.", `${checkedAt ? `Last checked at ${formatTime(checkedAt)}. ` : ""}Control Tower checks once a day and downloads only when you choose.`],
-        available: [`${label} is available.`, portable ? "Choose where to save the ZIP. This copy won't change." :
+        available: [`${label} is available.`, portable ? "The ZIP goes to Downloads. This copy won't change." :
             "Setup can close and reopen Control Tower. It keeps your settings."],
         downloading: [`Downloading version ${version}...`, "Keep About open to finish this download."],
         verifying: ["Verifying the download...", "Keep About open to finish this download."],
@@ -17,12 +17,12 @@ export function appUpdatePresentation(info, formatTime = time => new Date(time).
         saving: ["Saving the ZIP...", "The final save can't be canceled."],
         "check-failed": ["Couldn't check for updates.", rateLimited ? "GitHub is limiting requests. Try again later." : "Check your internet connection and try again."],
         "download-failed": ["Couldn't download the update.", portable ? "No ZIP was saved." : "Nothing was installed."],
-        "save-failed": ["Couldn't save the ZIP.", "Choose a local folder you can write to, outside Copilot data, and a name ending in .zip."],
+        "save-failed": ["Couldn't save the ZIP to Downloads.", "No ZIP was saved. Check that the Downloads folder exists and that this computer has free space, then try again."],
         "verify-failed": protectionFailed ? ["Couldn't prepare the download.", "Windows couldn't apply its download protection. Control Tower didn't open or save it."] :
             ["Couldn't verify the download.", "The file didn't match GitHub's published copy. Control Tower didn't open or save it."],
         unverified: [`${label} is available, but its download can't be verified.`, "GitHub hasn't provided the information needed to check the file. Try again later."],
         "open-failed": ["Couldn't open Control Tower Setup.", "Windows or your company may have blocked the file. Keep Windows protection on."],
-        opened: portable ? ["ZIP saved in the folder you chose.", `Extract ${filename} to a new folder. Choose Quit from Control Tower's icon beside the clock before opening the new copy.`] :
+        opened: portable ? ["ZIP saved to Downloads.", `Extract ${filename} to a new folder. Choose Quit from Control Tower's icon beside the clock before opening the new copy.`] :
             ["Control Tower Setup was requested.", "Continue in Windows. If you cancel Setup, check for updates to try again."],
     };
     const [title, detail] = cases[state] ?? cases["check-failed"];
@@ -30,8 +30,7 @@ export function appUpdatePresentation(info, formatTime = time => new Date(time).
     return { title, detail, busy: busyStates.has(state), canDownload, canCancel, canCheckAgain: state === "check-failed" || state === "unverified",
         notes: Boolean(offer && (canDownload || canCancel || state === "opened" || state === "unverified")),
         error: state.endsWith("-failed") || state === "unverified",
-        downloadLabel: state === "save-failed" ? "Choose another location" :
-            (portable ? "Download ZIP" : "Download and install") + (state === "available" ? "" : " again") };
+        downloadLabel: (portable ? "Download ZIP" : "Download and install") + (state === "available" ? "" : " again") };
 }
 
 /** Connects About's update controls to the main process through the private window server. */
@@ -69,6 +68,7 @@ export function setupAppUpdateView(post, onSupport = () => {}) {
         if (focused === download && download.hidden) (view.canCancel ? cancel : status).focus({ preventScroll: true });
         if (focused === cancel && cancel.hidden) (view.canDownload ? download : status).focus({ preventScroll: true });
         if (focused === retry && retry.hidden) check.focus({ preventScroll: true });
+        if (focused === notes && notes.hidden) (view.title ? status : check).focus({ preventScroll: true });
     }
     async function send(action, body = {}, button) {
         if (button) { failedAction = undefined; text(feedback, ""); }

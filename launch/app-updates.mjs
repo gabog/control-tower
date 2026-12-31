@@ -35,7 +35,7 @@ export function updateCheckStore(folder) {
 }
 
 /** Schedules metadata-only checks and accepts explicit, version-bound actions for the current offer. */
-export function createAppUpdates({ version, arch, readKind, store, installOrSave, openNotes, notify = () => {},
+export function createAppUpdates({ version, arch, updateChannel, readKind, store, installOrSave, openNotes, notify = () => {},
     readReleases = readUpdateReleases, now = Date.now, later = (fn, delay) => setTimeout(fn, delay).unref(),
     clear = clearTimeout, warn = console.warn }) {
     let kind, offer, state = "idle", checkedAt = null, filename, rateLimited = false, protectionFailed = false, revision = 0, backgroundCheck = false;
@@ -77,7 +77,7 @@ export function createAppUpdates({ version, arch, readKind, store, installOrSave
                 abort.signal.throwIfAborted();
                 const releases = await readReleases(abort.signal);
                 abort.signal.throwIfAborted();
-                offer = selectUpdate(releases, { version, arch, kind });
+                offer = selectUpdate(releases, { version, arch, kind, updateChannel });
                 checkedAt = now();
                 show(!offer ? "current" : offer.digest ? "available" : "unverified");
             } catch (error) {
@@ -101,8 +101,8 @@ export function createAppUpdates({ version, arch, readKind, store, installOrSave
                     work.committed = true;
                     show(kind === "portable" ? "saving" : "opening");
                 } });
-                filename = saved?.filename;
-                show(saved ? "opened" : "available");
+                filename = saved.filename;
+                show("opened");
             } catch (error) {
                 protectionFailed = error.code === "UPDATE_PROTECTION";
                 show(abort.signal.aborted && !work.committed ? "available" : protectionFailed || error.code === "UPDATE_VERIFY" ? "verify-failed" :
@@ -113,7 +113,7 @@ export function createAppUpdates({ version, arch, readKind, store, installOrSave
     function cancel(requestedRevision) {
         if (transfer) {
             if (!transfer.committed && (requestedRevision === undefined || transfer.revision === requestedRevision)) transfer.abort.abort();
-        } else if (requestedRevision === revision && offer?.digest && retryTransfer.has(state)) {
+        } else if ((requestedRevision === undefined || requestedRevision === revision) && offer?.digest && retryTransfer.has(state)) {
             // Cancel may arrive before the corresponding start request.
             show(state);
         }

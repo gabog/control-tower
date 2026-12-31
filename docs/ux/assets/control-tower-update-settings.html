@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Control Tower | Windows app updates | Not built</title>
+<title>Control Tower | Windows app downloads | Not built</title>
 <style>
 :root, .win-root {
   --radius: 12px;
@@ -389,13 +389,14 @@ details > p { color:var(--secondary); font-size:13px; }
 #app-update-result a:hover { text-decoration:underline; text-underline-offset:3px; }
 #app-update-result a:any-link[aria-disabled=true] { color:var(--secondary); cursor:default; text-decoration:none; }
 #app-update-result .error { color:var(--failed); }
-#settings .action[aria-disabled=true] { color:var(--secondary); background:var(--fill); border-color:var(--edge); cursor:default; }
+#settings :is(#app-version-row,#app-update-result) .action[aria-disabled=true] { color:var(--secondary); background:var(--fill); border-color:var(--edge); cursor:default; }
 @container detail (max-width:560px) {
   #app-version-row { position:absolute; inset-inline:20px; inset-block-start:100%; min-height:43px; justify-content:space-between; }
   #detail:has(#version:not([hidden])) #about { margin-top:43px; padding-top:7px; }
 }
 @media (forced-colors:active) {
-  #settings .action[aria-disabled=true] { color:GrayText; }
+  #settings :is(#app-version-row,#app-update-result) .action[aria-disabled=true] { color:GrayText; background:ButtonFace; border-color:GrayText; }
+  #app-update-result a:any-link[aria-disabled=true] { color:GrayText; }
 }
 </style>
 </head>
@@ -613,7 +614,7 @@ details > p { color:var(--secondary); font-size:13px; }
     <option value="opened">Setup opened / ZIP saved</option>
     <option value="status-failed">Cannot read update status</option>
   </select></label>
-  <span class="restricted" id="sample-note" role="status">Sample versions. No downloads or changes to your computer.</span>
+  <span class="restricted" id="sample-note" role="status">Sample versions. Nothing is downloaded or installed by this mockup.</span>
 </footer>
 <template id="perf-template"><section class="perf" id="perf" aria-labelledby="perf-heading" data-state="recording"><h3 id="perf-heading">Performance on this computer</h3>
           <div class="perf-toolbar"><strong id="perf-state">Recording on this computer</strong><span class="perf-pill" id="perf-window-state">Visible, focused</span><span class="perf-pill" id="perf-window">Last 5 minutes</span></div>
@@ -1325,7 +1326,7 @@ new ResizeObserver(fit).observe($("stage"));
     "check-failed": ["Couldn't check for updates.", "Check your internet connection and try again."],
     "rate-limited": ["Couldn't check for updates.", "GitHub is limiting requests. Try again later."],
     "download-failed": ["Couldn't download the update.", ""],
-    "save-failed": ["Couldn't save the ZIP.", "Choose a local folder you can write to, outside Copilot data, and a name ending in .zip."],
+    "save-failed": ["Couldn't save the ZIP to Downloads.", "No ZIP was saved. Check that the Downloads folder exists and that this computer has free space, then try again."],
     "verify-failed": ["Couldn't verify the download.", "The file didn't match GitHub's published copy. Control Tower didn't open or save it."],
     "protection-failed": ["Couldn't prepare the download.", "Windows couldn't apply its download protection. Control Tower didn't open or save it."],
     unverified: ["Version " + version + " preview is available, but its download can't be verified.", "GitHub hasn't provided the information needed to check the file. Try again later."],
@@ -1343,11 +1344,11 @@ new ResizeObserver(fit).observe($("stage"));
     const canDownload = ["available", "download-failed", "save-failed", "verify-failed", "protection-failed", "open-failed"].includes(state);
     const canCheckAgain = ["check-failed", "rate-limited", "unverified"].includes(state);
     const [label, detail] = states[state];
-    status.textContent = state === "opened" && portable ? "ZIP saved in the folder you chose." : label;
+    status.textContent = state === "opened" && portable ? "ZIP saved to Downloads." : label;
     status.classList.toggle("error", state.endsWith("-failed") || state === "unverified" || state === "rate-limited");
     get("app-update-feedback").textContent = state === "status-failed" ? "Couldn't read the update status. Try again." : "";
     get("app-update-detail").textContent = state === "available"
-      ? portable ? "Choose where to save the ZIP. This copy won't change."
+      ? portable ? "The ZIP goes to Downloads. This copy won't change."
         : "Setup can close and reopen Control Tower. It keeps your settings."
       : downloading ? "Keep About open to finish this download."
         : state === "download-failed" ? portable ? "No ZIP was saved." : "Nothing was installed."
@@ -1361,13 +1362,13 @@ new ResizeObserver(fit).observe($("stage"));
       node.setAttribute("aria-disabled", String(!visible));
     }
     get("app-update-actions").hidden = download.hidden && cancel.hidden && retry.hidden && notes.hidden;
-    if (!quiet) download.textContent = state === "save-failed" ? "Choose another location" :
-      (portable ? "Download ZIP" : "Download and install") + (state === "available" ? "" : " again");
+    if (!quiet) download.textContent = (portable ? "Download ZIP" : "Download and install") + (state === "available" ? "" : " again");
     notes.setAttribute("aria-label", "Release notes on GitHub for version " + version);
     if (!quiet) {
       if (focused === download && download.hidden) (downloading ? cancel : status).focus({preventScroll:true});
       if (focused === cancel && cancel.hidden) (canDownload ? download : status).focus({preventScroll:true});
       if (focused === retry && retry.hidden) check.focus({preventScroll:true});
+      if (focused === notes && notes.hidden) status.focus({preventScroll:true});
     }
   }
   function onPick() {
@@ -1419,7 +1420,8 @@ new ResizeObserver(fit).observe($("stage"));
     if ((about.hidden || settings.hidden || pane.hidden) && ["downloading", "verifying"].includes(result.dataset.state)) show("available");
   });
   for (const element of [about, settings, pane]) leaving.observe(element, { attributeFilter: ["hidden"] });
-  show("available");
+  kind.value = "portable";
+  onPick();
 })();
 </script>
 </body>
