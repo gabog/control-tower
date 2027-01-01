@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as tick } from "node:timers/promises";
 import test from "node:test";
@@ -161,6 +162,21 @@ test("a cancelled update leaves the offer available; failure reasons remain dist
     await assert.rejects(app.api.request("status"), /closing/);
 });
 
+for (const [kind, expected] of [["installed", "save-failed"], ["portable", "download-failed"]]) test(`a staging folder failure on the ${kind} copy keeps the current offer available to retry`, async t => {
+    const app = fixture(t, { portable: kind === "portable", install: async work => {
+        if (app.starts.length === 1) throw Object.assign(new Error("Cannot open the update folder"), { code: "UPDATE_STAGING" });
+        work.commit();
+        return kind === "portable" ? { filename: "Control-Tower-0.1.8-Windows-x64.zip" } : {};
+    } });
+    await app.api.request("check");
+    const available = await app.waitFor("available");
+    await app.download();
+    assert.deepEqual((await app.waitFor(expected)).offer, available.offer);
+    await app.download();
+    await app.waitFor("opened");
+    assert.equal(app.reads, 1, "A local save failure must not require another check.");
+});
+
 test("closing the Windows window invalidates a Download request that has not reached main yet", async t => {
     const app = fixture(t);
     await app.api.request("check");
@@ -198,4 +214,13 @@ test("the last attempt is retained in local storage and an invalid time is rejec
     assert.equal(await updateCheckStore(folder).read(), 123456);
     await original.write(-1);
     await assert.rejects(original.read(), /Invalid app update check time/);
+});
+
+test("failure to prepare update storage is a local save error and does not prevent a later attempt", async t => {
+    const folder = join(await nativeFixture(t), "updates"), store = updateCheckStore(folder);
+    await writeFile(folder, "A file is in the way.");
+    await assert.rejects(store.directory(), { code: "UPDATE_STAGING" });
+    await rm(folder);
+    await store.write(123456);
+    assert.equal(await store.read(), 123456);
 });

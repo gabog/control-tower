@@ -16,7 +16,10 @@ export function updateCheckStore(folder) {
         await mkdir(directory, { recursive: true });
         return directory;
     }
-    const directory = () => prepared ??= prepare().catch(error => { prepared = undefined; throw error; });
+    const directory = () => prepared ??= prepare().catch(error => {
+        prepared = undefined;
+        throw Object.assign(new Error("Could not prepare app update storage.", { cause: error }), { code: "UPDATE_STAGING" });
+    });
     return {
         directory,
         async read() {
@@ -105,8 +108,9 @@ export function createAppUpdates({ version, arch, updateChannel, readKind, store
                 show("opened");
             } catch (error) {
                 protectionFailed = error.code === "UPDATE_PROTECTION";
+                const saveFailed = error.code === "UPDATE_SAVE" || (kind === "installed" && error.code === "UPDATE_STAGING");
                 show(abort.signal.aborted && !work.committed ? "available" : protectionFailed || error.code === "UPDATE_VERIFY" ? "verify-failed" :
-                    error.code === "UPDATE_SETUP" ? "open-failed" : error.code === "UPDATE_SAVE" ? "save-failed" : "download-failed");
+                    error.code === "UPDATE_SETUP" ? "open-failed" : saveFailed ? "save-failed" : "download-failed");
             } finally { transfer = null; schedule(); }
         })();
     }

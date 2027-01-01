@@ -7,7 +7,7 @@ import { link, mkdir, readFile, readdir, stat, utimes, writeFile } from "node:fs
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { setImmediate as tick, setTimeout as delay } from "node:timers/promises";
 import { nativeFixture } from "./native-fixture.test-support.mjs";
 import { createWindowsUpdateRequest, installerGuid, installOrSaveUpdate, markInternetDownload, pruneUpdateInstallers, saveVerifiedDownload, startWindowsSetup, windowsCopyKind } from "./windows-updates.mjs";
 
@@ -85,6 +85,67 @@ test("a known GitHub storage redirect downloads the exact verified bytes without
     assert(verified);
     assert.deepEqual(urls, [offer.url, "https://release-assets.githubusercontent.com/sample"]);
     assert.deepEqual(await readFile(file), bytes);
+});
+
+const minute = 60 * 1000;
+test("an active download can take longer than ten minutes and still verify", { timeout: 5000 }, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const started = Promise.withResolvers(), headers = Promise.withResolvers(), wrote = Promise.withResolvers();
+    const chunks = [];
+    let stream, verified = false;
+    const body = new ReadableStream({ start(controller) { stream = controller; } });
+    const saved = saveVerifiedDownload(offer, "fake-setup.exe", signal(), () => { verified = true; }, async (_, options) => {
+        started.resolve(options.signal);
+        return headers.promise;
+    }, async () => ({ async writeFile(chunk) { chunks.push(chunk); wrote.resolve(); }, close: noop }));
+    void saved.catch(noop);
+    const requestSignal = await started.promise;
+    t.mock.timers.tick(8 * minute);
+    headers.resolve(new Response(body));
+    await tick();
+    t.mock.timers.tick(8 * minute);
+    assert.equal(requestSignal.aborted, false, "Response headers count as progress.");
+    stream.enqueue(bytes.subarray(0, 6));
+    await wrote.promise;
+    t.mock.timers.tick(8 * minute);
+    assert.equal(requestSignal.aborted, false, "Received bytes reset the inactivity timer.");
+    stream.enqueue(bytes.subarray(6));
+    stream.close();
+    await saved;
+    assert.deepEqual(Buffer.concat(chunks), bytes);
+    assert(verified);
+    t.mock.timers.tick(10 * minute);
+    assert.equal(requestSignal.aborted, false, "Finishing the transfer clears the timer.");
+});
+
+for (const stalled of ["before headers", "after receiving bytes"]) test(`a download stalled ${stalled} stops and closes the temporary file`, { timeout: 5000 }, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const caller = new AbortController(), started = Promise.withResolvers(), wrote = Promise.withResolvers();
+    let closed = false, stream;
+    t.after(() => caller.abort());
+    const saved = saveVerifiedDownload(offer, "fake-setup.exe", caller.signal, () => assert.fail("A stalled download must not verify."), async (_, options) => {
+        started.resolve(options.signal);
+        if (stalled === "before headers") return new Promise((_, reject) => {
+            options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+        });
+        return new Response(new ReadableStream({ start(controller) {
+            stream = controller;
+            options.signal.addEventListener("abort", () => stream.error(options.signal.reason), { once: true });
+        } }));
+    }, async () => ({ writeFile: wrote.resolve, close() { closed = true; } }));
+    const failure = saved.then(() => null, error => error);
+    const requestSignal = await started.promise;
+    if (stalled === "after receiving bytes") {
+        stream.enqueue(bytes.subarray(0, 1));
+        await wrote.promise;
+    }
+    t.mock.timers.tick(9 * minute);
+    assert.equal(requestSignal.aborted, false);
+    if (stream) { stream.enqueue(new Uint8Array()); await tick(); }
+    t.mock.timers.tick(minute);
+    assert.equal(requestSignal.reason?.code, "UPDATE_DOWNLOAD");
+    assert(await failure);
+    assert(closed);
 });
 
 test("unexpected redirects, incomplete files, and wrong digests are never accepted", async t => {

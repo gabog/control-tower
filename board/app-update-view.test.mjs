@@ -25,7 +25,6 @@ for (const [state, flags, expected] of [
     ["verifying", {}, /Verifying/],
     ["opening", { kind: "installed" }, /Windows may ask you to confirm/],
     ["saving", { kind: "portable" }, /The final save can't be canceled/],
-    ["save-failed", { kind: "portable" }, /No ZIP was saved\. Check that the Downloads folder exists/],
     ["check-failed", { rateLimited: true }, /GitHub is limiting requests/],
     ["verify-failed", { protectionFailed: true }, /Windows couldn't apply its download protection/],
     ["unverified", {}, /can't be verified/],
@@ -39,6 +38,15 @@ for (const [state, flags, expected] of [
         if (state === "verify-failed" || state === "open-failed") assert.match(view.downloadLabel, /again$/);
     });
 }
+
+for (const [kind, title, detail, action] of [
+    ["portable", "Couldn't save the ZIP to Downloads.", "No ZIP was saved. Make sure Downloads exists on this computer, isn't a link to another folder, and has free space. Check that you can save files there, then try again.", "Download ZIP again"],
+    ["installed", "Couldn't save the temporary installer.", "Nothing was installed. Check that this computer has free space and that Control Tower can write to the folder where it keeps its settings. Then try again.", "Download and install again"],
+]) test(`the ${kind} save error gives the approved guidance and lets the user retry`, () => {
+    const view = appUpdatePresentation({ state: "save-failed", kind, offer });
+    assert.deepEqual([view.title, view.detail, view.downloadLabel], [title, detail, action]);
+    assert(view.error && view.canDownload && !view.canCancel);
+});
 
 function fixture(t) {
     const elements = new Map(), calls = [];

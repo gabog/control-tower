@@ -17,7 +17,9 @@ export function appUpdatePresentation(info, formatTime = time => new Date(time).
         saving: ["Saving the ZIP...", "The final save can't be canceled."],
         "check-failed": ["Couldn't check for updates.", rateLimited ? "GitHub is limiting requests. Try again later." : "Check your internet connection and try again."],
         "download-failed": ["Couldn't download the update.", portable ? "No ZIP was saved." : "Nothing was installed."],
-        "save-failed": ["Couldn't save the ZIP to Downloads.", "No ZIP was saved. Check that the Downloads folder exists and that this computer has free space, then try again."],
+        "save-failed": portable
+            ? ["Couldn't save the ZIP to Downloads.", "No ZIP was saved. Make sure Downloads exists on this computer, isn't a link to another folder, and has free space. Check that you can save files there, then try again."]
+            : ["Couldn't save the temporary installer.", "Nothing was installed. Check that this computer has free space and that Control Tower can write to the folder where it keeps its settings. Then try again."],
         "verify-failed": protectionFailed ? ["Couldn't prepare the download.", "Windows couldn't apply its download protection. Control Tower didn't open or save it."] :
             ["Couldn't verify the download.", "The file didn't match GitHub's published copy. Control Tower didn't open or save it."],
         unverified: [`${label} is available, but its download can't be verified.`, "GitHub hasn't provided the information needed to check the file. Try again later."],

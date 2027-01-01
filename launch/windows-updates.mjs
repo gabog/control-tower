@@ -21,6 +21,7 @@ const updateFolder = /^update-[a-zA-Z0-9]{6}$/;
 const zipFolder = /^\.control-tower-zip-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const guard = "setup-running.lock", setupReceipt = "setup-opened", retryMarker = "cleanup-next-launch", portableRecord = "portable-destination.json";
 const setupOpenedExit = 27, missingReceiptExit = 28;
+const downloadIdleMs = 10 * 60 * 1000;
 const activeStaging = new Set();
 
 function powerShell(systemRoot) {
@@ -110,15 +111,28 @@ async function openDownload(original, signal, request) {
 
 /** Streams one selected asset to a new file, refusing excess bytes or a mismatch with its GitHub size and digest. */
 export async function saveVerifiedDownload(offer, file, signal, verifying, request = fetch, create = open) {
-    const deadline = AbortSignal.any([signal, AbortSignal.timeout(600000)]);
+    const idle = new AbortController(), deadline = AbortSignal.any([signal, idle.signal]);
     deadline.throwIfAborted();
     const output = await create(file, "wx").catch(() => { throw failed("UPDATE_STAGING"); });
     const hash = createHash("sha256");
+    let timeout;
+    const progress = () => {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => idle.abort(failed("UPDATE_DOWNLOAD")), downloadIdleMs).unref();
+    };
     let bytes = 0, complete = false;
     try {
-        const body = await openDownload(offer.url, deadline, request);
+        deadline.throwIfAborted();
+        progress();
+        const body = await openDownload(offer.url, deadline, async (url, options) => {
+            const response = await request(url, options);
+            deadline.throwIfAborted();
+            progress();
+            return response;
+        });
         await pipeline(body, async chunks => {
             for await (const chunk of chunks) {
+                if (chunk.byteLength) progress();
                 bytes += chunk.byteLength;
                 if (bytes > offer.size) throw failed("UPDATE_VERIFY");
                 hash.update(chunk);
@@ -128,6 +142,7 @@ export async function saveVerifiedDownload(offer, file, signal, verifying, reque
         }, { signal: deadline });
         complete = true;
     } finally {
+        clearTimeout(timeout);
         try { await output.close(); }
         catch {
             if (complete) throw failed("UPDATE_STAGING");
