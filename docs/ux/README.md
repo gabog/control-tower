@@ -9,7 +9,7 @@ Work is planned in [GitHub issues](https://github.com/gabog/control-tower/issues
 | Topic | What it covers | Status |
 |---|---|---|
 | [Themes](themes.md) | Light, Dark and Cool Breeze | Built |
-| [Settings and About](settings.md) | Search, narrow navigation, keyboard focus, [local problem records](../diagnostics.md), reviewed reports and crash dump consent | Built |
+| [Settings and About](settings.md) | Search, narrow navigation, keyboard focus, [Windows app updates](settings.md#app-updates), [local problem records](../diagnostics.md), reviewed reports and crash dump consent | Built |
 | [Cards](cards.md) | Card grid, status line, session icons and ready pull requests | Implemented |
 | [Alerts and sounds](cards.md#sound-previews) | Play feedback, [review record](cards.md#review-record) and [notification history](cards.md#notification-history) | Built |
 | [Pinned cards](pinned.md) | Pinned layout, tooltips and state-change highlight | Implemented |
@@ -45,6 +45,7 @@ These mockups belong to open issues. They are not approved and are not assigned 
 
 ## Approved mockups for issues
 
+- [Windows app updates in About](assets/control-tower-update-settings.html) and the [Setup version line](assets/control-tower-setup-version.html) for [issue 61, Check for and install Control Tower updates from Settings](https://github.com/gabog/control-tower/issues/61).
 - [Full-page Settings and local troubleshooting](assets/control-tower-settings.html), approved 28 December 2026 for [issue 1, Keep local crash and freeze records on this computer](https://github.com/gabog/control-tower/issues/1). The example includes the separate crash dump choice. See the [navigation and review record](settings.md).
 - [Pull request marks on session cards](assets/pull-request-marks-2026-12-21.html), approved 21 December 2026 for [issue #7](https://github.com/gabog/control-tower/issues/7).
 - [Settings fits its content](assets/settings-fits-content-2026-12-21.html) for [issue #4](https://github.com/gabog/control-tower/issues/4) records the earlier floating dialog approved 21 December 2026. Full-page Settings replaces it.

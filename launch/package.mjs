@@ -4,9 +4,11 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { appId, buildInstaller } from "./installer.mjs";
+import { buildInstaller } from "./installer.mjs";
+import { appId } from "./windows-updates.mjs";
 import { nameCrashHelper, packagedFiles } from "./package-files.mjs";
 import { withRenameRetries } from "./rename-retry.mjs";
+import { buildUpdateChannel } from "./update-releases.mjs";
 
 const exec = promisify(execFile), root = fileURLToPath(new URL("../", import.meta.url));
 const target = process.platform, arch = process.env.CONTROL_TOWER_ARCH || process.arch;
@@ -17,7 +19,8 @@ const stage = await mkdtemp(join(scratch, "control-tower-package-")), source = j
 try {
     const meta = JSON.parse(await readFile(join(root,"package.json"), "utf8"));
     await mkdir(source);
-    await writeFile(join(source, "package.json"), JSON.stringify({ name: meta.name, productName: meta.productName, author: meta.author, version: meta.version, type: meta.type, main: meta.main, private: true }));
+    await writeFile(join(source, "package.json"), JSON.stringify({ name: meta.name, productName: meta.productName, author: meta.author, version: meta.version,
+        type: meta.type, main: meta.main, private: true, updateChannel: buildUpdateChannel(process.env.GITHUB_REF, meta.version) }));
     for (const file of await packagedFiles(root)) {
         await mkdir(join(source, dirname(file)), { recursive: true });
         await cp(join(root, file), join(source, file));
@@ -32,7 +35,7 @@ try {
     else await exec("tar.exe", ["-a", "-cf", zip, "-C", dirname(bundle), basename(bundle)]);
     console.log(zip);
     if (target === "win32")
-        console.log(await buildInstaller({ root, bundle, output, version: meta.version, arch, electronVersion: meta.devDependencies.electron }));
+        console.log(await buildInstaller({ root, bundle, output, scratch: stage, version: meta.version, arch, electronVersion: meta.devDependencies.electron }));
 } finally {
     await rm(stage, { recursive: true, force: true });
 }

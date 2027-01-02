@@ -44,6 +44,12 @@ Official releases, drafts and manually created releases are never pruned. A fail
 
 Temporary Actions copies expire after one day, including manual builds. This is separate from Release retention and does not guarantee staying inside the Free storage allowance: overlapping runs, old workflow artifacts and other account usage still count. Existing artifacts from before this workflow keep their original expiry.
 
+## Updates in Settings
+
+The Windows app uses Windows proxy settings to read the public release list and download packages without signing in. GitHub's Latest endpoint omits previews. An official install looks only for official releases. A development copy can also see completed automated previews from `main`. An unrelated maintenance preview, draft, same version or older version is never offered. Packaging records the source release type so pruning a main preview, or deleting a maintenance preview, cannot change the type of the running copy. A build with no recorded or published type only sees official releases. Promotion of an unchanged build still takes effect on its next check.
+
+The app compares version numbers and looks for the Windows package for its processor and copy type. It only opens Setup or saves a ZIP to Downloads after a user action and verification of the bytes against GitHub's size and SHA-256 digest. Each download redirect must stay on the allowed GitHub storage hosts. A slow download can continue while data arrives; the app stops it after ten minutes without a response or new bytes. If the matching download cannot be verified, About explains the problem and offers another check. A digest check does not sign the app or replace Windows SmartScreen. Setup shows the version being installed and uses the existing per-user upgrade path. The app removes its temporary Setup after it exits and retries cleanup on a later launch when needed.
+
 ## When Gabo is ready for an official release
 
 Only Gabo authorizes an official release. An official release contains every pull request merged since the previous official release. The first public line starts at Gabo's chosen `1.x.x`. Publishing a normal release and changing repository visibility are separate, explicit decisions.
@@ -73,6 +79,6 @@ Full-history checkout is required for counting. Publication uses the exact build
 
 ## What this does not change
 
-The app remains unsigned. No automatic app updater, macOS release build, paid-plan upgrade, repository-visibility change or GitHub branch-protection configuration is included. Before outside contributors arrive, review licensing, history/privacy and fork-workflow approval settings. GitHub does not allow an author to approve their own PR: for now Gabo's review means reading it and merging it, not submitting a self-approval.
+The app remains unsigned. Background checks never install an update. No macOS release build, paid-plan upgrade, repository-visibility change or GitHub branch-protection configuration is included. Before outside contributors arrive, review licensing, history/privacy and fork-workflow approval settings. GitHub does not allow an author to approve their own PR: for now Gabo's review means reading it and merging it, not submitting a self-approval.
 
 The plan that set up this routine, [PR-only work and automatic Windows builds](releases/protected-main-and-builds.md), records what was decided and checked before its merge.

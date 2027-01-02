@@ -38,7 +38,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     const contents = () => Object.assign(new EventEmitter(), { setWindowOpenHandler: noop, loadURL: async () => {}, isDestroyed: () => false, getOSProcessId: () => 7,
         executeJavaScript: async source => runInNewContext(source, context), close: noop });
     const area = { workArea: { x: 0, y: 0, width: 1400, height: 900 } };
-    const mock = { app, powerMonitor, crashReporter: { start: () => assert.fail("Dumps need consent") },
+    const mock = { app, powerMonitor, net: {}, crashReporter: { start: () => assert.fail("Dumps need consent") },
         nativeTheme: { shouldUseDarkColorsForSystemIntegratedUI: false }, screen: { getAllDisplays: () => [area], getPrimaryDisplay: () => area }, session: { fromPartition: partition },
         nativeImage: { createFromDataURL: url => "icon " + url }, WebContentsView: class { webContents = contents(); },
         Tray: class extends EventEmitter { constructor() { super(); tray = this; } setToolTip() {} setContextMenu(menu) { this.menu = menu; } destroy() { this.destroyed = true; } },
@@ -91,6 +91,7 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
         if (delay === 3600000) cleanup = fn;
         return interval(fn, delay, ...args);
     });
+
     const { applyLogin } = await import("./main.mjs");
     let registered = false, allowed = true;
     const fakeLogin = { getLoginItemSettings: () => ({ openAtLogin: registered, executableWillLaunchAtLogin: registered && allowed }),
@@ -102,6 +103,10 @@ test("the Windows entry closes to tray, restores, and delivers silent banners an
     await until(() => stat(dump).then(() => false, error => error.code === "ENOENT"));
     const hear = m => worker.emit("message", m);
     assert.deepEqual(startOptions, { dataDir: dir, desktopInstalled: true, build: "0.1.6", recordProblems: true });
+    hear({ type: "appUpdate", id: 21, action: "status" });
+    assert.deepEqual((await until(() => replies.shift())).value, { supported: false });
+    hear({ type: "appUpdate", id: 22, action: "download", version: "0.1.7" });
+    assert.match((await until(() => replies.shift())).error, /not available/);
     await writeFile(join(dir, "window.json"), JSON.stringify({ width: 900, height: 650, x: 45, y: 55, maximized: true }));
     hear({ type: "frame", theme: "breeze", quitOnClose: false }); hear({ type: "perfRecording", on: true });
     hear({ type: "ready", url: "http://127.0.0.1:12345/private/" }); hear({ type: "loaded" });

@@ -1,4 +1,5 @@
 import { latestProblem, lostObservation, reviewProblemReport } from "./troubleshooting.js";
+import { setupAppUpdateView } from "./app-update-view.js";
 
 const $ = id => document.getElementById(id);
 
@@ -14,6 +15,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
   let problemRead = 0, restoreBoard;
   const section = button => $(button.dataset.category);
   const aboutShown = () => !page.hidden && !detail.hidden && !$("about").hidden;
+  const appUpdate = setupAppUpdateView(post, () => { if (!page.hidden && search.value) filter(); });
 
   if (mac) {
     search.placeholder = "Find in Settings (\u2318 F)";
@@ -146,7 +148,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
   function match(button) {
     const query = search.value.trim().toLowerCase(), target = section(button);
     if (!query || target.getAttribute("aria-label").toLowerCase().includes(query)) return target;
-    const find = (selector, read) => [...target.querySelectorAll(selector)].find(node => !node.closest(".windows-only[hidden]") && read(node).toLowerCase().includes(query));
+    const find = (selector, read) => [...target.querySelectorAll(selector)].find(node => !node.closest(".windows-only[hidden], #app-update-result[hidden]") && read(node).toLowerCase().includes(query));
     return find("[data-keywords]", node => node.dataset.keywords) || find(".setting, .choice", node => node.textContent) ||
       find(".block, #timing-defaults", node => node.textContent);
   }
@@ -187,6 +189,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     else if (focus === closeNav && closeNav.hidden) closeDetail.focus({ preventScroll: true });
     else if ((focus === back && back.hidden) || (listOnly && detail.contains(focus)))
       (selected.hidden ? search : selected).focus({ preventScroll: true });
+    appUpdate.show(aboutShown());
     onAbout();
   }
   function choose(button) {
@@ -196,7 +199,8 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     selected = button; categoriesOnly = false;
     clearSearch(); layout();
     if (changed || fromSearch) section(selected).scrollTop = 0;
-    if (target && target !== section(button)) {
+    if (target?.id === "app-update-result") appUpdate.check.focus({ preventScroll: true });
+    else if (target && target !== section(button)) {
       target.dataset.jump = "";
       target.tabIndex = -1; target.focus({ preventScroll: true }); target.scrollIntoView({ block: "center" });
     } else if (compact.matches || fromSearch) title.focus({ preventScroll: true });
@@ -220,6 +224,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     gear.title = "Close settings";
     categoriesOnly = compact.matches;
     onOpen();
+    appUpdate.prime();
     layout();
     (categoriesOnly ? selected : closeDetail).focus({ preventScroll: true });
     if (aboutShown()) void loadProblems();
@@ -237,6 +242,7 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
     document.querySelector(".skip").inert = false;
     gear.setAttribute("aria-pressed", "false");
     gear.title = "Open settings";
+    appUpdate.show(false);
     clearSearch(); onAbout();
     restoreBoard?.(); restoreBoard = null;
     onClose();
@@ -372,5 +378,5 @@ export function setupSettings({ element, icon, post, onOpen, onClose, onAbout, c
       }
     }
   };
-  return { render, close, find, escape, aboutShown, problemsChanged, get open() { return !page.hidden; } };
+  return { render, close, find, escape, aboutShown, problemsChanged, appUpdateChanged: appUpdate.refresh, get open() { return !page.hidden; } };
 }

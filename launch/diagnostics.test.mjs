@@ -316,7 +316,7 @@ test("a protected dump folder stops startup even when the board folder is safe",
     const noop = () => {}, app = Object.assign(new EventEmitter(), { setName: noop, setAppUserModelId: noop, setPath: noop,
         getPath: () => profile, getVersion: () => "0.1.7", requestSingleInstanceLock: () => true, whenReady: async () => {}, quit: quit.resolve });
     globalThis.protectedFixture = { app, dialog: { showErrorBox: (_, message) => errors.push(message) } };
-    const names = "app,BrowserWindow,clipboard,crashReporter,dialog,Menu,nativeImage,nativeTheme,Notification,powerMonitor,screen,session,shell,Tray,WebContentsView";
+    const names = "app,BrowserWindow,clipboard,crashReporter,dialog,Menu,nativeImage,nativeTheme,net,Notification,powerMonitor,screen,session,shell,Tray,WebContentsView";
     const hooks = registerHooks({ resolve(specifier, ctx, next) {
         if (specifier !== "electron") return next(specifier, ctx);
         return { shortCircuit: true, url: `data:text/javascript,export const {${names}}=globalThis.protectedFixture` };

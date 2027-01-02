@@ -67,6 +67,12 @@ test("the worker serves the board, asks the main process to copy, passes on a re
     const response = await refused;
     assert.deepEqual([response.status, (await response.json()).error], [400, "The clipboard is busy."]);
 
+    const checking = post("api/app-update/check", {}), check = await next("appUpdate");
+    assert.deepEqual(check, { type: "appUpdate", id: check.id, action: "check" });
+    const updateStatus = { supported: true, state: "checking" };
+    worker.postMessage({ type: "reply", id: check.id, value: updateStatus });
+    assert.deepEqual(await (await checking).json(), updateStatus);
+
     const timed = await post("api/timing", { pullLifetime: 600000 });
     assert.deepEqual([timed.status, (await (await fetch(url + "api/board")).json()).pullStatus.lifetime], [200, 600000],
         "a Settings change reaches the pull request reader without a restart");
@@ -89,18 +95,20 @@ test("the worker serves the board, asks the main process to copy, passes on a re
         worker.postMessage({ type: "reply", id: read.id, value: { ...errors, run: changed.run } });
         assert.deepEqual(await (await request).json(), errors);
     });
-    await t.test("a problem change reaches the window on the existing stream without the local record", async () => {
+    await t.test("problem and app-update changes reach the window on the existing stream without private data", async () => {
         const res = await fetch(url + "api/stream", { signal: AbortSignal.timeout(3000) });
         const stream = res.body.pipeThrough(new TextDecoderStream()).getReader();
         try {
             worker.postMessage({ type: "problemsChanged" });
+            worker.postMessage({ type: "appUpdateChanged" });
             let data = "";
-            while (!/event: problems\n[^\n]*\n\n/.test(data)) {
+            while (!["problems", "app-update"].every(event => data.includes(`event: ${event}\ndata: {}\n\n`))) {
                 const { value, done } = await stream.read();
                 assert.equal(done, false);
                 data += value;
             }
             assert.match(data, /event: problems\ndata: \{\}\n\n/);
+            assert.match(data, /event: app-update\ndata: \{\}\n\n/);
         } finally { await stream.cancel(); }
     });
     worker.postMessage({ type: "stop" });

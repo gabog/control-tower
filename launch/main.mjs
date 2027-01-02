@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeTheme, Notification, Tray, WebContentsView, clipboard, crashReporter, dialog, nativeImage, powerMonitor, screen, session, shell } from "electron";
+import { app, BrowserWindow, Menu, nativeTheme, net, Notification, Tray, WebContentsView, clipboard, crashReporter, dialog, nativeImage, powerMonitor, screen, session, shell } from "electron";
 import { join, resolve } from "node:path";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -11,6 +11,10 @@ import { createSampler, startSampling, threadLoad } from "./performance.mjs";
 import { createDiagnostics, pruneDumps, savedRecordingChoices, startDumps } from "./diagnostics.mjs";
 import { errorFacts, validBoardProblem } from "../board/problem-record.js";
 import { separateStorageFolders } from "../watch-sessions/settings.mjs";
+import { createAppUpdates, updateCheckStore } from "./app-updates.mjs";
+import { appId, createWindowsUpdateRequest, installOrSaveUpdate, pruneUpdateInstallers, saveVerifiedDownload, startWindowsSetup, windowsCopyKind } from "./windows-updates.mjs";
+import { readUpdateReleases } from "./update-releases.mjs";
+import manifest from "../package.json" with { type: "json" };
 
 // The console that launched the app can close while the board is still running.
 for (const stream of [process.stdout, process.stderr]) {
@@ -28,11 +32,11 @@ const windows = process.platform === "win32", icon = fileURLToPath(new URL("./as
 const overlay = theme => { const [background, symbolColor] = frames[theme] ?? frames.dark; return { color: `${background}00`, symbolColor, height: 48 }; };
 
 app.setName("Control Tower");
-if (process.platform === "win32") app.setAppUserModelId("io.github.gabog.controltower");
+if (windows) app.setAppUserModelId(appId);
 if (process.env.CONTROL_TOWER_USER_DATA) app.setPath("userData", resolve(process.env.CONTROL_TOWER_USER_DATA));
 let win = null, worker = null, serverUrl = null, site = null, started = false, failed = false;
 let quitting = null, stopped = false, workerGone = false, onStopped = null, relaunching = false, closing = false;
-let dataDir, tray, sounds, quitOnClose = false, saveBounds;
+let dataDir, tray, sounds, appUpdates, updateCleanupTimer, quitOnClose = false, saveBounds;
 let problems, logs, dumps, cleanupTimer, dumpsActive = false, dumpStartFailed = false, dumpCleanupFailed = false;
 // Sampling runs only while recording is on; stages are milliseconds from application entry, sent once.
 let sampling = null, stages = {}, stagesSent = false;
@@ -201,6 +205,26 @@ async function saveReport(text, type = "performance") {
     return { saved: true };
 }
 
+function startAppUpdates() {
+    if (!windows || !app.isPackaged || process.env.CONTROL_TOWER_DISABLE_UPDATES === "1") return;
+    const store = updateCheckStore(join(dataDir, "app-updates"));
+    const request = createWindowsUpdateRequest(options => net.request(options));
+    appUpdates = createAppUpdates({ version: app.getVersion(), arch: process.arch, updateChannel: manifest.updateChannel, store,
+        readKind: () => windowsCopyKind(process.execPath), readReleases: signal => readUpdateReleases(signal, request),
+        openNotes: url => shell.openExternal(url), notify: () => { if (!closing) tell({ type: "appUpdateChanged" }); },
+        installOrSave: async update => installOrSaveUpdate({ ...update, directory: await store.directory(),
+            downloadsFolder: () => app.getPath("downloads"), openSetup: startWindowsSetup,
+            download: (offer, file, signal, verifying) => saveVerifiedDownload(offer, file, signal, verifying, request) }) });
+    void appUpdates.start();
+    function cleanUpdates(recheck) {
+        if (closing) return;
+        void store.directory().then(directory => pruneUpdateInstallers(directory)).then(pending => {
+            if (pending && !closing && recheck) updateCleanupTimer = setTimeout(() => cleanUpdates(false), 65000).unref();
+        }).catch(() => console.warn("Old app update files could not be removed."));
+    }
+    cleanUpdates(true);
+}
+
 async function alert(message) {
     if (!background() || !Notification.isSupported()) return;
     const dark = await systemDark(nativeTheme.shouldUseDarkColorsForSystemIntegratedUI);
@@ -243,6 +267,11 @@ function hear(message) {
         }); break;
         case "saveProblems": answer(message.id, () => saveReport(message.text, "troubleshooting")); break;
         case "savePerformance": answer(message.id, () => saveReport(message.text)); break;
+        case "appUpdate": answer(message.id, () => {
+            if (appUpdates) return appUpdates.request(message.action, message);
+            if (message.action === "status") return { supported: false };
+            throw new Error("App updates are not available in this copy.");
+        }); break;
         case "open": answer(message.id, () => openOutside(message.url)); break;
         case "copy": answer(message.id, () => clipboard.writeText(String(message.text))); break;
         case "theme": paint(message.theme); break;
@@ -291,6 +320,8 @@ if (!app.requestSingleInstanceLock()) {
     app.on("window-all-closed", () => app.quit());
     app.on("before-quit", event => {
         closing = true; saveBounds?.(); record(false);
+        appUpdates?.close();
+        clearTimeout(updateCleanupTimer);
         clearInterval(cleanupTimer);
         if (problems) recordProblems(false);
         if (stopped || (!worker && !problems?.pending)) return;
@@ -307,14 +338,15 @@ if (!app.requestSingleInstanceLock()) {
         problems?.setStage("start-session-reader");
         worker = startWorker({ dataDir, desktopInstalled: Boolean(app.getApplicationNameForProtocol("ghapp://")), build: app.getVersion(), recordProblems: problems?.recording });
         // Time spent asleep is a gap, not processor idle or a late sample.
-        powerMonitor.on("suspend", () => { problems?.interrupt(); sampling?.gap(); });
-        powerMonitor.on("resume", () => sampling?.gap());
+        powerMonitor.on("suspend", () => { problems?.interrupt(); sampling?.gap(); appUpdates?.suspend(); });
+        powerMonitor.on("resume", () => { sampling?.gap(); appUpdates?.resume(); });
         worker.on("message", message => { try { hear(message); } catch (error) { fail(error); } });
         worker.on("error", error => fail(error, started && pageLoaded ? "running" : "start-session-reader", "reader-error"));
         worker.on("exit", code => {
             workerGone = true; onStopped?.();
             fail(new Error(`The session reader stopped unexpectedly (exit code ${code}).`), started && pageLoaded ? "running" : "start-session-reader", "reader-exit", { exitCode: code });
         });
+        startAppUpdates();
     }).catch(fail);
 }
 
@@ -369,6 +401,7 @@ function createWindow(theme) {
         win.on("focus", () => media.silence());
     }
     win.on("close", event => {
+        appUpdates?.cancel();
         if (tray && !closing && !quitOnClose) { event.preventDefault(); win.hide(); return; }
         closing = true;
     });

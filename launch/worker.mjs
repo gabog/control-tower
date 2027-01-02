@@ -18,7 +18,7 @@ import { errorFacts } from "../board/problem-record.js";
 // It also owns performance recording (docs/ux/performance.md): aggregation and storage live here, apart from board publication.
 const { dataDir, desktopInstalled } = workerData, env = process.env, waiting = new Map();
 const post = message => parentPort.postMessage(message);
-let asked = 0, monitor, stopping, problemsChanged;
+let asked = 0, monitor, stopping, problemsChanged, appUpdateChanged;
 
 // Only the main process may use native controls, so ask it and wait for its answer.
 function ask(type, payload) {
@@ -80,12 +80,14 @@ monitor.subscribe(board => {
     post({ type: "closePreference", quitOnClose });
 });
 const serving = startServer({ monitor, actions, readyPulls, pullHost, native: nativeSettings(monitor, ask), problems,
+    appUpdate: (action, input) => ask("appUpdate", { action, ...input }),
     measurements: recorder, savePerformance: text => ask("savePerformance", { text }), onTheme: chosen => post({ type: "theme", theme: chosen }) });
 const failed = (stage, error) => post({ type: "failed", stage, message: error.message, facts: errorFacts(error, new URL("../", import.meta.url).href) });
 monitor.ready.then(() => post({ type: "loaded" }), error => failed("read-sessions", error));
 serving.then(server => {
     if (stopping) return;
     problemsChanged = server.problemsChanged;
+    appUpdateChanged = server.appUpdateChanged;
     post({ type: "ready", url: server.url });
 }, error => failed("start-server", error));
 
@@ -103,6 +105,7 @@ function stop() {
 parentPort.on("message", message => {
     if (message?.type === "stop") { stop(); return; }
     if (message?.type === "problemsChanged") { if (!stopping) problemsChanged?.(); return; }
+    if (message?.type === "appUpdateChanged") { if (!stopping) appUpdateChanged?.(); return; }
     if (recorder.handle(message)) return;
     if (message?.type === "alertClick" && !stopping) {
         const card = monitor.getBoard().cards.find(c => c.id === message.sessionId);

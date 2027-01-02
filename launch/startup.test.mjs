@@ -31,7 +31,7 @@ test("a saved dump opt-in precedes the window and the reader's startup failure s
         async pruneDumps() { await cleanup.promise; if (blocked) throw new Error("Locked"); },
         crashReporter: { start: consent.resolve }, dialog: { showErrorBox: (...args) => errors.push(args) } };
     const hooks = registerHooks({ resolve(specifier, ctx, next) {
-        const names = specifier === "electron" ? "app,BrowserWindow,clipboard,crashReporter,dialog,Menu,nativeImage,nativeTheme,Notification,powerMonitor,screen,session,shell,Tray,WebContentsView" :
+        const names = specifier === "electron" ? "app,BrowserWindow,clipboard,crashReporter,dialog,Menu,nativeImage,nativeTheme,net,Notification,powerMonitor,screen,session,shell,Tray,WebContentsView" :
             specifier === "./diagnostics.mjs" ? "createDiagnostics,pruneDumps,savedRecordingChoices,startDumps" :
             specifier === "./start-worker.mjs" ? "startWorker" : null;
         return names ? { shortCircuit: true, url: `data:text/javascript,export const {${names}}=globalThis.startupFixture` } : next(specifier, ctx);
